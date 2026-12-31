@@ -6,7 +6,7 @@ import {
   MessageSquareText,
   Send,
   Sparkles,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,7 +24,6 @@ export default async function AdminCommunicationsOverviewPage() {
     <div className="space-y-6 p-4 sm:p-6">
       <AdminPageHeader
         title="Коммуникации"
-        subtitle="Сообщения, уведомления и каналы доставки для пользователей и бизнес-партнёров."
         showBackButton={false}
       />
 
@@ -54,7 +53,7 @@ export default async function AdminCommunicationsOverviewPage() {
               <div className="text-xs uppercase tracking-[0.14em] text-stone-400">
                 Templates
               </div>
-              <div className="mt-2 text-2xl font-semibold text-stone-950">
+              <div className="mt-2 t-page font-semibold text-stone-950">
                 {templates.length}
               </div>
               <p className="mt-1 text-sm text-stone-500">Всего шаблонов в студии</p>
@@ -63,7 +62,7 @@ export default async function AdminCommunicationsOverviewPage() {
               <div className="text-xs uppercase tracking-[0.14em] text-stone-400">
                 Published
               </div>
-              <div className="mt-2 text-2xl font-semibold text-stone-950">
+              <div className="mt-2 t-page font-semibold text-stone-950">
                 {publishedCount}
               </div>
               <p className="mt-1 text-sm text-stone-500">Готовы к реальному использованию</p>
@@ -85,7 +84,7 @@ export default async function AdminCommunicationsOverviewPage() {
         <div className="grid gap-4">
           <Card className="rounded-3xl border-stone-200/90">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
+              <CardTitle className="t-card flex items-center gap-2">
                 <MessageSquareText className="h-4 w-4 text-stone-500" />
                 Сообщения
               </CardTitle>
@@ -105,7 +104,7 @@ export default async function AdminCommunicationsOverviewPage() {
 
           <Card className="rounded-3xl border-stone-200/90">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
+              <CardTitle className="t-card flex items-center gap-2">
                 <Bell className="h-4 w-4 text-stone-500" />
                 Notifications
               </CardTitle>
@@ -125,7 +124,7 @@ export default async function AdminCommunicationsOverviewPage() {
 
           <Card className="rounded-3xl border-stone-200/90">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
+              <CardTitle className="t-card flex items-center gap-2">
                 <Send className="h-4 w-4 text-stone-500" />
                 Telegram
               </CardTitle>
@@ -145,7 +144,7 @@ export default async function AdminCommunicationsOverviewPage() {
 
           <Card className="rounded-3xl border-stone-200/90">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
+              <CardTitle className="t-card flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-stone-500" />
                 Deliveries
               </CardTitle>

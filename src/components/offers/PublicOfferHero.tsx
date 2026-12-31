@@ -1,12 +1,11 @@
 "use client";
 
+import { BookAgain, BookedStateLink } from "@/components/request/BookedState";
+import type { BookedState } from "@/lib/event/ownEventBooking";
 import { publicOfferShowsPaidPrices } from "./publicOfferPriceLabel";
 import { BookingCountdown, pluralReviews } from "./OfferHero";
 import type { ReactNode, RefObject } from "react";
-import Link from "next/link";
-import { useState } from "react";
-import { PublicationSaveShare } from "@/components/shared/PublicationSaveShare";
-import { ShareModal } from "@/components/shared/ShareModal";
+import { EventTopBar } from "@/components/event-page/EventPageBlocks";
 import type { OfferPageData } from "@/lib/offer/offerPageTypes";
 import { PublicationHeroLayout } from "@/components/publication-page/PublicationHeroLayout";
 import {
@@ -29,6 +28,8 @@ export interface PublicOfferHeroProps {
   canEditOffer: boolean;
   ctaRef: RefObject<HTMLElement | null>;
   directSlot?: ReactNode;
+  /** Заявка уже отправлена: вместо кнопки записи — её статус. */
+  booked?: BookedState | null;
   ownerEditSlot?: ReactNode;
   onPrimary: () => void;
   onSave: () => void;
@@ -52,12 +53,12 @@ export function PublicOfferHero({
   isSaved,
   ctaRef,
   directSlot,
+  booked = null,
   ownerEditSlot,
   onPrimary,
   onSave,
   details,
 }: PublicOfferHeroProps & { details?: ReactNode }) {
-  const [shareOpen, setShareOpen] = useState(false);
   const media = mapOfferPageMedia(data.media, data.title);
   const label =
     PRODUCT_LABELS[data.productType ?? ""] ??
@@ -66,12 +67,13 @@ export function PublicOfferHero({
       : data.offerType === "REGULAR"
         ? "Занятия"
         : "Предложение");
+  const isClass = data.productType === "REGULAR_ACTIVITY" || data.productType === "ONE_TIME_ACTIVITY";
   const age = data.metaGrid.find((fact) =>
     /age|возраст/i.test(`${fact.id} ${fact.label}`),
   );
   return (
     <>
-    <div aria-hidden className="hidden h-6 lg:block" />
+    <EventTopBar backHref={`/${data.citySlug}/${isClass ? "classes" : "offers"}`} title={data.title} isSaved={isSaved} onSave={onSave} />
     <PublicationHeroLayout
       details={details}
       media={
@@ -84,11 +86,6 @@ export function PublicOfferHero({
       }
       heading={
         <div className="min-w-0">
-          <nav aria-label="Breadcrumb" className="mb-4 hidden flex-wrap items-center gap-1.5 text-[13px] text-[#6F675F] lg:flex">
-            <Link href="/">Главная</Link>
-            <span aria-hidden="true">›</span>
-            <Link href={`/${data.citySlug}/offers`}>{label}</Link>
-          </nav>
           <EventHeading data={{ categoryLabel: label, ageFromBadge: age?.value, title: data.title }} />
         </div>
       }
@@ -98,7 +95,7 @@ export function PublicOfferHero({
             <p className="mt-3 text-[16px] leading-relaxed text-[#5C544B]">{data.shortDescription}</p>
           )}
           <div ref={ctaRef as RefObject<HTMLDivElement | null>}>
-            {(sessionLine || priceLabel) && (
+            {!isClass && (sessionLine || priceLabel) && (
               <div className="mt-5 rounded-[24px] bg-[#F6F1E9] px-5 py-5">
                 {priceLabel && (
                   <p className="m-0 flex flex-wrap items-baseline gap-x-3">
@@ -123,18 +120,21 @@ export function PublicOfferHero({
               <p className="mt-3 text-[14px] font-semibold text-[#A84A22]">{data.pricing.promotionText}</p>
             )}
             {data.pricing.promoUntil && <BookingCountdown until={data.pricing.promoUntil} />}
-            {data.hasPrimaryAction !== false && (
+            {booked ? (
+              <div className="mt-4 flex flex-col">
+                <BookedStateLink state={booked} testId="offer-booked-state" className="w-full" />
+                {data.hasPrimaryAction !== false && <BookAgain label="Записаться ещё раз" onClick={onPrimary} />}
+              </div>
+            ) : data.hasPrimaryAction !== false && (
               <Button
                 type="button"
                 onClick={onPrimary}
                 disabled={isPrimaryLoading}
-                className={cn(PUBLICATION_PRIMARY_ACTION_CLASS, "mt-4 w-full min-w-0 whitespace-normal")}
+                className={cn(PUBLICATION_PRIMARY_ACTION_CLASS, "mt-4 w-full min-w-0 whitespace-normal", isClass && "hidden lg:inline-flex")}
               >
                 {isPrimaryLoading ? "Загрузка..." : data.cta.primaryLabel}
               </Button>
             )}
-            <PublicationSaveShare className="mt-3" publicationKind="offer" publicationId={data.id} isSaved={isSaved} onSave={onSave} onShare={() => setShareOpen(true)} />
-            <ShareModal open={shareOpen} onOpenChange={setShareOpen} url={typeof window !== "undefined" ? window.location.href : ""} title={data.title} entityNoun="предложением" />
             {directSlot && <div className="mt-3">{directSlot}</div>}
             {data.averageRating != null && (
               <a href="#reviews" className="mt-3 inline-block text-[14px] text-[#5C544B]">

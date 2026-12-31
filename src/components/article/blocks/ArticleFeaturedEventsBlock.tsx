@@ -1,5 +1,6 @@
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import Link from "next/link";
-import { Calendar, MapPin, Users, ArrowRight } from "lucide-react";
+import { Calendar, MapPin, Users, ArrowRight } from "@/components/icons/solar";
 
 export interface FeaturedEvent {
   title: string;
@@ -34,10 +35,7 @@ export function ArticleFeaturedEventsBlock({
           <p className="text-xs font-medium uppercase tracking-widest text-primary mb-1">
             Афиша
           </p>
-          <h2
-            className="text-xl md:text-2xl font-semibold text-foreground leading-snug"
-            style={{ fontFamily: "var(--font-sans)" }}
-          >
+          <h2 className={BLOCK_HEADING}>
             {title}
           </h2>
           {subtitle && (

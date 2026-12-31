@@ -9,6 +9,7 @@ import { offerOwnerBusinessId } from "@/lib/offers/offerOwner";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
 import { formatPublicCardPrice } from "@/domain/pricing/publicCardPrice";
+import { upcomingClassSlots } from "@/lib/offers/classUpcoming";
 import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { stripHtml } from "@/lib/offer/offerPageData";
 import { loadPublicReviews } from "@/server/services/feedback/publicEventReviews.service";
@@ -22,7 +23,7 @@ const classCardSelect = {
   classAgeGroups: true, classGroupProfiles: true, classTeachers: true,
   priceMode: true, priceFrom: true, priceTo: true, currency: true,
   bookingEnabled: true, bookingMode: true, ownerBusinessId: true,
-  offerBooking: { select: { externalUrl: true, durationMin: true } },
+  offerBooking: { select: { externalUrl: true, durationMin: true, exceptions: { select: { date: true } } } },
   place: { select: { title: true, customAddress: true, formattedAddr: true, ownerBusinessId: true } },
   classGroups: {
     where: { active: true },
@@ -48,11 +49,13 @@ export function resolveClassCardAction(offer: {
 }): ClassCardAction {
   if (offer.bookingMode === "NONE") return "NONE";
   if (offer.bookingMode === "EXTERNAL") return offer.externalUrl ? "EXTERNAL" : "NONE";
-  if (offer.bookingEnabled && offer.hasBusiness) {
-    if (offer.bookingMode === "REQUEST_ONLY") return "REQUEST";
-    if (offer.bookingMode === "USE_PUBLICATION_DATES" || offer.bookingMode === "USE_PUBLICATION_SLOTS") return "SLOTS";
+  // Онлайн-выбор времени только при включённой записи. В остальных случаях, если есть
+  // кому ответить, это заявка со статусом: родитель видит её в «Записях».
+  if (offer.hasBusiness) {
+    if (offer.bookingEnabled && (offer.bookingMode === "USE_PUBLICATION_DATES" || offer.bookingMode === "USE_PUBLICATION_SLOTS")) return "SLOTS";
+    return "REQUEST";
   }
-  // Старые предложения без способа записи: телефон или сообщение доступны на странице.
+  // Ответить некому: решает страница предложения.
   return "PAGE";
 }
 
@@ -66,6 +69,7 @@ export async function loadClassCard(offerId: string, now = new Date()): Promise<
     },
     select: {
       ...classCardSelect,
+      _count: { select: { sessions: true } },
       sessions: {
         where: { startAt: { gt: now }, isCancelled: false },
         orderBy: { startAt: "asc" }, take: MAX_DATES, select: { startAt: true },
@@ -79,6 +83,8 @@ export async function loadClassCard(offerId: string, now = new Date()): Promise<
   const details = parsedDetails.success ? parsedDetails.data : {};
   const single = offer.productType === "ONE_TIME_ACTIVITY";
   const externalUrl = offer.offerBooking?.externalUrl?.trim() || null;
+
+  const closedDates = new Set((offer.offerBooking?.exceptions ?? []).map((item) => dateKey(item.date)!));
 
   const { count, average, reviews } = await loadPublicReviews("OFFER", offer.id);
 
@@ -113,10 +119,13 @@ export async function loadClassCard(offerId: string, now = new Date()): Promise<
         capacity: first?.capacity ?? null,
         period: first && (first.validFrom || first.validTo) ? { from: dateKey(first.validFrom), to: dateKey(first.validTo) } : null,
         tariffs: group.tariffs,
+        upcoming: upcomingClassSlots(rules, closedDates, now),
       };
     }),
     dates: offer.sessions.map(({ startAt }) =>
       `${getLocalDateKey(startAt).split("-").reverse().join(".")} в ${formatHHMM(startAt)}`),
+    hasPublishedSchedule: single && offer._count.sessions > 0,
+    upcoming: single ? offer.sessions.map(({ startAt }) => ({ date: getLocalDateKey(startAt), time: formatHHMM(startAt) })) : [],
     singlePrice: formatPublicCardPrice({
       priceMode: offer.priceMode, priceFrom: offer.priceFrom, priceTo: offer.priceTo, currency: offer.currency,
     }) ?? "",

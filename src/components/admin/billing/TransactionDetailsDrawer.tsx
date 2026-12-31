@@ -188,14 +188,14 @@ export function TransactionDetailsDrawer({
                 </div>
                 <TransactionStatusBadge status={transaction.status as BillingTransactionStatus} />
               </div>
-              <p className="text-3xl font-bold text-gray-900 mb-2">
+              <p className="t-page font-bold text-gray-900 mb-2">
                 <TransactionAmount amount={transaction.amount} currency={transaction.currency} />
               </p>
               <p className="text-sm text-gray-600">{transaction.description}</p>
             </div>
 
             <div>
-              <h3 className="text-sm font-medium text-gray-700 mb-2">Бизнес</h3>
+              <h3 className="t-card text-gray-700 mb-2">Бизнес</h3>
               <Link
                 href={`/admin/businesses/${transaction.billingAccount.business.id}/billing`}
                 className="text-sm text-blue-600 hover:text-blue-700 font-medium"
@@ -207,13 +207,13 @@ export function TransactionDetailsDrawer({
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <h3 className="text-sm font-medium text-gray-700 mb-2">Дата операции</h3>
+                <h3 className="t-card text-gray-700 mb-2">Дата операции</h3>
                 <p className="text-sm text-gray-900">
                   {formatAdminDateTime(transaction.occurredAt)}
                 </p>
               </div>
               <div>
-                <h3 className="text-sm font-medium text-gray-700 mb-2">Создано</h3>
+                <h3 className="t-card text-gray-700 mb-2">Создано</h3>
                 <p className="text-sm text-gray-900">
                   {formatAdminDateTime(transaction.createdAt)}
                 </p>
@@ -222,7 +222,7 @@ export function TransactionDetailsDrawer({
 
             {transaction.paymentMethod && (
               <div>
-                <h3 className="text-sm font-medium text-gray-700 mb-2">Способ оплаты</h3>
+                <h3 className="t-card text-gray-700 mb-2">Способ оплаты</h3>
                 <p className="text-sm text-gray-900">
                   {transaction.paymentMethod.cardBrand} •••• {transaction.paymentMethod.cardLast4}
                 </p>
@@ -231,13 +231,13 @@ export function TransactionDetailsDrawer({
 
             {transaction.subscription?.plan && (
               <div>
-                <h3 className="text-sm font-medium text-gray-700 mb-2">Подписка</h3>
+                <h3 className="t-card text-gray-700 mb-2">Подписка</h3>
                 <p className="text-sm text-gray-900">{transaction.subscription.plan.name}</p>
               </div>
             )}
 
             <div>
-              <h3 className="text-sm font-medium text-gray-700 mb-2">Ссылка</h3>
+              <h3 className="t-card text-gray-700 mb-2">Ссылка</h3>
               <div className="flex items-center gap-2">
                 <span className="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded">
                   {transaction.referenceType}
@@ -250,7 +250,7 @@ export function TransactionDetailsDrawer({
 
             {transaction.parentTransaction && (
               <div>
-                <h3 className="text-sm font-medium text-gray-700 mb-2">Родительская транзакция</h3>
+                <h3 className="t-card text-gray-700 mb-2">Родительская транзакция</h3>
                 <p className="text-xs text-gray-500 font-mono">{transaction.parentTransaction.id}</p>
               </div>
             )}
@@ -258,7 +258,7 @@ export function TransactionDetailsDrawer({
             {transaction.status === BillingTransactionStatus.FAILED &&
               (transaction.failureReason || transaction.failureCode) && (
                 <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-                  <h3 className="text-sm font-medium text-red-900 mb-2">Причина ошибки</h3>
+                  <h3 className="t-card text-red-900 mb-2">Причина ошибки</h3>
                   {transaction.failureReason && (
                     <p className="text-sm text-red-700 mb-1">{transaction.failureReason}</p>
                   )}
@@ -270,7 +270,7 @@ export function TransactionDetailsDrawer({
 
             <div className="rounded-lg border border-gray-200 p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium text-gray-900">Возвраты</h3>
+                <h3 className="t-card text-gray-900">Возвраты</h3>
                 {isRefundAllowed && transaction.refundSummary.canRefund ? (
                   <button
                     type="button"
@@ -435,7 +435,7 @@ export function TransactionDetailsDrawer({
 
             {transaction.metadata && Object.keys(transaction.metadata).length > 0 && (
               <div>
-                <h3 className="text-sm font-medium text-gray-700 mb-2">Метаданные</h3>
+                <h3 className="t-card text-gray-700 mb-2">Метаданные</h3>
                 <pre className="text-xs bg-gray-50 p-3 rounded-lg overflow-x-auto">
                   {JSON.stringify(transaction.metadata, null, 2)}
                 </pre>
@@ -443,7 +443,7 @@ export function TransactionDetailsDrawer({
             )}
 
             <div>
-              <h3 className="text-sm font-medium text-gray-700 mb-2">Audit History</h3>
+              <h3 className="t-card text-gray-700 mb-2">Audit History</h3>
               {transaction.auditLogs.length > 0 ? (
                 <div className="space-y-3">
                   {transaction.auditLogs.map((log) => (
@@ -493,7 +493,7 @@ export function TransactionDetailsDrawer({
             </div>
 
             <div>
-              <h3 className="text-sm font-medium text-gray-700 mb-2">ID транзакции</h3>
+              <h3 className="t-card text-gray-700 mb-2">ID транзакции</h3>
               <p className="text-xs text-gray-500 font-mono break-all">{transaction.id}</p>
             </div>
         </div>

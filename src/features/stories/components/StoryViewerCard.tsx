@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { MapPin, Clock, Tag, Sparkles } from "lucide-react";
+import { MapPin, Clock, Tag, Sparkles } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { StoryItem } from "../types/story";
 

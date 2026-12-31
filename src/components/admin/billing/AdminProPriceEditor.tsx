@@ -1,5 +1,6 @@
 "use client";
 
+import { proTerm } from "@/lib/billing/proTerms";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -23,7 +24,7 @@ function PriceForm({ plan }: { plan: ProPricePlan }) {
   const [refreshing, startTransition] = useTransition();
   const busy = pending || refreshing;
   const [conflict, setConflict] = useState(false);
-  const label = plan.code === "business_pro_yearly" ? "Годовой PRO" : "Ежемесячный PRO";
+  const label = "PRO на " + (proTerm(plan.code)?.period.toLowerCase() ?? plan.code);
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,7 +59,7 @@ function PriceForm({ plan }: { plan: ProPricePlan }) {
 
   return (
     <form onSubmit={save} className="space-y-3 rounded-lg border p-4">
-      <h3 className="font-semibold">{label}{!plan.isActive && " (неактивен)"}</h3>
+      <h3 className="t-card">{label}{!plan.isActive && " (неактивен)"}</h3>
       <p className="text-sm text-gray-600">Текущая цена: {committed.price} BYN</p>
       <label className="block space-y-1 text-sm">
         <span>Новая цена, BYN</span>
@@ -80,7 +81,7 @@ function PriceForm({ plan }: { plan: ProPricePlan }) {
 export function AdminProPriceEditor({ plans }: { plans: ProPricePlan[] }) {
   return (
     <section className="rounded-lg border border-gray-200 bg-white p-6 space-y-4">
-      <h2 className="text-lg font-semibold">Подписка mamaGo PRO</h2>
+      <h2 className="t-section">Подписка mamaGo PRO</h2>
       <p className="text-sm text-gray-600">Цены для новых покупок и продлений. Оплаченные периоды не меняются.</p>
       <div className="grid gap-4 md:grid-cols-2">
         {plans.map((plan) => <PriceForm key={plan.id + ":" + plan.updatedAt} plan={plan} />)}

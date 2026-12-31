@@ -22,7 +22,7 @@ export function EventCrossRegionOverrides({ activityId }: { activityId: string }
     setRegions((await regionResponse.json() as { regions: Region[] }).regions);
     setRows(await rowResponse.json() as Override[]);
   }
-  useEffect(() => { void refresh(); }, [activityId]);
+  useEffect(() => { queueMicrotask(() => { void refresh(); }); }, [activityId]);
 
   async function save() {
     if (!regionId || reason.trim().length < 5 || !expiresAt) { setMessage("Укажите область, причину и дату"); return; }
@@ -42,7 +42,7 @@ export function EventCrossRegionOverrides({ activityId }: { activityId: string }
   }
 
   return <section className="space-y-3 rounded-xl border p-4" aria-label="Редакционная география">
-    <h2 className="font-semibold">Дополнительная география — только редакция</h2>
+    <h2 className="t-section">Дополнительная география — только редакция</h2>
     <p className="text-sm text-muted-foreground">Обычно охват рассчитывается автоматически: 50 уникальных семей. Исключения не заменяют пользовательские фильтры и не относятся к Boost.</p>
     <label className="block text-sm">Область
       <select className="block w-full rounded border p-2" value={regionId} onChange={e => setRegionId(e.target.value)}>

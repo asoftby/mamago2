@@ -18,9 +18,10 @@ test("adult and unrestricted audience facets follow the actual discovery grid el
 
 test("selected facets remain visible and removable even when there are zero matches", () => {
   const modal = source("../../components/discovery/EventAdvancedFilters.tsx");
-  for (const key of ["draft.categories.includes", "draft.genres.includes", "draft.format === option.value", "draft.free"]) {
+  for (const key of ["draft.categories.includes", "draft.genres.includes", "draft.format === option.value", "value={draft}"]) {
     assert.ok(modal.includes(key), key);
   }
+  assert.match(source("../../components/discovery/PriceFilter.tsx"), /aria-pressed=\{value\.free\}/);
   const age = source("../../components/site/header/search-segments/AgePanel.tsx");
   assert.match(age, /applied\.age\.includes\(group\.value\)/);
 });

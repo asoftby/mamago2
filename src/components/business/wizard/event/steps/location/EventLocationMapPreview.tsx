@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { Maximize2 } from "lucide-react";
+import { Maximize2 } from "@/components/icons/solar";
 import { buildEventLocationLeafletMapHtml } from "./eventLocationLeafletMap";
 
 interface EventLocationMapPreviewProps {

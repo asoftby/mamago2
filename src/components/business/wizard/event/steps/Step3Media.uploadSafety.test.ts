@@ -72,7 +72,7 @@ const SIZE_CHECK = "file.size > MAX_IMAGE_FILE_SIZE_MB * 1024 * 1024";
 const sizeChecks = [...source.matchAll(new RegExp(SIZE_CHECK.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"))].map((m) => m.index ?? -1);
 const uploadCalls = [...source.matchAll(/withUploadTimeout\(uploadEventMediaFile\(file\)/g)].map((m) => m.index ?? -1);
 
-assert.ok(uploadCalls.length >= 2, `expected the cover and gallery upload calls, found ${uploadCalls.length}`);
+assert.ok(uploadCalls.length >= 1, `expected the gallery upload call, found ${uploadCalls.length}`);
 assert.ok(sizeChecks.length >= uploadCalls.length, "every upload call needs its own file-size check");
 
 {

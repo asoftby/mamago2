@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/solar";
 import { BusinessSurfaceCard } from "./BusinessSurfaceCard";
 
 interface BusinessEmptyStateProps {
@@ -24,7 +24,7 @@ export function BusinessEmptyState({
       <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-[#ECE6DD] bg-[#FBF8F4] text-[#8B837A]">
         {icon}
       </div>
-      <h3 className="mt-5 text-xl font-semibold tracking-tight text-[#141210]">
+      <h3 className="t-card mt-5 text-[#141210]">
         {title}
       </h3>
       <p className="mx-auto mt-3 max-w-xl text-sm leading-7 text-[#5C544B]">

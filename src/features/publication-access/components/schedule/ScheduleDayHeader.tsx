@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ChevronDown, ChevronUp, MoreHorizontal, Plus } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronUp, MoreHorizontal, Plus } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

@@ -8,6 +8,7 @@ import type { OfferProductType } from "@/lib/offers/offer-types/registry";
 import type { FaqItem } from "@/lib/faq/faqItems";
 import type { CanonicalCtaObject } from "@/lib/cta-platform";
 
+
 export interface OfferMediaItem {
   id: string;
   url: string;
@@ -110,6 +111,8 @@ export interface OfferPageData {
   offerType: OfferType;
   productType?: OfferProductType | null;
   classSlotBookingEnabled?: boolean;
+  /** Группы, расписание, тарифы и преподаватели занятия. */
+  /** Бизнес включил запись по заявке. */
   /** Set for PARTY_* offers while the builder is public: the primary CTA opens it with this offer as the base. */
   partyBuilderHref?: string | null;
   /**
@@ -118,9 +121,13 @@ export interface OfferPageData {
    */
   /** Category fields of a party service (characters, fillings, allergens…): label + text rows. */
   partyServiceDetails?: Array<{ label: string; value: string }>;
+  /** Тексты, которые бизнес написал о празднике: программа, состав, условия. */
+  partyTexts?: Partial<Record<"program" | "included" | "note" | "prepaymentTerms" | "cancellationTerms", string>>;
   packageComposition?: {
     included: Array<{ id: string; title: string; ruleLabel: string }>;
-    addons: Array<{ id: string; title: string; priceDeltaLabel: string | null }>;
+    /** Версия условий дополнений — с ней выбор уходит в заявку. */
+    revision?: string | null;
+    addons: Array<{ id: string; title: string; priceDeltaLabel: string | null; priceDeltaByn?: string | null; durationMinutes?: number | null; maxQuantity?: number; category?: string }>;
   };
   citySlug: string;
   slug: string;

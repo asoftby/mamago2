@@ -15,6 +15,7 @@ export function DateField({
   min,
   disablePast = true,
   clearable = false,
+  disabled = false,
   defaultOpen = false,
   placeholder = "Выбрать дату",
   "aria-label": ariaLabel,
@@ -26,6 +27,7 @@ export function DateField({
   min?: string;
   disablePast?: boolean;
   clearable?: boolean;
+  disabled?: boolean;
   defaultOpen?: boolean;
   placeholder?: string;
   "aria-label"?: string;
@@ -42,17 +44,18 @@ export function DateField({
           type="button"
           aria-label={ariaLabel ? `${ariaLabel}: ${label}` : undefined}
           aria-expanded={open}
+          disabled={disabled}
           onClick={() => setOpen(!open)}
-          className="flex h-[52px] flex-1 items-center justify-between gap-3 rounded-[16px] bg-[#F6F1E9] px-4 text-left text-[16px] font-medium text-[#141210]"
+          className="flex h-[52px] flex-1 items-center justify-between gap-3 rounded-[16px] bg-[#F6F1E9] px-4 text-left text-[16px] font-medium text-[#141210] disabled:opacity-50"
         >
           <span className={value ? "" : "text-[#8a8179]"}>{label}</span>
           <CalendarIcon className="h-5 w-5 shrink-0" />
         </button>
-        {clearable && value ? (
+        {clearable && value && !disabled ? (
           <button type="button" onClick={() => onChange("")} className="min-h-11 px-2 text-[14px] font-medium text-[#A84A22]">Убрать</button>
         ) : null}
       </div>
-      {open ? (
+      {open && !disabled ? (
         <Calendar
           className="mt-3"
           value={value ? toDate(value) : null}

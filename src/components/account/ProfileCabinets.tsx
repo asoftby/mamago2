@@ -7,7 +7,7 @@ import { resolveHasBusinessProfile } from "@/lib/account/isBusinessAccountRole";
 import type { AccountMenuUser } from "@/lib/account/types";
 import { navigateToSurface } from "@/lib/routing/clientNavigation";
 
-const PATHS = { public: "/me", business: "/profile", admin: "/profile" } as const;
+const PATHS = { public: "/me", business: "/dashboard", admin: "/" } as const;
 
 /** Группы на странице «Профиль» отделены друг от друга одинаково. */
 export const PROFILE_GROUP = "mt-4 border-t border-[#EDE9E3] pt-4";

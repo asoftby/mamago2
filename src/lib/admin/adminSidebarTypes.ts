@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/icons/solar";
 
 /**
  * Match rule for determining if a nav item is active

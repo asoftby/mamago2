@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import { AlertTriangle, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useMemo, type ReactNode } from "react";
+import { AlertTriangle } from "@/components/icons/solar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -73,21 +72,23 @@ function CharCounter({
 
 function FieldHint({
   value,
+  automatic,
   fallbackLabel,
   recommendedMin,
   limit,
 }: {
   value: string;
+  automatic: boolean;
   fallbackLabel: string;
   recommendedMin: number;
   limit: number;
 }) {
   const length = value.length;
 
-  if (!length) {
+  if (automatic || !length) {
     return (
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Если поле оставить пустым, будет использован {fallbackLabel}.
+        Пока поле пустое, берётся {fallbackLabel}.
       </p>
     );
   }
@@ -116,7 +117,6 @@ function FieldHint({
 }
 
 export interface SeoPanelProps {
-  entityKey?: string;
   seoTitle: string;
   seoDescription: string;
   canonicalUrl: string;
@@ -132,13 +132,11 @@ export interface SeoPanelProps {
   onSeoDescriptionChange: (value: string) => void;
   onCanonicalUrlChange: (value: string) => void;
   onNoindexChange: (value: boolean) => void;
-  onAutofillSeo?: () => void;
-  /** Отключить встроенный auto-fill — когда родитель сам синхронизирует поля. */
-  disableAutoFill?: boolean;
+  /** Блок под сниппетом, например SEO-оценка. */
+  children?: ReactNode;
 }
 
 export function SeoPanel({
-  entityKey,
   seoTitle,
   seoDescription,
   canonicalUrl,
@@ -154,8 +152,7 @@ export function SeoPanel({
   onSeoDescriptionChange,
   onCanonicalUrlChange,
   onNoindexChange,
-  onAutofillSeo,
-  disableAutoFill = false,
+  children,
 }: SeoPanelProps) {
   void coverImageUrl;
   const hydrated = useHydrated();
@@ -182,56 +179,6 @@ export function SeoPanel({
    */
   const normalizedPublicUrl = useMemo(() => normalizeUrl(publicUrl), [publicUrl]);
 
-  const previousAutoTitleRef = useRef(normalizedFallbackTitle);
-  const previousAutoDescriptionRef = useRef(normalizedFallbackDescription);
-  const previousAutoCanonicalRef = useRef(normalizedPublicUrl);
-  const manualTitleRef = useRef(Boolean(seoTitle.trim()));
-  const manualDescriptionRef = useRef(Boolean(seoDescription.trim()));
-  const manualCanonicalRef = useRef(Boolean(canonicalUrl.trim()));
-
-  useEffect(() => {
-    manualTitleRef.current = Boolean(seoTitle.trim());
-    manualDescriptionRef.current = Boolean(seoDescription.trim());
-    manualCanonicalRef.current = Boolean(canonicalUrl.trim());
-    previousAutoTitleRef.current = normalizedFallbackTitle;
-    previousAutoDescriptionRef.current = normalizedFallbackDescription;
-    previousAutoCanonicalRef.current = normalizedPublicUrl;
-  }, [entityKey, normalizedFallbackTitle, normalizedFallbackDescription, normalizedPublicUrl, seoTitle, seoDescription, canonicalUrl]);
-
-  useEffect(() => {
-    if (disableAutoFill) return;
-    const current = seoTitle.trim();
-    const previousAuto = previousAutoTitleRef.current.trim();
-    if (!manualTitleRef.current && (!current || current === previousAuto) && normalizedFallbackTitle) {
-      onSeoTitleChange(normalizedFallbackTitle);
-    }
-    previousAutoTitleRef.current = normalizedFallbackTitle;
-  }, [disableAutoFill, normalizedFallbackTitle, onSeoTitleChange, seoTitle]);
-
-  useEffect(() => {
-    if (disableAutoFill) return;
-    const current = seoDescription.trim();
-    const previousAuto = previousAutoDescriptionRef.current.trim();
-    if (
-      !manualDescriptionRef.current &&
-      (!current || current === previousAuto) &&
-      normalizedFallbackDescription
-    ) {
-      onSeoDescriptionChange(normalizedFallbackDescription);
-    }
-    previousAutoDescriptionRef.current = normalizedFallbackDescription;
-  }, [disableAutoFill, normalizedFallbackDescription, onSeoDescriptionChange, seoDescription]);
-
-  useEffect(() => {
-    if (!hydrated || disableAutoFill) return;
-    const current = canonicalUrl.trim();
-    const previousAuto = previousAutoCanonicalRef.current.trim();
-    if (!manualCanonicalRef.current && (!current || current === previousAuto) && normalizedPublicUrl) {
-      onCanonicalUrlChange(normalizedPublicUrl);
-    }
-    previousAutoCanonicalRef.current = normalizedPublicUrl;
-  }, [canonicalUrl, disableAutoFill, hydrated, normalizedPublicUrl, onCanonicalUrlChange]);
-
   const effectiveTitle = seoTitle.trim() || normalizedFallbackTitle || "Заголовок материала — mamaGo";
   const effectiveDescription =
     seoDescription.trim() ||
@@ -245,61 +192,25 @@ export function SeoPanel({
   const snippetFallbackUrl = hydrated ? sameOriginUrl("/...") : "/...";
   const canonicalPlaceholder =
     normalizedPublicUrl || (hydrated ? sameOriginUrl("/blog/slug") : "/blog/slug");
-  const hasAutofillSource =
-    Boolean(normalizedFallbackTitle) ||
-    Boolean(normalizedFallbackDescription) ||
-    Boolean(normalizedPublicUrl);
-  const hasEmptyAutofillTargets =
-    (!seoTitle.trim() && Boolean(normalizedFallbackTitle)) ||
-    (!seoDescription.trim() && Boolean(normalizedFallbackDescription)) ||
-    (!canonicalUrl.trim() && Boolean(normalizedPublicUrl));
-
-  const handleAutofill = () => {
-    if (!seoTitle.trim() && normalizedFallbackTitle) {
-      manualTitleRef.current = false;
-      onSeoTitleChange(normalizedFallbackTitle);
-    }
-    if (!seoDescription.trim() && normalizedFallbackDescription) {
-      manualDescriptionRef.current = false;
-      onSeoDescriptionChange(normalizedFallbackDescription);
-    }
-    if (!canonicalUrl.trim() && normalizedPublicUrl) {
-      manualCanonicalRef.current = false;
-      onCanonicalUrlChange(normalizedPublicUrl);
-    }
-    onAutofillSeo?.();
-  };
-
   return (
     <Card className="overflow-hidden rounded-2xl border-gray-200 shadow-sm">
-      <CardHeader className="space-y-3 px-4 sm:px-6">
+      <CardHeader className="grid-cols-[minmax(0,1fr)] space-y-3 px-4 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <CardTitle className="text-lg">SEO</CardTitle>
+            <CardTitle className="text-base">SEO</CardTitle>
             <CardDescription>
               Картинка для соцсетей и мессенджеров использует обложку материала, как в превью.
             </CardDescription>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11 sm:min-h-8"
-            onClick={handleAutofill}
-            disabled={disabled || !hasAutofillSource || !hasEmptyAutofillTargets}
-          >
-            <Sparkles className="mr-1.5 h-4 w-4" aria-hidden />
-            Заполнить из материала
-          </Button>
         </div>
         <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             Google snippet
           </p>
           <p className="truncate text-xs text-[#006621]">
             {toSnippetUrl(effectiveCanonical || undefined, snippetFallbackUrl)}
           </p>
-          <p className="mt-1 truncate text-lg font-medium leading-snug text-[#1a0dab]">
+          <p className="mt-1 line-clamp-2 text-lg font-medium leading-snug text-[#1a0dab]">
             {effectiveTitle}
           </p>
           <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-gray-700">
@@ -314,26 +225,25 @@ export function SeoPanel({
             </p>
           </div>
         ) : null}
+        {children}
       </CardHeader>
 
       <CardContent className="space-y-5 px-4 sm:px-6">
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="seo-title">SEO title</Label>
-            <CharCounter value={seoTitle} limit={SEO_TITLE_LIMIT} recommendedMin={SEO_TITLE_MIN} />
+            <CharCounter value={seoTitle || normalizedFallbackTitle} limit={SEO_TITLE_LIMIT} recommendedMin={SEO_TITLE_MIN} />
           </div>
           <Input
             id="seo-title"
             value={seoTitle}
-            onChange={(event) => {
-              manualTitleRef.current = event.target.value.trim().length > 0;
-              onSeoTitleChange(event.target.value);
-            }}
+            onChange={(event) => onSeoTitleChange(event.target.value)}
             disabled={disabled}
             placeholder={normalizedFallbackTitle || "Будет использован основной заголовок материала"}
           />
           <FieldHint
             value={seoTitle}
+            automatic={!seoTitle.trim()}
             fallbackLabel="основной заголовок материала"
             recommendedMin={SEO_TITLE_MIN}
             limit={SEO_TITLE_LIMIT}
@@ -344,7 +254,7 @@ export function SeoPanel({
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="seo-description">SEO description</Label>
             <CharCounter
-              value={seoDescription}
+              value={seoDescription || normalizedFallbackDescription}
               limit={SEO_DESCRIPTION_LIMIT}
               recommendedMin={SEO_DESCRIPTION_MIN}
             />
@@ -353,10 +263,7 @@ export function SeoPanel({
             id="seo-description"
             rows={4}
             value={seoDescription}
-            onChange={(event) => {
-              manualDescriptionRef.current = event.target.value.trim().length > 0;
-              onSeoDescriptionChange(event.target.value);
-            }}
+            onChange={(event) => onSeoDescriptionChange(event.target.value)}
             disabled={disabled}
             placeholder={
               normalizedFallbackDescription || "Будет использовано описание или лид материала"
@@ -364,6 +271,7 @@ export function SeoPanel({
           />
           <FieldHint
             value={seoDescription}
+            automatic={!seoDescription.trim()}
             fallbackLabel="описание или лид материала"
             recommendedMin={SEO_DESCRIPTION_MIN}
             limit={SEO_DESCRIPTION_LIMIT}
@@ -375,10 +283,7 @@ export function SeoPanel({
           <Input
             id="seo-canonical"
             value={canonicalUrl}
-            onChange={(event) => {
-              manualCanonicalRef.current = event.target.value.trim().length > 0;
-              onCanonicalUrlChange(event.target.value);
-            }}
+            onChange={(event) => onCanonicalUrlChange(event.target.value)}
             disabled={disabled}
             placeholder={canonicalPlaceholder}
           />

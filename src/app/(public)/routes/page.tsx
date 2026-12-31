@@ -2,7 +2,7 @@ import { Container } from "@/components/ui/Container";
 import { RouteCard } from "@/components/routes/RouteCard";
 import { listPublicRoutes } from "@/server/services/route.service";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/solar";
 import type { Metadata } from "next";
 import type { PublicRouteCardModel } from "@/components/routes/types";
 import { applyGlobalRobotsOverride } from "@/lib/seo/globalNoindex";
@@ -60,7 +60,7 @@ export default async function RoutesPage() {
       <Container className="py-8 pb-20">
         <div className="flex items-start justify-between mb-8">
           <div>
-            <h1 className="text-2xl font-bold text-neutral-900 leading-tight">Маршруты</h1>
+            <h1 className="t-page text-neutral-900">Маршруты</h1>
             <p className="text-sm text-neutral-500 mt-1">
               Готовые сценарии семейного дня — от mamaGo и других родителей
             </p>

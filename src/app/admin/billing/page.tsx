@@ -1,8 +1,8 @@
 import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
 import { getBillingOverview, getBusinessesRequiringAttention } from "@/server/services/billing/billingAdmin.service";
-import { Banknote, TrendingUp, CheckCircle, XCircle, Users, AlertTriangle } from "lucide-react";
-import { BillingKpiCard } from "@/components/admin/billing/BillingKpiCard";
+import { AlertTriangle } from "@/components/icons/solar";
+import { AdminStats } from "@/components/admin/AdminStats";
 import Link from "next/link";
 import { formatDateTime } from "@/lib/business/billing";
 import { formatPrice, formatTransactionAmount } from "@/lib/formatters/format-price";
@@ -36,7 +36,7 @@ export default async function AdminBillingPage() {
     return (
       <div className="p-6">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold">Финансовый обзор</h1>
+          <h1 className="t-page">Финансовый обзор</h1>
           <p className="text-gray-600 mt-1">Финансовое состояние системы</p>
         </div>
 
@@ -46,7 +46,7 @@ export default async function AdminBillingPage() {
           <div className="flex items-start gap-3">
             <AlertTriangle className="w-6 h-6 text-red-600 flex-shrink-0 mt-0.5" />
             <div>
-              <h3 className="text-lg font-semibold text-red-900 mb-2">
+              <h3 className="t-card text-red-900 mb-2">
                 Prisma Client не сгенерирован
               </h3>
               <p className="text-sm text-red-800 mb-4">
@@ -66,7 +66,7 @@ export default async function AdminBillingPage() {
         </div>
 
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
-          <h3 className="text-lg font-semibold text-blue-900 mb-2">Инструкция по настройке</h3>
+          <h3 className="t-card text-blue-900 mb-2">Инструкция по настройке</h3>
           <ol className="list-decimal list-inside space-y-2 text-sm text-blue-800">
             <li>Остановите dev-сервер (Ctrl+C)</li>
             <li>Выполните: <code className="bg-blue-100 px-2 py-1 rounded">npm run db:generate</code></li>
@@ -83,69 +83,22 @@ export default async function AdminBillingPage() {
     <div className="p-4 sm:p-6 space-y-6">
       <AdminPageHeader
         title="Финансовый обзор"
-        subtitle="Финансовое состояние системы"
       />
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <BillingKpiCard
-          icon={Banknote}
-          label="Начислено за услуги сегодня"
-          value={renderCurrencyText(formatPrice(overview?.serviceChargesToday || 0, { hideZero: true }), { iconSize: "xs" })}
-          subtitle={<>
-            В том числе подписка — {renderCurrencyText(formatPrice(overview?.subscriptionChargesToday ?? 0, { hideZero: true }), { iconSize: "xs" })},
-            продвижение — {renderCurrencyText(formatPrice(overview?.promotionChargesToday ?? 0, { hideZero: true }), { iconSize: "xs" })}
-          </>}
-        />
-        <BillingKpiCard
-          icon={TrendingUp}
-          label="Начислено за услуги за месяц"
-          value={renderCurrencyText(formatPrice(overview?.serviceChargesThisMonth || 0, { hideZero: true }), { iconSize: "xs" })}
-          subtitle={<>
-            В том числе подписка — {renderCurrencyText(formatPrice(overview?.subscriptionChargesThisMonth ?? 0, { hideZero: true }), { iconSize: "xs" })},
-            продвижение — {renderCurrencyText(formatPrice(overview?.promotionChargesThisMonth ?? 0, { hideZero: true }), { iconSize: "xs" })}
-          </>}
-        />
-        <BillingKpiCard
-          icon={Banknote}
-          label="Рекламные авансы сегодня"
-          value={renderCurrencyText(formatPrice(overview?.advertisingAdvancesToday || 0, { hideZero: true }), { iconSize: "xs" })}
-        />
-        <BillingKpiCard
-          icon={TrendingUp}
-          label="Рекламные авансы за месяц"
-          value={renderCurrencyText(formatPrice(overview?.advertisingAdvancesThisMonth || 0, { hideZero: true }), { iconSize: "xs" })}
-        />
-        <BillingKpiCard
-          icon={CheckCircle}
-          label="Успешные списания"
-          value={overview?.successfulChargesMonth || 0}
-          subtitle="За текущий месяц"
-        />
-        <BillingKpiCard
-          icon={XCircle}
-          label="Ошибки платежей"
-          value={overview?.failedPayments || 0}
-          alert={(overview?.failedPayments || 0) > 0}
-        />
-        <BillingKpiCard
-          icon={Users}
-          label="Активные бизнесы"
-          value={overview?.activePaidBusinesses || 0}
-        />
-        <BillingKpiCard
-          icon={AlertTriangle}
-          label="Низкий баланс"
-          value={overview?.lowBalanceBusinesses || 0}
-          alert={(overview?.lowBalanceBusinesses || 0) > 0}
-        />
-      </div>
+      <AdminStats items={[
+        { label: "Начислено сегодня", value: renderCurrencyText(formatPrice(overview?.serviceChargesToday || 0, { hideZero: true }), { iconSize: "xs" }) },
+        { label: "Начислено за месяц", value: renderCurrencyText(formatPrice(overview?.serviceChargesThisMonth || 0, { hideZero: true }), { iconSize: "xs" }) },
+        { label: "Рекламные авансы за месяц", value: renderCurrencyText(formatPrice(overview?.advertisingAdvancesThisMonth || 0, { hideZero: true }), { iconSize: "xs" }) },
+        { label: "Активные бизнесы", value: overview?.activePaidBusinesses || 0 },
+        { label: "Ошибки платежей", value: overview?.failedPayments || 0, alert: (overview?.failedPayments || 0) > 0 },
+        { label: "Низкий баланс", value: overview?.lowBalanceBusinesses || 0, alert: (overview?.lowBalanceBusinesses || 0) > 0 },
+      ]} />
 
       {/* Recent Transactions */}
       <div className="border border-gray-200 rounded-lg overflow-hidden">
         <div className="p-4 border-b border-gray-200">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg md:text-base font-semibold text-gray-900">Последние транзакции</h2>
+            <h2 className="t-section text-gray-900">Последние транзакции</h2>
             <Link href="/admin/billing/transactions" className="text-sm text-blue-600 hover:text-blue-700">
               Все транзакции →
             </Link>
@@ -187,7 +140,7 @@ export default async function AdminBillingPage() {
       <div className="grid md:grid-cols-2 gap-4">
         <div className="border border-gray-200 rounded-lg overflow-hidden">
           <div className="p-4 border-b border-gray-200 bg-gray-50">
-            <h3 className="text-sm font-semibold text-gray-900">Низкий баланс ({attention?.lowBalance?.length || 0})</h3>
+            <h3 className="t-card text-gray-900">Низкий баланс ({attention?.lowBalance?.length || 0})</h3>
           </div>
           <div className="p-4 space-y-2">
             {(attention?.lowBalance || []).slice(0, 5).map((account) => (
@@ -206,7 +159,7 @@ export default async function AdminBillingPage() {
         </div>
         <div className="border border-gray-200 rounded-lg overflow-hidden">
           <div className="p-4 border-b border-gray-200 bg-gray-50">
-            <h3 className="text-sm font-semibold text-gray-900">Просроченные подписки ({attention?.pastDue?.length || 0})</h3>
+            <h3 className="t-card text-gray-900">Просроченные подписки ({attention?.pastDue?.length || 0})</h3>
           </div>
           <div className="p-4 space-y-2">
             {(attention?.pastDue || []).slice(0, 5).map((sub) => (
@@ -226,15 +179,15 @@ export default async function AdminBillingPage() {
       {/* Quick Links */}
       <div className="grid md:grid-cols-3 gap-4">
         <Link href="/admin/billing/transactions" className="border rounded-lg p-4 hover:bg-gray-50 transition-colors">
-          <h3 className="text-sm font-semibold text-gray-900 mb-1">Все транзакции</h3>
+          <h3 className="t-card text-gray-900 mb-1">Все транзакции</h3>
           <p className="text-xs text-gray-600">Полная история транзакций</p>
         </Link>
         <Link href="/admin/billing/plans" className="border rounded-lg p-4 hover:bg-gray-50 transition-colors">
-          <h3 className="text-sm font-semibold text-gray-900 mb-1">Тарификация</h3>
+          <h3 className="t-card text-gray-900 mb-1">Тарификация</h3>
           <p className="text-xs text-gray-600">Правила списаний за полезные действия бизнеса</p>
         </Link>
         <Link href="/admin/billing/businesses" className="border rounded-lg p-4 hover:bg-gray-50 transition-colors">
-          <h3 className="text-sm font-semibold text-gray-900 mb-1">Балансы бизнесов</h3>
+          <h3 className="t-card text-gray-900 mb-1">Балансы бизнесов</h3>
           <p className="text-xs text-gray-600">Все счета и балансы бизнесов</p>
         </Link>
       </div>

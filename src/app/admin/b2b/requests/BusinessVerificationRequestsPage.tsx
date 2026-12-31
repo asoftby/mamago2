@@ -129,7 +129,7 @@ export function BusinessVerificationRequestsPage({
       {/* AdminPageHeader */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold">Заявки на верификацию</h1>
+          <h1 className="t-page">Заявки на верификацию</h1>
         </div>
       </div>
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Link2 } from "lucide-react";
+import { Link2 } from "@/components/icons/solar";
 import type { ContentDependencySummary } from "@/lib/admin/contentDependencySummary";
 import {
   Tooltip,
@@ -65,7 +65,7 @@ export function AdminContentRelationsIndicator({ summary, className }: Props) {
                 </span>
                 <span
                   className={cn(
-                    "shrink-0 text-[10px] uppercase tracking-wide",
+                    "shrink-0 text-xs uppercase tracking-wide",
                     item.blocking ? "text-amber-300" : "text-gray-400",
                   )}
                 >

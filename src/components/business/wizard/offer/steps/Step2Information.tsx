@@ -11,7 +11,7 @@ import { SYSTEM_INTERESTS } from "@/lib/config/interests";
 import { MAX_OFFER_INTERESTS } from "@/lib/offers/offerInterests";
 import { RichDescriptionEditor } from "@/components/editor/RichDescriptionEditor";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { AdditionalPlacements } from "../components/AdditionalPlacements";
 import { FaqStep } from "../../shared/FaqStep";
@@ -164,7 +164,7 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Расскажите о предложении</h2>
+        <h2 className="t-section mb-2">Расскажите о предложении</h2>
         <p className="text-sm text-muted-foreground">
           Эти данные увидят родители.
         </p>
@@ -357,7 +357,7 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
       {characteristicGroups && characteristicGroups.length > 0 ? (
         <div className="space-y-4">
           <div>
-            <h3 className="text-lg font-semibold mb-1">Характеристики предложения</h3>
+            <h3 className="t-card mb-1">Характеристики предложения</h3>
             <p className="text-sm text-muted-foreground">
               Что подходит именно для вашего предложения?
             </p>

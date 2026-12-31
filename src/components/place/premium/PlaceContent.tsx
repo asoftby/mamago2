@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { BookOpen, Check, GraduationCap, Palette, Users } from "lucide-react";
+import { BookOpen, Check, GraduationCap, Palette, Users } from "@/components/icons/solar";
 import { RichContentRenderer } from "@/components/content/RichContentRenderer";
 
 interface PlaceContentProps {

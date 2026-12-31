@@ -150,7 +150,7 @@ export function BookingServicesEditor({ offerId, strictMoney = false }: { offerI
   return (
     <section aria-labelledby="booking-services-title" className="space-y-4 rounded-2xl border border-border/70 p-4">
       <div>
-        <h3 id="booking-services-title" className="font-semibold text-lg">Услуги и стоимость бронирования</h3>
+        <h3 id="booking-services-title" className="t-card">Услуги и стоимость бронирования</h3>
         <p className="text-sm text-muted-foreground">
           Основная стоимость, что входит и дополнительные услуги. Цены и состав выбираемых услуг
           фиксируются в заявке при записи. Изменения здесь сохраняются отдельно от текста предложения.

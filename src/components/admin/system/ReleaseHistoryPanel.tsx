@@ -10,7 +10,7 @@ import {
   Star,
   Upload,
   GripVertical,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -461,7 +461,7 @@ export function ReleaseHistoryPanel({
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
-              <CardTitle className="text-base">История версий</CardTitle>
+              <CardTitle className="t-card">История версий</CardTitle>
               <CardDescription>
                 Продуктовая история релизов и список изменений
               </CardDescription>
@@ -495,7 +495,7 @@ export function ReleaseHistoryPanel({
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div className="min-w-0 flex-1 space-y-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-semibold text-foreground">
+                        <h3 className="t-card text-foreground">
                           v{release.version}
                         </h3>
                         <ReleaseStatusBadges release={release} />
@@ -522,7 +522,7 @@ export function ReleaseHistoryPanel({
                               className="flex items-start gap-2 text-sm"
                             >
                               <span className={cn(
-                                "mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                                "mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
                                 NOTE_TYPE_BADGE_CLASS[note.type],
                               )}>
                                 {NOTE_TYPE_LABEL[note.type]}
@@ -715,7 +715,7 @@ export function ReleaseHistoryPanel({
                                   value={option.value}
                                 >
                                   <span className={cn(
-                                    "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                                    "rounded-full px-2 py-0.5 text-xs font-medium",
                                     NOTE_TYPE_BADGE_CLASS[option.value],
                                   )}>
                                     {option.label}

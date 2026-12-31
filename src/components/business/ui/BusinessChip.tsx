@@ -24,7 +24,7 @@ export function BusinessChip({
       className={cn(
         "inline-flex items-center rounded-full border font-medium",
         size === "default" && "px-3 py-1.5 text-xs",
-        size === "compact" && "px-2.5 py-1 text-[11px] uppercase tracking-[0.16em]",
+        size === "compact" && "px-2.5 py-1 text-xs uppercase tracking-[0.16em]",
         tone === "neutral" && "border-[#ECE6DD] bg-[#FBF8F4] text-[#5C544B]",
         tone === "muted" && "border-[#ECE6DD]/80 bg-white text-[#6F675F]",
         tone === "accent" && "border-blue-200 bg-blue-50 text-blue-700",

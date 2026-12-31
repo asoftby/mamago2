@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Grip, Loader2, Plus, Rocket, Save, Send, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Grip, Loader2, Plus, Rocket, Save, Send, Trash2 } from "@/components/icons/solar";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { EmailTemplatePreviewPanel } from "@/components/admin/email-studio/EmailTemplatePreviewPanel";
 import { EmailTemplateStatusBadge } from "@/components/admin/email-studio/EmailTemplateStatusBadge";
@@ -277,7 +277,7 @@ function BlockCard({
               <Grip className="size-4" />
             </div>
             <div>
-              <CardTitle className="text-base">{blockTypeLabel(block.type)}</CardTitle>
+              <CardTitle className="t-card">{blockTypeLabel(block.type)}</CardTitle>
               <CardDescription>
                 Блок #{index + 1}
               </CardDescription>
@@ -733,7 +733,6 @@ export function EmailTemplateEditorClient({ templateId }: { templateId: string }
       <div className="space-y-6 p-4 sm:p-6">
         <AdminPageHeader
           title="Email Studio"
-          subtitle="Загружаем редактор…"
           backHref="/admin/communications/channels/email"
         />
         <div className="grid gap-6">
@@ -756,7 +755,6 @@ export function EmailTemplateEditorClient({ templateId }: { templateId: string }
       <div className="space-y-6 p-4 sm:p-6">
         <AdminPageHeader
           title="Email Studio"
-          subtitle="Не удалось открыть редактор."
           backHref="/admin/communications/channels/email"
         />
         <Card>

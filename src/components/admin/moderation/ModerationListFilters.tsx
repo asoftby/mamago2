@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminFilters } from "@/components/admin/AdminFilters";
+
 import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FilterSelect, type FilterSelectOption } from "@/components/ui/filter-select";
@@ -106,6 +108,7 @@ function ModerationListFiltersFields({
           </Button>
         </div>
       </form>
+<AdminFilters>
 
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -144,7 +147,8 @@ function ModerationListFiltersFields({
           />
         </div>
       ) : null}
-    </div>
+
+</AdminFilters>    </div>
   );
 }
 

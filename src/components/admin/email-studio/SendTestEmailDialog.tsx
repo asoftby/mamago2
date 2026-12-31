@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, Send } from "lucide-react";
+import { Loader2, Send } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { Input } from "@/components/ui/input";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2, Sparkles } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import {
   extractPlainTextFromHtml,
@@ -9,7 +9,6 @@ import {
 } from "@/lib/richtext/utils";
 import { formatDescriptionText } from "@/lib/text/formatDescription";
 import { toast } from "@/lib/toast";
-import { cn } from "@/lib/utils";
 import {
   AI_DESCRIPTION_ACTION_LABELS,
   type AiDescriptionAction,
@@ -130,12 +129,10 @@ export function AiDescriptionAssistant({
               <Button
                 key={action}
                 type="button"
-                size="sm"
-                variant={selectedAction === action ? "default" : "outline"}
-                className={cn(
-                  "h-8 rounded-full px-3",
-                  selectedAction === action ? "" : "bg-white",
-                )}
+                variant="outline"
+                data-chip={selectedAction === action ? "on" : "off"}
+                aria-pressed={selectedAction === action}
+                className="h-11 rounded-full bg-white px-5"
                 disabled={!isEditable || isLoading}
                 onClick={() => setSelectedAction(action)}
               >
@@ -149,12 +146,12 @@ export function AiDescriptionAssistant({
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button
           type="button"
-          size="sm"
+          className="h-11 px-5"
           disabled={!canRun || isLoading || !actionToRun}
           onClick={() => actionToRun && void runAssistant(actionToRun)}
         >
           {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-          {actionToRun ? AI_DESCRIPTION_ACTION_LABELS[actionToRun] : "AI-помощник"}
+          Применить
         </Button>
         {!hasSourceText && emptyAction !== "generate" ? (
           <span className="text-[12px] text-stone-500">
@@ -174,12 +171,12 @@ export function AiDescriptionAssistant({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={applyPreview}>
-                Применить
+              <Button type="button" className="h-11 px-5" onClick={applyPreview}>
+                Вставить в текст
               </Button>
               <Button
                 type="button"
-                size="sm"
+                className="h-11 px-5"
                 variant="outline"
                 disabled={isLoading || !previewAction}
                 onClick={() => previewAction && void runAssistant(previewAction)}
@@ -187,7 +184,7 @@ export function AiDescriptionAssistant({
                 {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                 Попробовать ещё раз
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={resetPreview}>
+              <Button type="button" className="h-11 px-5" variant="ghost" onClick={resetPreview}>
                 Отмена
               </Button>
             </div>

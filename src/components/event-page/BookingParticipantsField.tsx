@@ -3,6 +3,7 @@
 import type { EventSeatMode } from "@/lib/booking/eventSeatPolicy";
 import { LABEL, PILL, choice } from "@/components/activity/sheetUi";
 import { cn } from "@/lib/utils";
+import { FIELD, Stepper, STEP_BUTTON } from "@/components/request/bookingForm";
 import {
   BOOKING_CHILD_NAME_MAX,
   BOOKING_MAX_ADULTS,
@@ -17,9 +18,6 @@ import {
 } from "./participantsDraft";
 
 export type ProfileChild = { id: string; name: string | null; age: number | null };
-
-/** Поле ввода окна записи. */
-export const FIELD = "h-14 w-full min-w-0 rounded-2xl border-0 bg-[#F6F1E9] px-4 text-[16px] text-[#141210] outline-none placeholder:text-[#6F675F] focus-visible:ring-2 focus-visible:ring-[#EF8759] aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-red-500";
 
 type Props = {
   value: ParticipantsDraft;
@@ -54,8 +52,7 @@ export function BookingParticipantsField({ value, onChange, profile = [], ageRul
   };
 
   const selectedProfile = profile.filter((child) => value.profileChildIds.includes(child.id));
-  const step = "flex size-11 items-center justify-center rounded-full bg-[#F6F1E9] text-[20px] outline-none focus-visible:ring-2 focus-visible:ring-[#141210] disabled:opacity-40";
-
+  
   return (
     <div>
       <h3 className={LABEL}>Кто идёт?</h3>
@@ -94,7 +91,7 @@ export function BookingParticipantsField({ value, onChange, profile = [], ageRul
                 onChange={(e) => patch({ age: e.target.value.replace(/\D/g, "") })} />
               <input type="text" maxLength={BOOKING_CHILD_NAME_MAX} placeholder="Имя" aria-label="Имя ребёнка"
                 className={FIELD} value={child.name} onChange={(e) => patch({ name: e.target.value })} />
-              <button type="button" aria-label="Убрать ребёнка" className={step}
+              <button type="button" aria-label="Убрать ребёнка" className={STEP_BUTTON}
                 onClick={() => onChange({ ...value, manual: value.manual.filter((m) => m.key !== child.key) })}>
                 ×
               </button>
@@ -106,16 +103,8 @@ export function BookingParticipantsField({ value, onChange, profile = [], ageRul
       })}
 
       {seatMode !== "CHILDREN" ? (
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <span className="text-[16px]">Взрослые</span>
-          <div className="flex items-center gap-3">
-            <button type="button" aria-label="Меньше взрослых" disabled={value.adults <= 0} className={step}
-              onClick={() => onChange({ ...value, adults: clampAdults(value.adults - 1) })}>−</button>
-            <span className="min-w-6 text-center text-[17px] font-semibold" aria-live="polite">{value.adults}</span>
-            <button type="button" aria-label="Больше взрослых" disabled={value.adults >= BOOKING_MAX_ADULTS} className={step}
-              onClick={() => onChange({ ...value, adults: clampAdults(value.adults + 1) })}>+</button>
-          </div>
-        </div>
+        <Stepper label="Взрослые" of="взрослых" value={value.adults} max={BOOKING_MAX_ADULTS}
+          onChange={(adults) => onChange({ ...value, adults: clampAdults(adults) })} />
       ) : null}
     </div>
   );

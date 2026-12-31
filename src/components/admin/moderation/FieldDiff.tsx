@@ -4,7 +4,7 @@
 
 import { FieldChange, formatValue } from "@/lib/moderation/diffUtils";
 import { Badge } from "@/components/ui/badge";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/icons/solar";
 
 interface FieldDiffProps {
   change: FieldChange;

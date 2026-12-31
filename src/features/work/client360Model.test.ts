@@ -33,7 +33,7 @@ test("current tariff filters before limiting history and matches billing period 
 });
 
 test("search is body-based; client links encode IDs without search", () => {
-  assert.equal(crmClientPath("a/b"), "/admin/work/clients/a%2Fb");
+  assert.equal(crmClientPath("a/b"), "/admin/b2b/partners/a%2Fb");
   assert.equal(CRM_CLIENT_SEARCH_ENDPOINT, "/api/admin/work/clients/search");
   assert.deepEqual(parseClientSearchInput({ search: "  demo@example.test  ", filter: "pending", page: 2 }),
     { search: "demo@example.test", filter: "pending", page: 2 });
@@ -44,25 +44,19 @@ test("search is body-based; client links encode IDs without search", () => {
   }
 });
 
-test("CRM navigation and client data remain admin-only", async () => {
+test("business list carries no money; money and contracts stay admin-only", async () => {
   const { readFileSync } = await import("node:fs");
-  const partners = readFileSync("src/app/admin/b2b/partners/page.tsx", "utf8");
-  assert.match(partners, /user\.role === "ADMIN" && \(\s*<Link[^>]*work\/clients/);
-  const source = (path: string) => readFileSync("src/app/admin/work/" + path, "utf8");
-  assert.doesNotMatch(source("layout.tsx"), /adminPath\("\/work"\)/);
-  for (const path of ["clients/page.tsx", "clients/[id]/page.tsx"]) {
-    const body = source(path);
-    const guard = body.indexOf('if (!user || user.role !== "ADMIN") redirect(');
-    assert.ok(guard >= 0 && guard < body.indexOf(path === "clients/page.tsx" ? "await listCrmClients(" : "prisma.business."));
-  }
-  const route = readFileSync("src/app/api/admin/work/clients/search/route.ts", "utf8");
-  assert.ok(route.indexOf('user.role !== "ADMIN"') < route.indexOf("await request.json()"));
+  const read = (path: string) => readFileSync("src/" + path, "utf8");
+  assert.doesNotMatch(read("features/work/client360Registry.server.ts"), /billingAccount|subscription|contract/i);
+  assert.match(read("app/admin/b2b/partners/[id]/page.tsx"), /user\.role === "ADMIN" \? <BusinessOverview/);
+  const route = read("app/api/admin/work/clients/search/route.ts");
+  assert.ok(route.indexOf('user.role !== "ADMIN" && user.role !== "MODERATOR"') < route.indexOf("await request.json()"));
   assert.ok(route.indexOf("await request.json()") < route.indexOf("await listCrmClients("));
   assert.doesNotMatch(route, /export (?:async )?function GET/);
   assert.match(route, /private, no-store/);
-  const ui = source("clients/CrmClientRegistry.tsx");
+  const ui = read("app/admin/b2b/partners/BusinessList.tsx");
   assert.match(ui, /method: "POST"/);
-  assert.doesNotMatch(ui, /method="get"|crmClientsHref|name="q"/);
+  assert.doesNotMatch(ui, /method="get"|name="q"/);
 });
 
 test("an abandoned OTP change cannot verify a different saved business contact", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Zap, TrendingUp, BellDot } from "lucide-react";
+import { Zap, TrendingUp, BellDot } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { BookingAnalytics, TrustSignalType } from "@/server/services/booking/bookingAnalytics.service";
 
@@ -33,7 +33,7 @@ function TrustSignalChip({ type, label }: { type: TrustSignalType; label: string
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold",
         SIGNAL_CLASS[type],
       )}
     >
@@ -56,10 +56,10 @@ function StatCell({
 }) {
   return (
     <div className="flex flex-col gap-0.5 min-w-0">
-      <span className="text-[11px] text-[#8B837A] whitespace-nowrap">{label}</span>
+      <span className="text-xs text-[#8B837A] whitespace-nowrap">{label}</span>
       <span
         className={cn(
-          "text-[15px] font-bold leading-none tabular-nums",
+          "text-sm font-bold leading-none tabular-nums",
           highlight ? "text-brand" : "text-[#141210]",
         )}
       >
@@ -141,8 +141,8 @@ export function BookingAnalyticsStrip() {
           <>
             <div className="h-8 w-px bg-[#F6F1E9] self-center hidden sm:block" />
             <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="text-[11px] text-[#8B837A] whitespace-nowrap">Требуют внимания</span>
-              <span className="inline-flex items-center gap-1 text-[15px] font-bold leading-none tabular-nums text-violet-700">
+              <span className="text-xs text-[#8B837A] whitespace-nowrap">Требуют внимания</span>
+              <span className="inline-flex items-center gap-1 text-sm font-bold leading-none tabular-nums text-violet-700">
                 <BellDot className="h-3.5 w-3.5" />
                 {data.staleBookingsCount}
               </span>
@@ -161,7 +161,7 @@ export function BookingAnalyticsStrip() {
       </div>
 
       {/* ── Period label ── */}
-      <p className="mt-2 text-[11px] text-[#8B837A]">
+      <p className="mt-2 text-xs text-[#8B837A]">
         За последние {data.periodDays} дней
       </p>
     </div>

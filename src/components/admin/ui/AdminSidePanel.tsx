@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { Dialog } from "radix-ui";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
+import { sidePanelPlacement } from "@/components/ui/overlay-layout";
 import { cn } from "@/lib/utils";
 
 /** Desktop panel width variants */
@@ -72,11 +73,11 @@ export function AdminSidePanel({
             PANEL_WIDTH[size],
             // Animations
             "data-[state=open]:animate-in data-[state=closed]:animate-out",
-            "data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right",
             "data-[state=open]:duration-300 data-[state=closed]:duration-200",
             "ease-in-out",
             // Remove default focus ring (we have visible header)
             "focus:outline-none",
+            sidePanelPlacement,
           )}
         >
           {/* ── Header ─────────────────────────────────────────────────── */}

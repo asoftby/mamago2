@@ -4,15 +4,15 @@ import { formatStoryPrice } from "./storyPrice";
 
 assert.equal(
   formatStoryPrice({ priceMode: "EXACT", priceFrom: 2 }),
-  `2,00 ${BYN_SYMBOL}`,
+  `2 ${BYN_SYMBOL}`,
 );
 assert.equal(
   formatStoryPrice({ priceMode: "FROM", priceFrom: 31 }),
-  `от 31,00 ${BYN_SYMBOL}`,
+  `от 31 ${BYN_SYMBOL}`,
 );
 assert.equal(
   formatStoryPrice({ priceMode: "RANGE", priceFrom: 31, priceTo: 59 }),
-  `31,00–59,00 ${BYN_SYMBOL}`,
+  `31–59 ${BYN_SYMBOL}`,
 );
 assert.equal(
   formatStoryPrice({ priceMode: "FREE", priceFrom: 0 }),
@@ -24,11 +24,11 @@ assert.equal(
 );
 assert.equal(
   formatStoryPrice({ priceMode: "UNKNOWN", priceText: "31 - 59" }),
-  `31,00–59,00 ${BYN_SYMBOL}`,
+  `31–59 ${BYN_SYMBOL}`,
 );
 assert.equal(
   formatStoryPrice({ priceText: "2 BYN" }),
-  `2,00 ${BYN_SYMBOL}`,
+  `2 ${BYN_SYMBOL}`,
 );
 assert.equal(
   formatStoryPrice({ priceMode: "UNKNOWN", priceText: "детям 3-5 лет — 20 BYN" }),

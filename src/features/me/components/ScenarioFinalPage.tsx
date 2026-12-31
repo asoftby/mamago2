@@ -13,7 +13,7 @@ import {
   Send,
   Share2,
   XCircle,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type {
@@ -278,7 +278,7 @@ export function ScenarioTimelineItem({
       <article className="rounded-[22px] border border-[rgba(20,18,16,0.08)] bg-white p-4 shadow-[0_1px_3px_rgba(20,18,16,0.04)]">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <h3 className="text-[17px] font-semibold leading-tight text-[#141210]">
+            <h3 className="t-card text-[#141210]">
               {item.title}
             </h3>
             {item.subtitle ? (
@@ -560,7 +560,7 @@ export function ScenarioFinalPage({
           <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#EF8759]">
             • Заявки отправлены
           </p>
-          <h1 className="mt-3 text-[42px] font-semibold leading-none tracking-[-0.03em] text-[#141210] sm:text-[64px]">
+          <h1 className="t-page mt-3 text-[#141210]">
             Сценарий праздника
           </h1>
           <p className="mt-3 max-w-3xl text-[16px] leading-relaxed text-[#544D46]">

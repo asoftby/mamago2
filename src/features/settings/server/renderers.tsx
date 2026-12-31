@@ -6,7 +6,7 @@
  * under `/settings/*` intentionally do not own rendering anymore.
  */
 
-import { Building2, FileText } from "lucide-react";
+import { Building2, FileText } from "@/components/icons/solar";
 import { ProfileSettingsClient } from "@/app/(public)/me/settings/profile/ProfileSettingsClient";
 import { NotificationPreferencesClient } from "@/app/(public)/me/settings/notifications/NotificationPreferencesClient";
 import { BusinessNotificationSettingsClient } from "@/app/business/(protected)/settings/notifications/BusinessNotificationSettingsClient";

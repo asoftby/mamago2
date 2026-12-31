@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { ArrowRight, Heart } from "lucide-react";
+import { ArrowRight, Heart } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { SaveHeart } from "@/features/save/SaveHeart";
 
@@ -88,6 +88,8 @@ export interface ArticleEmbeddedCardShellProps {
   // Plan action — if activityId provided, uses full SaveHeart with modal
   activityId?: string;
   onSave?: () => void;
+  /** false: у объекта нечего сохранять в план. */
+  showSave?: boolean;
 
   className?: string;
 }
@@ -108,6 +110,7 @@ export function ArticleEmbeddedCardShell({
   primaryCta,
   activityId,
   onSave,
+  showSave = true,
   className,
 }: ArticleEmbeddedCardShellProps) {
   const [saved, setSaved] = useState(false);
@@ -177,7 +180,7 @@ export function ArticleEmbeddedCardShell({
                     coverImageUrl={image}
                   />
                 </div>
-              ) : (
+              ) : showSave ? (
                 <button
                   type="button"
                   onClick={handleSave}
@@ -195,7 +198,7 @@ export function ArticleEmbeddedCardShell({
                     )}
                   />
                 </button>
-              )}
+              ) : null}
             </div>
 
             {/* ── Content ── */}
@@ -216,7 +219,7 @@ export function ArticleEmbeddedCardShell({
                     coverImageUrl={image}
                   />
                 </div>
-              ) : (
+              ) : showSave ? (
                 <button
                   type="button"
                   onClick={handleSave}
@@ -234,7 +237,7 @@ export function ArticleEmbeddedCardShell({
                     )}
                   />
                 </button>
-              )}
+              ) : null}
 
               <span className="inline-flex self-start text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">
                 {typeLabel}

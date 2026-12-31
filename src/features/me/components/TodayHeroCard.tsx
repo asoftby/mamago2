@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays } from "@/components/icons/solar";
 import type { PlanItemWithActivity } from "@/server/services/plan.service";
 
 interface TodayHeroCardProps {

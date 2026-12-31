@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Check, Plus } from "lucide-react";
+import { CalendarDays, Check, Plus } from "@/components/icons/solar";
 import { DateField } from "@/components/ui/date-field";
 import { PhoneInputByMask } from "@/components/phone/PhoneInputByMask";
 import { RS, RsChip, RsChipRow, RsConfirmBar, RsDateCards, RsGhostLink, RsInput, RsSection, RsStepper, RsSuccess, RsTextarea, RequestSheetFrame } from "@/components/request/requestSheetKit";
@@ -16,12 +16,14 @@ import {
   validateLeadForm, withLeadReturnParam, type CollectionLeadErrors, type CollectionLeadForm,
 } from "@/lib/article/collectionLeadForm";
 import { ageMonthsFromBirthDate, ageYears } from "@/lib/article/collectionPersonalOrder";
+import type { PackageAddonUpdate } from "@/lib/birthday/packageAddonSnapshot";
 import type { ResolvedOfferEmbedCard } from "@/lib/article/articleMvpRenderData";
 
 type Props = {
   card: ResolvedOfferEmbedCard;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  packageAddons?: PackageAddonUpdate;
 };
 
 const AGE_OPTIONS = Array.from({ length: 21 }, (_, i) => i);
@@ -36,7 +38,7 @@ function track(card: ResolvedOfferEmbedCard, step: "open" | "submit" | "created"
   });
 }
 
-export function CollectionLeadSheet({ card, open, onOpenChange }: Props) {
+export function CollectionLeadSheet({ card, open, onOpenChange, packageAddons }: Props) {
   const party = card.party;
   const limits = useMemo(() => ({ minChildren: party?.minChildren ?? null, maxChildren: party?.maxChildren ?? null }), [party]);
   const { isAuthenticated, isLoading } = useAuthMe();
@@ -135,7 +137,7 @@ export function CollectionLeadSheet({ card, open, onOpenChange }: Props) {
     setBusy(true);
     setServerError(null);
     try {
-      const res = await submitCollectionLead({ offerId: card.offerId, citySlug: party.citySlug, mode: party.mode, form, progress: progress.current });
+      const res = await submitCollectionLead({ offerId: card.offerId, citySlug: party.citySlug, mode: party.mode, form, progress: progress.current, packageAddons });
       clearLeadDraft(card.offerId);
       track(card, "created");
       setSent({ partyId: res.partyId, date: form.eventDate });

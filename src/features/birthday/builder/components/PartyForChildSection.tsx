@@ -28,7 +28,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Check } from "lucide-react";
+import { Check } from "@/components/icons/solar";
 import {
   Dialog,
   DialogContent,
@@ -950,7 +950,7 @@ function PartyForChildSectionInner({
             showCloseButton
           >
             <DialogHeader className="space-y-2 border-b border-border/50 px-4 pb-3 pt-4 text-left">
-              <DialogTitle className="text-lg">{CHILD_PICKER_TITLE}</DialogTitle>
+              <DialogTitle>{CHILD_PICKER_TITLE}</DialogTitle>
               <DialogDescription className="text-left text-xs leading-relaxed">
                 {CHILD_PICKER_DESCRIPTION}
               </DialogDescription>
@@ -976,7 +976,7 @@ function PartyForChildSectionInner({
             className="flex max-h-[min(85vh,640px)] flex-col gap-0 rounded-t-2xl p-0"
           >
             <SheetHeader className="space-y-2 border-b border-border/50 px-4 pb-3 pt-4 text-left">
-              <SheetTitle className="text-lg">{CHILD_PICKER_TITLE}</SheetTitle>
+              <SheetTitle>{CHILD_PICKER_TITLE}</SheetTitle>
               <SheetDescription className="text-left text-xs leading-relaxed">
                 {CHILD_PICKER_DESCRIPTION}
               </SheetDescription>

@@ -61,7 +61,7 @@ export function PostLoginChildChoiceModal({
         {single && first ? (
           <>
             <DialogHeader className="space-y-2 text-left">
-              <DialogTitle className="text-lg font-semibold leading-snug text-foreground">
+              <DialogTitle className="text-foreground">
                 Собираем праздник для {profileChildLabel(first)}?
               </DialogTitle>
               <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
@@ -95,7 +95,7 @@ export function PostLoginChildChoiceModal({
         ) : (
           <>
             <DialogHeader className="space-y-2 text-left">
-              <DialogTitle className="text-lg font-semibold leading-snug text-foreground">
+              <DialogTitle className="text-foreground">
                 Для кого собираем праздник?
               </DialogTitle>
               <DialogDescription asChild>

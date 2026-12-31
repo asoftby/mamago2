@@ -14,7 +14,7 @@ export function PlanTabs({ current }: { current: PlanTab }) {
     <nav aria-label="Разделы плана" className="flex items-baseline gap-[18px] whitespace-nowrap">
       {TABS.map((tab) =>
         tab.key === current ? (
-          <h1 key={tab.key} className="m-0 text-[32px] font-semibold leading-tight tracking-[-0.03em] text-[#141210] lg:text-[26px]">{tab.label}</h1>
+          <h1 key={tab.key} className="t-page m-0 text-[#141210]">{tab.label}</h1>
         ) : (
           <Link key={tab.key} href={tab.href} className="text-xl font-semibold leading-tight tracking-[-0.025em] text-[#857B71] hover:text-[#141210] lg:text-[26px]">{tab.label}</Link>
         ),

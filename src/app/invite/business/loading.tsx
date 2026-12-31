@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 
 export default function BusinessInviteAcceptLoading() {
   return (

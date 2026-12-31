@@ -7,6 +7,7 @@ import { AuthWindow } from "./AuthWindow";
 import { AuthForm } from "./AuthForm";
 import { ProfileCompletionFlow } from "@/components/post-auth/ProfileCompletionFlow";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { DESKTOP_MEDIA } from "@/components/ui/overlay-layout";
 import {
   savePostAuthContext,
   clearPostAuthContext,
@@ -47,7 +48,7 @@ export function DefaultAuthModal({
   authEntryPoint = "profile",
 }: DefaultAuthModalProps) {
   const router = useRouter();
-  const isMobile = !useMediaQuery("(min-width: 640px)");
+  const isMobile = !useMediaQuery(DESKTOP_MEDIA);
   const [phase, setPhase] = useState<AuthModalPhase>("auth");
 
   const handleOpenChange = useCallback((newOpen: boolean) => {
@@ -107,6 +108,7 @@ export function DefaultAuthModal({
       {phase === "auth" ? (
         <AuthForm
           embedded
+          bleedCover
           hideCloseButton
           open={open}
           onRequestClose={() => handleOpenChange(false)}

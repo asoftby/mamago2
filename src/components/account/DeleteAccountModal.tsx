@@ -3,8 +3,9 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "@/components/icons/solar";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { DESKTOP_MEDIA } from "@/components/ui/overlay-layout";
 import {
   Dialog,
   DialogContent,
@@ -54,7 +55,7 @@ function DeleteAccountBody({ onClose }: { onClose: () => void }) {
           <AlertTriangle className="h-6 w-6 text-red-500" />
         </div>
         <div>
-          <h2 className="text-[17px] font-semibold text-neutral-900">Удалить аккаунт</h2>
+          <h2 className="t-window text-neutral-900">Удалить аккаунт</h2>
           <p className="mt-1 text-sm text-neutral-600">
             Вы уверены, что хотите удалить аккаунт?
             <br />
@@ -88,7 +89,7 @@ function DeleteAccountBody({ onClose }: { onClose: () => void }) {
 }
 
 export function DeleteAccountModal({ open, onOpenChange }: Props) {
-  const isDesktop = useMediaQuery("(min-width: 640px)");
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA);
   const [mounted, setMounted] = React.useState(false);
   React.useEffect(() => { setMounted(true); }, []);
 

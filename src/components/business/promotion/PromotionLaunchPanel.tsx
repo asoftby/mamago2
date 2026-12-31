@@ -166,11 +166,11 @@ export function PromotionLaunchPanel({
     return (
       <div className="space-y-5 text-center">
         <div className="flex flex-col items-center gap-3">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-3xl">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 t-page">
             ✓
           </div>
           <div>
-            <p className="text-xl font-semibold text-[#141210]">Продвижение запущено</p>
+            <p className="text-lg font-semibold text-[#141210]">Продвижение запущено</p>
             <p className="mt-1 text-sm text-[#6F675F]">
               Бюджет {formatPrice(effectiveAmount)} · результаты появятся по мере действий пользователей
             </p>
@@ -218,7 +218,7 @@ export function PromotionLaunchPanel({
     <div className="space-y-5">
       {/* Publication context */}
       <div className="rounded-[22px] border border-[#ECE6DD] bg-[#FBF8F4] px-4 py-3">
-        <p className="text-[11px] font-semibold uppercase tracking-widest text-[#8B837A]">
+        <p className="text-xs font-semibold uppercase tracking-widest text-[#8B837A]">
           {publicationTypeLabel}
         </p>
         <p className="mt-1 text-sm font-semibold text-[#141210] line-clamp-2">
@@ -253,7 +253,7 @@ export function PromotionLaunchPanel({
                   {p.recommended && (
                     <span
                       className={cn(
-                        "absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap",
+                        "absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap",
                         !isCustom && selected === p.amount
                           ? "bg-white text-[#141210]"
                           : "bg-[#0369A1] text-white",
@@ -267,7 +267,7 @@ export function PromotionLaunchPanel({
                   </span>
                   <span
                     className={cn(
-                      "text-[11px] leading-tight",
+                      "text-xs leading-tight",
                       !isCustom && selected === p.amount ? "text-[#B5ADA3]" : "text-[#8B837A]",
                     )}
                   >

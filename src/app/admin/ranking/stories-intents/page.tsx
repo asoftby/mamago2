@@ -13,12 +13,9 @@ export default async function StoriesIntentsPage({ searchParams }: Props) {
     `rounded-lg px-4 py-2 text-sm font-medium ${active ? "bg-gray-900 text-white" : "border bg-white text-gray-700"}`;
 
   return (
-    <main className="space-y-6 p-4 md:p-8">
+    <main className="space-y-6 p-4 sm:p-6">
       <header>
-        <h1 className="text-2xl font-semibold text-gray-900">Stories на главной</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Единая точка управления составом и правилами ранжирования Stories.
-        </p>
+        <h1 className="t-page text-gray-900">Истории на главной</h1>
       </header>
       <nav aria-label="Разделы Stories" className="flex gap-2">
         <Link href="/admin/ranking/stories-intents" className={tabClass(tab === "placements")}>

@@ -50,7 +50,7 @@ export default async function AdminBillingTransactionsPage({ searchParams }: Pag
       {/* AdminPageHeader */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Транзакции</h1>
+          <h1 className="t-page text-gray-900">Транзакции</h1>
           <p className="text-sm text-gray-600 mt-1">Все списания, пополнения, продления и корректировки</p>
         </div>
       </div>

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Megaphone, PauseCircle, PlayCircle, Wallet } from "lucide-react";
+import { Megaphone, PauseCircle, PlayCircle, Wallet } from "@/components/icons/solar";
 import {
   PromotionPublicationType,
   PromotionStatus,
@@ -125,7 +125,7 @@ export function PromotionOverviewClient(props: {
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <BusinessSurfaceCard className="p-5">
           <p className="text-sm font-medium text-[#6F675F]">Spend</p>
-          <p className="mt-4 text-3xl font-semibold tracking-tight text-[#141210]">
+          <p className="mt-4 t-page font-semibold tracking-tight text-[#141210]">
             {formatMoney(props.totalSpend)}
           </p>
           <p className="mt-3 text-sm leading-7 text-[#5C544B]">
@@ -134,7 +134,7 @@ export function PromotionOverviewClient(props: {
         </BusinessSurfaceCard>
         <BusinessSurfaceCard className="p-5">
           <p className="text-sm font-medium text-[#6F675F]">Saves to plan</p>
-          <p className="mt-4 text-3xl font-semibold tracking-tight text-[#141210]">
+          <p className="mt-4 t-page font-semibold tracking-tight text-[#141210]">
             {props.totalSaveToPlan}
           </p>
           <p className="mt-3 text-sm leading-7 text-[#5C544B]">
@@ -143,7 +143,7 @@ export function PromotionOverviewClient(props: {
         </BusinessSurfaceCard>
         <BusinessSurfaceCard className="p-5">
           <p className="text-sm font-medium text-[#6F675F]">Leads / inquiries</p>
-          <p className="mt-4 text-3xl font-semibold tracking-tight text-[#141210]">
+          <p className="mt-4 t-page font-semibold tracking-tight text-[#141210]">
             {props.totalLeads}
           </p>
           <p className="mt-3 text-sm leading-7 text-[#5C544B]">
@@ -152,7 +152,7 @@ export function PromotionOverviewClient(props: {
         </BusinessSurfaceCard>
         <BusinessSurfaceCard className="p-5">
           <p className="text-sm font-medium text-[#6F675F]">Active promotions</p>
-          <p className="mt-4 text-3xl font-semibold tracking-tight text-[#141210]">
+          <p className="mt-4 t-page font-semibold tracking-tight text-[#141210]">
             {props.activeCount}
           </p>
           <p className="mt-3 text-sm leading-7 text-[#5C544B]">
@@ -165,7 +165,7 @@ export function PromotionOverviewClient(props: {
         <BusinessSurfaceCard className="p-6 md:p-7">
           <div className="mb-5 flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-xl font-semibold tracking-tight text-[#141210]">
+              <h2 className="t-section text-[#141210]">
                 Запустить продвижение
               </h2>
               <p className="mt-1.5 text-sm text-[#6F675F]">
@@ -221,7 +221,7 @@ export function PromotionOverviewClient(props: {
               <Wallet className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-xl font-semibold tracking-tight text-[#141210]">
+              <h2 className="t-section text-[#141210]">
                 Эффективность
               </h2>
               <p className="mt-2 text-sm leading-7 text-[#5C544B]">
@@ -233,13 +233,13 @@ export function PromotionOverviewClient(props: {
           <div className="mt-6 grid gap-4 md:grid-cols-2">
             <div className="rounded-[22px] border border-[#ECE6DD]/90 bg-[#FBF8F4]/80 p-4">
               <p className="text-sm font-medium text-[#6F675F]">Cost per save</p>
-              <p className="mt-3 text-2xl font-semibold tracking-tight text-[#141210]">
+              <p className="mt-3 t-page font-semibold tracking-tight text-[#141210]">
                 {props.costPerSave !== null ? formatMoney(props.costPerSave) : "Недостаточно данных"}
               </p>
             </div>
             <div className="rounded-[22px] border border-[#ECE6DD]/90 bg-[#FBF8F4]/80 p-4">
               <p className="text-sm font-medium text-[#6F675F]">Cost per lead</p>
-              <p className="mt-3 text-2xl font-semibold tracking-tight text-[#141210]">
+              <p className="mt-3 t-page font-semibold tracking-tight text-[#141210]">
                 {props.costPerLead !== null ? formatMoney(props.costPerLead) : "Недостаточно данных"}
               </p>
             </div>
@@ -264,7 +264,7 @@ export function PromotionOverviewClient(props: {
         <BusinessSurfaceCard className="p-6 md:p-7">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-xl font-semibold tracking-tight text-[#141210]">
+              <h2 className="t-section text-[#141210]">
                 Активные и завершённые продвижения
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-7 text-[#5C544B]">

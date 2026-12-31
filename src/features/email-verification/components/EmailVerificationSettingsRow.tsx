@@ -1,6 +1,6 @@
 "use client";
 
-import { Mail } from "lucide-react";
+import { Mail } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { useAuthMe } from "@/lib/auth/useAuthMe";
 import { useResendVerificationEmail } from "../hooks/useResendVerificationEmail";

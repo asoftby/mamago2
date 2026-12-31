@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Heart } from "lucide-react";
+import { Heart } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 export interface SessionCardProps {
@@ -59,7 +59,7 @@ export function SessionCard({
               {kicker && (
                 <span
                   className="text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]"
-                  style={{ fontFamily: "Menlo, monospace" }}
+                  style={{ fontFamily: "var(--font-sans)" }}
                 >
                   {kicker}
                 </span>
@@ -67,7 +67,7 @@ export function SessionCard({
               {isNearest && (
                 <span
                   className="flex items-center gap-[5px] text-[10px] font-medium uppercase tracking-[0.1em] text-[#E86A3A]"
-                  style={{ fontFamily: "Menlo, monospace" }}
+                  style={{ fontFamily: "var(--font-sans)" }}
                 >
                   {kicker && (
                     <span className="inline-block h-[3px] w-[3px] rounded-full bg-[#E86A3A]" />
@@ -88,7 +88,7 @@ export function SessionCard({
           {subtitle && (
             <div
               className="mt-1.5 text-[13px] text-[rgba(20,18,16,0.55)]"
-              style={{ fontFamily: "Menlo, monospace" }}
+              style={{ fontFamily: "var(--font-sans)" }}
             >
               {subtitle}
             </div>

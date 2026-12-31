@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MapPin, Plus, Route } from "lucide-react";
+import { MapPin, Plus, Route } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 
 type EmptyVariant = "INITIAL" | "DRAFT" | "PUBLISHED";
@@ -37,7 +37,7 @@ export function RoutesEmptyState({ variant }: RoutesEmptyStateProps) {
           <Icon className="size-7" />
         </div>
         <div className="space-y-2">
-          <h2 className="text-[24px] font-semibold tracking-[-0.02em] text-[#141210]">
+          <h2 className="t-section text-[#141210]">
             {copy.title}
           </h2>
           <p className="text-sm leading-6 text-[rgba(20,18,16,0.6)] sm:text-[15px]">

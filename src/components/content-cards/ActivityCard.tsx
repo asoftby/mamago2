@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, Heart, ImageIcon, MapPin } from "lucide-react";
+import { CalendarDays, Heart, ImageIcon, MapPin } from "@/components/icons/solar";
 import { Badge } from "@/components/ui/badge";
 import { MediaCover } from "@/components/ui/media-cover";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";

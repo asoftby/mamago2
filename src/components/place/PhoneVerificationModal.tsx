@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, createRef, useRef } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { InternationalPhoneInput } from "@/components/phone/InternationalPhoneInput";
 import { sameOriginUrl } from "@/lib/client/sameOriginUrl";
@@ -189,7 +189,7 @@ export function PhoneVerificationModal({
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <DialogContent className="max-w-md bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6">
-        <DialogTitle className="pr-12 text-left text-[26px] font-semibold leading-tight tracking-tight text-[#141210]">
+        <DialogTitle className="pr-12 text-left t-window text-[#141210]">
           {step === "confirm" ? "Введите код от mamaGo" : "Подтвердите номер"}
         </DialogTitle>
         <DialogDescription className="mt-2 text-left text-[16px] text-[#5C544B]">

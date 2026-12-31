@@ -36,6 +36,8 @@ assert.strictEqual(foreignIframe?.provider, "external");
 assert.strictEqual(foreignIframe && "url" in foreignIframe ? foreignIframe.url : null, "https://player.example.com/video/123");
 
 assert.strictEqual(parseArticleEmbed("not a URL or embed"), null);
+assert.strictEqual(parseArticleEmbed(`youtu.be/${videoId}`)?.provider, "youtube", "a link without https:// is accepted");
+assert.strictEqual(parseArticleEmbed(`https://www.youtube.com/live/${videoId}`)?.provider, "youtube");
 assert.strictEqual(parseArticleEmbed(`https://youtube.com.evil.example/watch?v=${videoId}`)?.provider, "external");
 assert.deepStrictEqual(parseArticleEmbed({ embedUrl: `https://youtu.be/${videoId}?si=legacy` }), {
   provider: "youtube",
@@ -46,11 +48,10 @@ assert.deepStrictEqual(parseArticleEmbed({ embedUrl: `https://youtu.be/${videoId
 const rendered = renderToStaticMarkup(
   <ArticleEmbedBlock value={`https://youtu.be/${videoId}?si=public-content-json`} caption="Трейлер статьи" />,
 );
-assert.ok(rendered.includes(`<iframe`), "stored contentJson URL renders as an iframe");
-assert.ok(rendered.includes(`src="https://www.youtube-nocookie.com/embed/${videoId}"`));
-assert.ok(rendered.includes(`title="Трейлер статьи"`));
+assert.ok(!rendered.includes(`<iframe`), "the player is not loaded until the reader presses play");
+assert.ok(rendered.includes(`src="https://i.ytimg.com/vi/${videoId}/hqdefault.jpg"`));
+assert.ok(rendered.includes(`aria-label="Смотреть: Трейлер статьи"`));
 assert.ok(rendered.includes(`loading="lazy"`));
-assert.ok(rendered.includes(`allowFullScreen=""`));
 assert.ok(rendered.includes(`aspect-video`));
 assert.ok(rendered.includes(`Трейлер статьи`), "caption is rendered below the video");
 assert.ok(!rendered.includes(`si=public-content-json`), "stored query parameters are not forwarded");

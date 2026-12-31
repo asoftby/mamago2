@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -84,16 +84,12 @@ export default function CitiesPage() {
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 md:text-xl">Города</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Здесь управляется city selector и доступность городов в публичном каталоге.
-          Области и регионы хранятся отдельно и не отображаются в этом списке.
-        </p>
+        <h1 className="t-page text-gray-900">Города</h1>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg font-semibold md:text-base">
+          <CardTitle className="t-card">
             Список городов ({cities.length})
           </CardTitle>
         </CardHeader>

@@ -2,10 +2,7 @@
 
 import Link from "next/link";
 import type { ContentStatus } from "@prisma/client";
-import { ExternalLink } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { MOBILE_HEADER_STICKY_TOP } from "@/components/mobile/mobile-control-geometry";
+import { ExternalLink } from "@/components/icons/solar";
 
 const STATUS_LABEL: Record<ContentStatus, string> = {
   DRAFT: "DRAFT",
@@ -32,38 +29,22 @@ export function ArticlePreviewBar({ status, publicSlug }: ArticlePreviewBarProps
 
   return (
     <div
-      className={cn(
-        "sticky z-40 w-full border-b border-amber-300/60 bg-amber-50/95 backdrop-blur-sm",
-        "supports-[backdrop-filter]:bg-amber-50/90",
-        // Под высоту site header (mobile — общая константа, desktop sticky)
-        MOBILE_HEADER_STICKY_TOP,
-        "lg:top-16",
-      )}
+      // Телефон: в строке хедера между «Назад» и «Поделиться». Компьютер: под хедером.
+      className="pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top)] z-50 flex h-14 items-center justify-center px-[68px] lg:sticky lg:top-16 lg:px-4"
       role="region"
       aria-label="Режим предпросмотра статьи"
     >
-      <div className="mx-auto flex max-w-5xl flex-col gap-2 px-4 py-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
-          <span className="text-xs font-semibold uppercase tracking-wide text-amber-900/90">
-            Предпросмотр статьи
-          </span>
-          <span
-            className="inline-flex max-w-full items-center rounded-md border border-amber-200 bg-white/80 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-950"
-            title="Статус в системе"
-          >
-            {STATUS_LABEL[status] ?? status}
-          </span>
-        </div>
-        <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
-          {blogHref ? (
-            <Button variant="outline" size="sm" className="h-8 border-amber-300 bg-white/90 text-amber-950 hover:bg-amber-100" asChild>
-              <Link href={blogHref} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="mr-1.5 size-3.5" aria-hidden />
-                Открыть публичную версию
-              </Link>
-            </Button>
-          ) : null}
-        </div>
+      <div className="pointer-events-auto flex min-h-11 max-w-full items-center gap-2 rounded-full border border-white/70 bg-white/60 py-1.5 pl-4 pr-2 shadow-[0_10px_32px_rgba(20,18,16,0.14),inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-xl backdrop-saturate-150">
+        <span className="truncate text-sm font-semibold leading-none text-[#141210]">Предпросмотр</span>
+        <span className="inline-flex h-7 shrink-0 items-center rounded-full bg-[#FFE27A] px-3 text-xs font-semibold leading-none text-[#141210]" title="Статус в системе">
+          {STATUS_LABEL[status] ?? status}
+        </span>
+        {blogHref ? (
+          <Link href={blogHref} target="_blank" rel="noopener noreferrer" aria-label="Открыть публичную версию" title="Открыть публичную версию"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white text-[#141210]">
+            <ExternalLink className="size-4" aria-hidden />
+          </Link>
+        ) : null}
       </div>
     </div>
   );

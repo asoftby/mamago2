@@ -59,19 +59,19 @@ export function PublicationStatsDrawer({
   const overlayTitle = isArticle ? "Статистика статьи" : "Статистика публикации";
   const subtitle = (
     <div className="mt-1 min-w-0">
-      <p className="max-w-[560px] text-[16px] font-semibold leading-snug text-gray-900 line-clamp-2">
+      <p className="max-w-[560px] text-base font-semibold leading-snug text-gray-900 line-clamp-2">
         {publication.title}
       </p>
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
-        <span className="text-[12px] text-gray-500">{PUBLICATION_TYPE_LABEL[publication.type]}</span>
+        <span className="text-xs text-gray-500">{PUBLICATION_TYPE_LABEL[publication.type]}</span>
         <Badge
           variant="outline"
-          className={cn("text-[10px] px-1.5 py-0 h-auto font-normal border", statusBadgeClass(publication.status))}
+          className={cn("text-xs px-1.5 py-0 h-auto font-normal border", statusBadgeClass(publication.status))}
         >
           {PUBLICATION_STATUS_LABEL[publication.status]}
         </Badge>
         {publication.slug ? (
-          <span className="max-w-[260px] truncate font-mono text-[10px] text-gray-400">/{publication.slug}</span>
+          <span className="max-w-[260px] truncate font-mono text-xs text-gray-400">/{publication.slug}</span>
         ) : null}
       </div>
     </div>

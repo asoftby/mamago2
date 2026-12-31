@@ -2,7 +2,7 @@
 
 import { BusinessContentList } from "@/components/business/shared/BusinessContentList";
 import { PlaceCardHorizontal } from "@/components/business/places/PlaceCardHorizontal";
-import { MapPin } from "lucide-react";
+import { MapPin } from "@/components/icons/solar";
 import { ContentStatus } from "@prisma/client";
 
 interface Place {
@@ -98,6 +98,7 @@ export function PlacesList({ places, currentView }: PlacesListProps) {
   return (
     <BusinessContentList
       items={places}
+      itemsClassName="divide-y divide-[#ECE6DD]"
       currentView={currentView}
       emptyIcon={<MapPin className="w-8 h-8 text-[#8B837A]" />}
       emptyTitle="Мест пока нет"

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { ChevronDown, ChevronUp, Clock } from "lucide-react";
+import { ChevronDown, ChevronUp, Clock } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DAY_SHORT_LABELS, ALL_DAYS } from "./openingHours.types";

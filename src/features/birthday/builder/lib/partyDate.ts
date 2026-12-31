@@ -85,3 +85,17 @@ export function dropPastRange<T extends { dateRangeFrom: string | null; dateRang
   return calendarKeyIsPast(quiz.dateRangeFrom, now) || calendarKeyIsPast(quiz.dateRangeTo, now)
     ? { ...quiz, dateRangeFrom: null, dateRangeTo: null } : quiz;
 }
+
+const SHORT_MONTHS = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+
+/** Выбранные даты календаря (месяц в ключе с нуля): «2 янв», «2–3 янв», «30 янв — 2 фев». */
+export function formatPartyDates(from: string | null, to?: string | null): string | null {
+  if (!from) return null;
+  const [year, month, day] = from.split("-").map(Number);
+  const first = `${day} ${SHORT_MONTHS[month]}`;
+  if (!to || to === from) return first;
+  const [toYear, toMonth, toDay] = to.split("-").map(Number);
+  return year === toYear && month === toMonth
+    ? `${day}–${toDay} ${SHORT_MONTHS[month]}`
+    : `${first} — ${toDay} ${SHORT_MONTHS[toMonth]}`;
+}

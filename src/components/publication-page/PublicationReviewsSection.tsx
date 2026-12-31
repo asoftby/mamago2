@@ -1,5 +1,6 @@
 "use client";
 
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import { ReviewStars } from "@/components/ui/stars";
 import { useLayoutEffect, useRef, useState } from "react";
 import { format } from "date-fns";
@@ -96,16 +97,7 @@ export function PublicationReviewsSection({
               <span className="text-kicker">Отзывы</span>
               <span className="kicker-line" style={{ width: 120 }} />
             </div>
-            <h2
-              className="text-[26px] leading-tight sm:text-[30px]"
-              style={{
-                margin: 0,
-                letterSpacing: "-.02em",
-                color: "#141210",
-                fontFamily: "var(--font-sans)",
-                fontWeight: 400,
-              }}
-            >
+            <h2 className={BLOCK_HEADING}>
               {title}
 
             </h2>
@@ -165,7 +157,7 @@ export function PublicationReviewsSection({
           )}
         >
           <DialogHeader className="shrink-0 border-b border-gray-100 bg-background px-6 pb-4 pt-6 pr-14 text-left">
-            <DialogTitle className="text-xl text-gray-900">
+            <DialogTitle className="text-gray-900">
               Доступные отзывы
               <span className="ml-2 font-normal text-gray-500">({shown.length})</span>
             </DialogTitle>

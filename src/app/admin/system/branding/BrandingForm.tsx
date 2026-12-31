@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Upload, X } from "lucide-react";
+import { Loader2, Upload, X } from "@/components/icons/solar";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -254,7 +254,7 @@ function FontPreview({
       <p className="text-xs text-gray-400 font-mono mb-3">Preview</p>
       <p
         style={{ fontFamily: getBrandFontStack(fontHeading as BrandFont) }}
-        className="text-xl font-bold text-gray-900"
+        className="text-lg font-bold text-gray-900"
       >
         Заголовок страницы
       </p>
@@ -333,7 +333,7 @@ function Section({
 }) {
   return (
     <div className="rounded-2xl border border-gray-200 bg-gray-50 p-6 space-y-4">
-      <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+      <h2 className="t-section text-gray-900">{title}</h2>
       {children}
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, Copy } from "lucide-react";
+import { X, Copy } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { ScheduleDate } from "./types";
 

@@ -16,7 +16,7 @@ assert.equal(
 );
 assert.equal(normalizeUiCurrencyText("25,00 Br"), `25,00 ${BYN_SYMBOL}`);
 assert.equal(normalizeUiCurrencyText(`30 ${GLYPH}`), `30 ${BYN_SYMBOL}`);
-assert.equal(formatPrice(15), `15,00 ${BYN_SYMBOL}`);
+assert.equal(formatPrice(15), `15 ${BYN_SYMBOL}`);
 
 // (a) Рич-текст: `U+E901`/В/₽/руб./Br → BYN.
 assert.equal(normalizeRichTextCurrency(`30 ${GLYPH}`), "30 BYN");

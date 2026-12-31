@@ -9,8 +9,10 @@ import { AccountPage } from "@/components/account/AccountPage";
 import { pluralRu } from "@/lib/text/pluralRu";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CheckCircle2, Clock3 } from "lucide-react";
+import { PartyTimeline, type PartyTimelineItem, type PartyTone } from "./PartyTimeline";
+import { PartyScenarioShare } from "./PartyScenarioShare";
 import { PartyCancelRequest } from "./PartyCancelRequest";
+import { PartyInvite } from "./PartyInvite";
 import { PartyAlternativePicker } from "./PartyAlternativePicker";
 import { cn } from "@/lib/utils";
 
@@ -61,6 +63,8 @@ export type PartyOrderScreenData = {
   } | null;
   /** Set only when the wishlist feature is on (resolved on the server). */
   giftsHref?: string | null;
+  /** Path of the scenario the parent can forward. */
+  sharePath?: string | null;
   savedOffers?: Array<{ id: string; title: string; href: string }>;
   items: Array<{
     id: string;
@@ -70,6 +74,15 @@ export type PartyOrderScreenData = {
     /** Set when the performer marked the prepayment as received. */
     prepaidAt?: string | null;
     category?: string;
+    performer?: string | null;
+    address?: string | null;
+    image?: string | null;
+    /** Public booking phone, shown once the performer confirmed. */
+    phone?: string | null;
+    /** Program the business published for the offer, one step per line. */
+    program?: string[];
+    /** Parts of a package, performed by the same company. */
+    includes?: string[];
     /** CHOOSE: pick one other performer (a package is replaced as a whole). */
     alternative?: "CHOOSE" | null;
     request: PartyScreenRequest | null;
@@ -89,7 +102,17 @@ const stageLabels: Record<string, string> = {
   CANCELLED: "Отменено",
 };
 
+const CARD = "rounded-[20px] bg-[#F6F1E9] p-4";
+
+function toneOf(stage: string | null | undefined, itemStatus: string): PartyTone {
+  if (stage === "CONFIRMED") return "done";
+  if (stage === "SENT" || stage === "QUOTED" || stage === "AWAITING_RECONFIRM") return "wait";
+  if (stage || itemStatus === "NEEDS_DECISION") return "problem";
+  return "idle";
+}
+
 const orderNotices: Record<string, string> = {
+  ANCHOR_PENDING: "Заявка отправлена. На ответ — 2 рабочих часа (с 9:00 до 21:00), а если до праздника меньше трёх дней, то 1 час. Остальным исполнителям напишем после подтверждения.",
   NEEDS_ALTERNATIVE: "Основная услуга не подтверждена. Можно выбрать другой вариант или отменить праздник.",
   CANCELLED: "Праздник отменён. Заявки исполнителям закрыты.",
   AGREED: "План праздника подтверждён. Все выбранные исполнители подтвердили свои услуги.",
@@ -146,10 +169,8 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
     }
   };
 
-  // Services the parent actually agreed with performers, for the plan summary.
-  const planServices = party.items.filter((item) => item.role !== "INCLUDED" && item.request?.partyStage === "CONFIRMED");
-  const planTotal = planServices.reduce((sum, item) => sum + Number(item.request?.quote?.priceByn ?? 0), 0);
   const showPlanSummary = party.status === "ANCHOR_CONFIRMED";
+  const services = party.items.filter((item) => item.role !== "INCLUDED");
 
   const accept = async (requestId: string, quoteId: string, expectedVersion: number, decision = "accept") => {
     if (pending) return;
@@ -183,12 +204,11 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
       title={`Праздник ${party.childName}`}
       lead={<>
         {party.date ? new Date(party.date + "T12:00:00Z").toLocaleDateString("ru-RU", {
-              day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
-            }) : "Дата уточняется"}{party.time ? " · " + party.time : ""}
+          weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
+        }) : "Дата уточняется"}{party.time ? " · " + party.time : ""}
         <span className="mt-2 block">
           {party.status === "DRAFT" ? "Это черновик: заявки исполнителям ещё не отправлены." :
-            <>Вы можете принимать предложения исполнителей. Бронирование считается завершённым
-              только после подтверждения исполнителем.</>}
+            "Бронирование считается завершённым только после подтверждения исполнителем."}
         </span>
       </>}
     >
@@ -198,56 +218,14 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
             {orderNotices[party.status]}
           </p>
         ) : null}
-        {party.cost && !cancelled ? <PartyCostCard cost={party.cost} /> : null}
         {party.continueHref ? (
           <Link href={party.continueHref}
             className="inline-flex h-[52px] items-center justify-center rounded-full bg-primary px-6 text-[15px] font-semibold text-white">
             Продолжить в конструкторе
           </Link>
         ) : null}
-        {["ANCHOR_CONFIRMED", "AGREED", "CHANGE_PENDING", "COMPLETED"].includes(party.status) ? (
-          <Link href={`/me/birthdays/${encodeURIComponent(party.id)}/plan`}
-            className="inline-flex h-[46px] items-center justify-center rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]">
-            План праздника
-          </Link>
-        ) : null}
-        {showPlanSummary ? (
-          <section aria-label="Итоговый план" className="space-y-3 rounded-[24px] border border-[#ECE6DD] bg-white p-5">
-            <h2 className="text-lg font-semibold text-foreground">Итоговый план</h2>
-            {planServices.length > 0 ? (
-              <ul className="space-y-1 text-sm">
-                {planServices.map((item) => (
-                  <li key={item.id} className="flex justify-between gap-3">
-                    <span>{item.title}</span>
-                    {item.request?.quote?.priceByn ? (
-                      <span className="tabular-nums">{Number(item.request.quote.priceByn).toLocaleString("ru-RU")} BYN</span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {planTotal > 0 ? (
-              <p className="text-sm font-semibold">Итого по подтверждённым услугам: {planTotal.toLocaleString("ru-RU")} BYN</p>
-            ) : null}
-            {party.planBlocker ? (
-              <p className="text-sm text-muted-foreground">{party.planBlocker}. План можно будет подтвердить после этого.</p>
-            ) : (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  Все выбранные исполнители подтвердили услуги. Проверьте состав и подтвердите план: после этого
-                  новые заявки не отправляются, а оплата остаётся по условиям каждого исполнителя.
-                </p>
-                <button type="button" disabled={Boolean(pending)} onClick={() => void agreePlan()}
-                  className="inline-flex h-[52px] items-center justify-center rounded-full bg-primary px-6 text-[15px] font-semibold text-white disabled:opacity-50">
-                  {pending === "agree" ? "Подтверждаем…" : "Подтвердить план"}
-                </button>
-              </>
-            )}
-          </section>
-        ) : null}
         {error ? <p role="alert" className="rounded-[20px] bg-[#FDECEB] p-4 text-sm text-[#B3261E]">{error}</p> : null}
-        <div className="space-y-4">
-          {party.items.filter((item) => item.role !== "INCLUDED").map((item) => {
+        <PartyTimeline time={party.time} items={services.map((item): PartyTimelineItem => {
             const stage = item.request?.partyStage;
             const quote = item.request?.quote;
             const isAvailable = !cancelled && stage === "QUOTED" && quote?.canAccept === true;
@@ -255,26 +233,16 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
             // showing an offer the parent cannot accept.
             const offerExpired = stage === "QUOTED" && quote?.canAccept !== true;
             const confirmed = stage === "CONFIRMED";
-            return (
-              <section key={item.id} className="space-y-3 rounded-[24px] border border-[#ECE6DD] bg-white p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <h2 className="text-[19px] font-semibold text-[#141210]">{item.title}</h2>
-                    <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                      {confirmed ? <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden /> :
-                        <Clock3 className="h-4 w-4" aria-hidden />}
-                      {offerExpired ? "Срок предложения истёк" : confirmed && item.prepaidAt ? "Забронировано, предоплата получена" :
-                        stage ? stageLabels[stage] ?? "Ожидаем действий" :
-                        item.status === "PLANNED" ? "Будет отправлено после подтверждения основной услуги" :
-                          item.status === "NEEDS_DECISION" ? "Нужен новый выбор" : "В подготовке"}
-                    </p>
-                  </div>
-                  {quote?.priceByn ? (
-                    <span className="shrink-0 font-semibold tabular-nums">
-                      {Number(quote.priceByn).toLocaleString("ru-RU")} BYN
-                    </span>
-                  ) : null}
-                </div>
+            const status = offerExpired ? "Срок предложения истёк" : confirmed && item.prepaidAt ? "Забронировано, предоплата получена" :
+              stage ? stageLabels[stage] ?? "Ожидаем действий" :
+              item.status === "PLANNED" ? "Отправим после подтверждения площадки" :
+                item.status === "NEEDS_DECISION" ? "Нужен новый выбор" : "В подготовке";
+            return {
+              id: item.id, title: item.title, performer: item.performer, image: item.image, address: item.address,
+              phone: item.phone, program: item.program, includes: item.includes, status,
+              tone: offerExpired ? "problem" : toneOf(stage, item.status),
+              price: quote?.priceByn ? Number(quote.priceByn).toLocaleString("ru-RU") + " BYN" : null,
+              children: <>
                 {item.request?.packageScope ? <PartyPackageBrief scope={item.request.packageScope} /> : null}
                 {stage === "CANCELLED" && item.request?.businessCancelReason ? <p className="text-sm text-muted-foreground">
                   Исполнитель отменил бронь. Причина: {item.request.businessCancelReason}
@@ -283,7 +251,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                   Причина отказа: {quote.declineComment || ({ DATE_BUSY: "Дата занята", BUDGET: "Не подходит бюджет", FORMAT: "Не подходит формат", NOT_ENOUGH_TIME: "Недостаточно времени на подготовку", OTHER: "Другие условия" } as Record<string, string>)[quote.declineReason ?? ""] || "Уточните у исполнителя"}
                 </p> : null}
                 {quote && (isAvailable || stage === "AWAITING_RECONFIRM" || confirmed) ? (
-                  <div className="space-y-2 rounded-[20px] bg-[#F6F1E9] p-4 text-sm">
+                  <div className="space-y-2 rounded-[16px] bg-white p-3 text-sm">
                     {quote.changeReason ? <p><span className="font-medium">Изменения исполнителя:</span> {quote.changeReason}</p> : null}
                     {quote.includes ? <p><span className="font-medium">Включено:</span> {quote.includes}</p> : null}
                     {quote.prepaymentTerms ? <p><span className="font-medium">Предоплата:</span> {quote.prepaymentTerms}</p> : null}
@@ -308,7 +276,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                   >
                     {pending === quote.id ? "Принимаем…" : "Принять предложение"}
                   </button>
-                  <Button type="button" variant="ghost" className="inline-flex h-[46px] items-center justify-center rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]" disabled={Boolean(pending)}
+                  <Button type="button" variant="ghost" className="inline-flex h-[46px] items-center justify-center rounded-full bg-white px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]" disabled={Boolean(pending)}
                     onClick={() => void accept(item.request!.id, quote.id, quote.version, "reject")}>Отклонить предложение</Button></div>
                 ) : null}
                 {item.request && (item.request.chatThreadId || item.request.canStartChat) ? (
@@ -331,7 +299,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                       <Button type="button" className="h-[46px] rounded-full px-5" disabled={Boolean(pending)}
                         onClick={() => void accept(other.id, other.quote!.id, other.quote!.version)}>
                         {pending === other.quote.id ? "Принимаем…" : "Принять это предложение"}</Button>
-                      <Button type="button" variant="ghost" className="inline-flex h-[46px] items-center justify-center rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]" disabled={Boolean(pending)}
+                      <Button type="button" variant="ghost" className="inline-flex h-[46px] items-center justify-center rounded-full bg-white px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]" disabled={Boolean(pending)}
                         onClick={() => void accept(other.id, other.quote!.id, other.quote!.version, "reject")}>Отклонить</Button>
                     </div>
                   </div>
@@ -339,39 +307,50 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                 {!cancelled && item.alternative === "CHOOSE" && item.category ? (
                   <PartyAlternativePicker partyId={party.id} itemId={item.id} category={item.category} version={party.version} />
                 ) : null}
-              </section>
-            );
-          })}
-        </div>
+              </>,
+            };
+          })} />
+        {party.sharePath && !cancelled ? <PartyScenarioShare path={party.sharePath} /> : null}
+        {party.cost && !cancelled ? <PartyCostCard cost={party.cost} /> : null}
+        {showPlanSummary ? (
+          <section aria-label="Итоговый план" className={"space-y-3 " + CARD}>
+            <h2 className="t-section text-foreground">Итоговый план</h2>
+            {party.planBlocker ? (
+              <p className="text-sm text-muted-foreground">{party.planBlocker}. План можно будет подтвердить после этого.</p>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Все выбранные исполнители подтвердили услуги. Проверьте состав и подтвердите план: после этого
+                  новые заявки не отправляются, а оплата остаётся по условиям каждого исполнителя.
+                </p>
+                <button type="button" disabled={Boolean(pending)} onClick={() => void agreePlan()}
+                  className="inline-flex h-[52px] items-center justify-center rounded-full bg-primary px-6 text-[15px] font-semibold text-white disabled:opacity-50">
+                  {pending === "agree" ? "Подтверждаем…" : "Подтвердить план"}
+                </button>
+              </>
+            )}
+          </section>
+        ) : null}
         {party.savedOffers && party.savedOffers.length > 0 ? (
-          <section className="space-y-3 rounded-[24px] border border-[#ECE6DD] bg-white p-5">
-            <h2 className="text-[19px] font-semibold text-[#141210]">Идеи для сценария</h2>
+          <section className="space-y-3 rounded-[20px] bg-[#F6F1E9] p-4">
+            <h2 className="t-section text-[#141210]">Идеи для сценария</h2>
             <p className="text-sm text-muted-foreground">
               Сохранённые предложения не забронированы и не включены в стоимость праздника.
             </p>
             <div className="space-y-2">
               {party.savedOffers.map(offer => (
                 <Link key={offer.id} href={offer.href}
-                  className="block rounded-[18px] bg-[#F6F1E9] px-4 py-3.5 text-[15px] font-medium hover:bg-[#ECE6DD]">
+                  className="block rounded-[16px] bg-white px-4 py-3.5 text-[15px] font-medium hover:bg-[#ECE6DD]">
                   {offer.title}
                 </Link>
               ))}
             </div>
           </section>
         ) : null}
-        {!cancelled && party.giftsHref ? (
-          <section className="space-y-2 border-t border-border pt-5">
-            <h2 className="text-[19px] font-semibold text-[#141210]">Подарки</h2>
-            <p className="text-sm text-muted-foreground">
-              Составьте список желаний и отправьте ссылку гостям: каждый отметит, что принесёт, без регистрации.
-            </p>
-            <Link
-              href={party.giftsHref}
-              className="inline-flex h-[46px] items-center justify-center rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]"
-            >
-              Список желаний
-            </Link>
-          </section>
+        {/* Зовём гостей, когда основной исполнитель уже подтвердил праздник. */}
+        {["ANCHOR_CONFIRMED", "AGREED"].includes(party.status) ? (
+          <PartyInvite childName={party.childName === "ребёнка" ? null : party.childName}
+            date={party.date ?? null} time={party.time ?? null} place={party.contacts?.[0]?.title ?? null} />
         ) : null}
         {!cancelled && party.status !== "COMPLETED" ? (
           <section className="space-y-2 border-t border-border pt-5">
@@ -389,6 +368,20 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
             )}
           </section>
         ) : null}
+        {!cancelled && party.giftsHref ? (
+          <section className="space-y-2 rounded-[20px] bg-[#FFE8DC] p-4">
+            <h2 className="t-section text-[#141210]">Подарки</h2>
+            <p className="text-sm text-muted-foreground">
+              Составьте список желаний и отправьте ссылку гостям: каждый отметит, что принесёт, без регистрации.
+            </p>
+            <Link
+              href={party.giftsHref}
+              className="inline-flex h-[46px] items-center justify-center rounded-full bg-white px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]"
+            >
+              Список желаний
+            </Link>
+          </section>
+        ) : null}
       </div>
     </AccountPage>
   );
@@ -400,7 +393,7 @@ const money = (value: number) => value.toLocaleString("ru-RU") + " BYN";
 function PartyCostCard({ cost }: { cost: NonNullable<PartyOrderScreenData["cost"]> }) {
   const open = cost.unknownCount;
   return (
-    <section aria-label="Стоимость праздника" className="rounded-[24px] border border-[#ECE6DD] bg-white p-5 text-[15px]">
+    <section aria-label="Стоимость праздника" className="rounded-[20px] bg-[#F6F1E9] p-4 text-[15px]">
       <p className="text-[#6F675F]">Стоимость на сейчас</p>
       <p className="mt-1 text-2xl font-semibold tracking-[-0.015em]">
         {cost.minimumByn > 0 ? money(cost.minimumByn) : open > 0 ? "Стоимость уточняется" : "Бесплатно"}

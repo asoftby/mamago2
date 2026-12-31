@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { cn } from "@/lib/utils";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { toastAddedToPlan } from "@/lib/my-plan/toastAddedToPlan";
 import { persistIdeaCollectionSelection } from "@/features/save/persistIdeaCollectionSelection";

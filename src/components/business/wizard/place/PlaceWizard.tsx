@@ -1,5 +1,6 @@
 "use client";
 
+import { LeaveEditorDialog } from "@/components/business/wizard/LeaveEditorDialog";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
@@ -18,16 +19,6 @@ import { canPublishContentDirectly } from "@/lib/auth/businessContentAccess";
 import { useWizardSession } from "@/hooks/useWizardSession";
 import { useWizardDraft } from "@/hooks/useWizardDraft";
 import { useUnsavedChangesNavigationGuard } from "@/hooks/use-unsaved-changes-navigation-guard";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
 import type { PlaceFormData, PlaceWizardMode } from "./types";
@@ -1194,7 +1185,7 @@ export function PlaceWizard({
     !!place?.id;
 
   return (
-    <FormWizardShell>
+    <FormWizardShell surface={surface}>
       <FormWizardHeader
         title={liveTitle}
         subtitle={businessFormCopy.stepSubtitle(
@@ -1342,22 +1333,15 @@ export function PlaceWizard({
         }
       />
 
-      <AlertDialog open={leaveDialogOpen} onOpenChange={onLeaveDialogOpenChange}>
-        <AlertDialogContent mobileSheet={false}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Уйти со страницы?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {mode === "create"
-                ? "Черновик остаётся на этом устройстве — вы сможете продолжить позже."
-                : "Изменения ещё не сохранены. Уйти?"}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Остаться</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmLeave}>Уйти</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <LeaveEditorDialog
+        open={leaveDialogOpen}
+        onOpenChange={onLeaveDialogOpenChange}
+        title="Уйти со страницы?"
+        description={mode === "create"
+          ? "Черновик остаётся на этом устройстве — вы сможете продолжить позже."
+          : "Изменения ещё не сохранены. Уйти?"}
+        onLeave={confirmLeave}
+      />
 
       <ContentSuccessModal
         open={successModalOpen}

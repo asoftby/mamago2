@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Surface } from "@/components/ui/surface";
 import { H2, BodyMuted } from "@/components/ui/typography";
-import { PartyPopper } from "lucide-react";
+import { PartyPopper } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { peachPrimaryCtaLinkClassName } from "@/lib/peachPrimaryCtaLink";
 import { getBirthdayBuilderHref } from "@/lib/birthday/getBirthdayBuilderHref";

@@ -5,7 +5,7 @@ import { PrimaryButton } from "@/components/ui/PrimaryButton";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
-import { Check } from "lucide-react";
+import { Check } from "@/components/icons/solar";
 
 interface EventTopFloatingBarProps {
   visible: boolean;
@@ -92,7 +92,7 @@ export function EventTopFloatingBar({
                   {numPart}
                 </span>
                 {currencyPart && (
-                  <span className="text-[11px] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "Menlo, monospace" }}>
+                  <span className="text-[11px] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "var(--font-sans)" }}>
                     {currencyPart}
                   </span>
                 )}

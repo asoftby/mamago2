@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Label } from "@/components/ui/label";
-import { Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import { Loader2, CheckCircle2, AlertCircle } from "@/components/icons/solar";
 import { EventLocationSearchInput } from "./EventLocationSearchInput";
 import { EventLocationMapPreview } from "./EventLocationMapPreview";
 import { EventLocationMapModal } from "./EventLocationMapModal";
@@ -270,19 +270,19 @@ export function EventLocationPicker({
       {(isSaving || isSaved || error) && (
         <div className="flex items-center gap-2">
           {isSaving && (
-            <div className="flex items-center gap-2 text-[12px] text-gray-600">
+            <div className="flex items-center gap-2 text-xs text-gray-600">
               <Loader2 className="h-3 w-3 animate-spin" />
               <span>Сохраняю...</span>
             </div>
           )}
           {isSaved && (
-            <div className="flex items-center gap-2 text-[12px] text-green-600">
+            <div className="flex items-center gap-2 text-xs text-green-600">
               <CheckCircle2 className="h-3 w-3" />
               <span>Сохранено</span>
             </div>
           )}
           {error && (
-            <div className="flex items-center gap-2 text-[12px] text-red-600">
+            <div className="flex items-center gap-2 text-xs text-red-600">
               <AlertCircle className="h-3 w-3" />
               <span>{error}</span>
             </div>
@@ -305,7 +305,7 @@ export function EventLocationPicker({
             type="button"
             onClick={() => setIsMapModalOpen(true)}
             disabled={disabled}
-            className="text-[12px] text-muted-foreground underline decoration-dashed decoration-primary underline-offset-4 hover:text-muted-foreground hover:decoration-primary/80 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="text-xs text-muted-foreground underline decoration-dashed decoration-primary underline-offset-4 hover:text-muted-foreground hover:decoration-primary/80 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Выбрать точку на карте
           </button>
@@ -345,7 +345,7 @@ export function EventLocationPicker({
             />
             
             {/* Helper text */}
-            <div className="mt-1 text-[12px] text-muted-foreground">
+            <div className="mt-1 text-xs text-muted-foreground">
               {districtManualId ? (
                 <div className="flex items-center justify-between">
                   <span>Вы выбрали вручную</span>
@@ -380,13 +380,13 @@ export function EventLocationPicker({
             
             {/* Distance display */}
             {metroShown && metroDistanceShown !== null && (
-              <p className="mt-1 text-[12px] text-gray-700">
+              <p className="mt-1 text-xs text-gray-700">
                 Расстояние: {formatDistance(metroDistanceShown)}
               </p>
             )}
             
             {/* Helper text */}
-            <div className="mt-1 text-[12px] text-muted-foreground">
+            <div className="mt-1 text-xs text-muted-foreground">
               {metroManualId ? (
                 <div className="flex items-center justify-between">
                   <span>Вы выбрали вручную</span>
@@ -413,12 +413,12 @@ export function EventLocationPicker({
       {hasLocation && !cityId && (districtAutoId || districtManualId || metroAutoId || metroManualId) && (
         <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-2">
           <h4 className="text-sm font-medium text-gray-900">Район и метро</h4>
-          <p className="text-[12px] text-gray-600 mb-3">
+          <p className="text-xs text-gray-600 mb-3">
             Данные сохранены, но редактирование недоступно (отсутствует cityId)
           </p>
           
           {(districtAutoId || districtManualId) && (
-            <div className="text-[12px]">
+            <div className="text-xs">
               <span className="text-gray-600">Район:</span>{" "}
               <span className="text-gray-900">
                 {districtManualId || districtAutoId}
@@ -429,7 +429,7 @@ export function EventLocationPicker({
           )}
           
           {(metroAutoId || metroManualId) && (
-            <div className="text-[12px]">
+            <div className="text-xs">
               <span className="text-gray-600">Метро:</span>{" "}
               <span className="text-gray-900">
                 {metroStations.find(m => m.id === (metroManualId || metroAutoId))?.name || (metroManualId || metroAutoId)}
@@ -448,7 +448,7 @@ export function EventLocationPicker({
           <h4 className="text-sm font-medium text-blue-900">📍 Определено автоматически</h4>
           
           {districtAutoId && (
-            <div className="text-[12px]">
+            <div className="text-xs">
               <span className="text-blue-700">Район:</span>{" "}
               <span className="text-blue-900 font-medium">
                 {data.districtName || 
@@ -459,7 +459,7 @@ export function EventLocationPicker({
           )}
           
           {metroAutoId && (
-            <div className="text-[12px]">
+            <div className="text-xs">
               <span className="text-blue-700">Метро:</span>{" "}
               <span className="text-blue-900 font-medium">
                 {data.metroName || 
@@ -472,7 +472,7 @@ export function EventLocationPicker({
           )}
           
           {!districtAutoId && !metroAutoId && (
-            <p className="text-[12px] text-blue-700">
+            <p className="text-xs text-blue-700">
               Метро/район определим после выбора точки
             </p>
           )}

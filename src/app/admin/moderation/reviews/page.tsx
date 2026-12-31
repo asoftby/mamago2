@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { EventReviewQueue } from "./EventReviewQueue";
-import { Star, Check, X, Trash2, ExternalLink, MessageSquare, Edit, Trash } from "lucide-react";
+import { Star, Check, X, Trash2, ExternalLink, MessageSquare, Edit, Trash } from "@/components/icons/solar";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -225,11 +225,11 @@ function PlaceReviewsPage() {
   }
 
   return (
-    <div className="p-8">
+    <div className="p-4 sm:p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
-          <h1 className="text-3xl font-bold">Отзывы</h1>
+          <h1 className="t-page">Отзывы</h1>
           {pendingCount > 0 && (
             <Badge variant="secondary" className="text-lg px-4 py-2">
               {pendingCount} на модерации
@@ -317,7 +317,7 @@ function PlaceReviewsPage() {
                 <div className="flex items-start justify-between">
                   <div className="space-y-1 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-semibold text-lg">{review.place.title}</h3>
+                      <h3 className="t-card">{review.place.title}</h3>
                       <Link
                         href={getAbsolutePlacePublicUrl({
                           slug: review.place.slug,
@@ -601,12 +601,12 @@ export default function ReviewsPage() {
   const tabs = [["EVENT", "События"], ["PLACE", "Места"], ["OFFER", "Предложения"], ["legacy", "Прежние отзывы о местах"]] as const;
   return (
     <div>
-      <div className="flex flex-wrap gap-2 px-8 pt-8">
+      <div className="flex flex-wrap gap-2 px-4 pt-4 sm:px-6 sm:pt-6">
         {tabs.map(([key, label]) => <Button key={key} type="button" variant={tab === key ? "default" : "outline"} onClick={() => setTab(key)}>{label}</Button>)}
       </div>
       {tab === "legacy" ? <PlaceReviewsPage /> : (
-        <div className="mx-auto max-w-7xl space-y-6 p-8">
-          <h1 className="text-3xl font-bold">Отзывы · {tabs.find(([key]) => key === tab)?.[1]}</h1>
+        <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+          <h1 className="sr-only">Отзывы · {tabs.find(([key]) => key === tab)?.[1]}</h1>
           <EventReviewQueue key={tab} targetType={tab} />
         </div>
       )}

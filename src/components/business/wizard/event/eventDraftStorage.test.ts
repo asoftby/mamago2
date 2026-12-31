@@ -51,6 +51,5 @@ test("wizard loader provides actual occasionLinks and picker reflects saved sele
   const loader = readFileSync(new URL("../../../../lib/content-editor/loadEventForWizard.ts", import.meta.url), "utf8");
   const picker = readFileSync(new URL("../shared/OccasionPicker.tsx", import.meta.url), "utf8");
   assert.match(loader, /occasionLinks:\s*\{\s*where:\s*\{ occasion: \{ editorialOnly: false \} \},\s*select:\s*\{\s*occasionId:\s*true\s*\}/);
-  assert.match(picker, /aria-pressed=\{selected\}/);
-  assert.match(picker, /selected\s*\?\s*<Check/);
+  assert.match(picker, /<ToggleChip[\s\S]*?active=\{selected\}/);
 });

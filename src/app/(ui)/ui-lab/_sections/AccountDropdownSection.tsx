@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { User } from "lucide-react";
+import { User } from "@/components/icons/solar";
 import { DemoSection } from "../_components/DemoSection";
 import { ComponentMetaCard } from "@/components/ui-lab/ComponentMetaCard";
 import { AccountDropdownContent } from "@/components/account/AccountDropdownContent";

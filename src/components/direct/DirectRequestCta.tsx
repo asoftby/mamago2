@@ -12,7 +12,6 @@ type Props = {
   children?: React.ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  bookingIntent?: boolean;
 };
 
 /**
@@ -34,7 +33,6 @@ export function DirectRequestCta({
   children,
   open: controlledOpen,
   onOpenChange,
-  bookingIntent = false,
 }: Props) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = controlledOpen ?? localOpen;
@@ -43,7 +41,7 @@ export function DirectRequestCta({
     else setLocalOpen(next);
   };
   const [initialValues, setInitialValues] = useState<
-    { comment: string; date?: string; childAge?: string; guestsCount?: string } | undefined
+    { comment: string; date?: string; guestsCount?: string } | undefined
   >(undefined);
 
   // Resume-after-login: if a draft for this exact publication exists, reopen
@@ -54,7 +52,6 @@ export function DirectRequestCta({
       setInitialValues({
         comment: draft.comment,
         date: draft.date,
-        childAge: draft.childAge,
         guestsCount: draft.guestsCount,
       });
       setOpen(true);
@@ -77,7 +74,6 @@ export function DirectRequestCta({
         publicationTitle={publicationTitle}
         brandName={brandName}
         initialValues={initialValues}
-        bookingIntent={bookingIntent}
       />
     </>
   );

@@ -1,23 +1,22 @@
 "use client";
 
+import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
+import { cn } from "@/lib/utils";
 import Link from "next/link";
-import { Archive, ArrowLeft } from "lucide-react";
+import { Archive, ArrowLeft } from "@/components/icons/solar";
 import { orderBreakingNewsBySeen } from "@/features/stories/lib/seen";
 import type { CityHomeJournalArticle } from "@/server/article/listCityHomeArticles";
-import { AnalyticsCardViewTracker } from "@/components/analytics/AnalyticsCardViewTracker";
-import { useArticleSaveStatusBatch } from "@/features/save/useArticleSaveStatusBatch";
 import {
   JOURNAL_TYPE_FILTER_TITLE,
   journalTypeFilterHref,
   type JournalTypeFilter,
 } from "@/lib/journal/journalCardMeta";
-import { JournalMainCard, JournalNewsCard } from "./JournalCards";
-import { JournalFeedCards } from "./JournalFeedCards";
+import { JournalArticleList } from "./JournalArticleList";
 import { BreakingNewsStories, useSeenBreakingNews } from "./BreakingNewsStories";
 
 /**
- * Страница журнала: H1 + подзаголовок → «Breaking News» → «Главное»
- * → «Свежие материалы» (статьи и подборки вместе). Чипы рубрик — в layout.
+ * Страница журнала: H1 + подзаголовок → «Breaking News» → лента, как на главной
+ * (первой идёт «Главное»). Чипы рубрик — в layout.
  */
 export function JournalPageView({
   title,
@@ -30,6 +29,7 @@ export function JournalPageView({
   basePath,
   citySlug,
   intro,
+  section = false,
 }: {
   title: string;
   subtitle: string;
@@ -42,10 +42,13 @@ export function JournalPageView({
   citySlug?: string;
   /** Доп. контент под заголовком (подрубрики/темы на странице рубрики). */
   intro?: React.ReactNode;
+  /** Страница рубрики: статьи только списком. */
+  section?: boolean;
 }) {
   const typeHref = (type: JournalTypeFilter) => journalTypeFilterHref(basePath, type);
   const resetHref = basePath;
-  const saveStatuses = useArticleSaveStatusBatch([...(main ? [main.id] : []), ...feed.map((a) => a.id)]);
+  // «Главное» — первая, крупная статья той же ленты.
+  const articles = main ? [main, ...feed.filter((article) => article.id !== main.id)] : feed;
   const seenNewsIds = useSeenBreakingNews();
   const displayedNews = typeFilter === "BREAKING_NEWS" && !newsArchive ? orderBreakingNewsBySeen(feed, seenNewsIds) : feed;
   // На телефоне в городе заголовок «Журнал» и чипы стоят в layout.
@@ -56,7 +59,7 @@ export function JournalPageView({
     <div className="site-wrap space-y-10 px-4 pb-16 pt-6 max-md:space-y-4 max-md:px-6 max-md:pt-3 md:space-y-14 md:px-7 md:pt-10">
       <header className={`space-y-3 ${compact && !intro ? "max-md:sr-only" : ""}`}>
         <div className={`flex flex-wrap items-center justify-between gap-3 ${compact ? "max-md:sr-only" : ""}`}>
-          <h1 className={`m-0 font-heading text-[34px] leading-[.98] tracking-[-0.03em] sm:text-[40px] ${newsArchive ? "text-muted-foreground" : ""}`}>
+          <h1 className={cn(SECTION_TITLE_CLASS, newsArchive && "text-muted-foreground")}>
             {typeFilter === "BREAKING_NEWS" ? (newsArchive ? "Архив Breaking News" : "Breaking News") : typeFilter ? JOURNAL_TYPE_FILTER_TITLE[typeFilter] : title}
           </h1>
           {typeFilter === "BREAKING_NEWS" && newsArchive && (
@@ -80,30 +83,11 @@ export function JournalPageView({
 
       <BreakingNewsStories news={news} basePath={basePath} citySlug={citySlug} section="journal" />
 
-      {main ? (
-        <section aria-label="Главное">
-          <AnalyticsCardViewTracker
-            entityType="ARTICLE"
-            entityId={main.id}
-            vertical="CITY"
-            citySlug={citySlug}
-            meta={{ section: "journal", block: "main", position: 0 }}
-          >
-            <JournalMainCard article={main} saveStatus={saveStatuses[main.id]} />
-          </AnalyticsCardViewTracker>
-        </section>
-      ) : null}
-
       {typeFilter === "BREAKING_NEWS" ? (
         <section aria-label={newsArchive ? "Архив Breaking News" : "Актуальные Breaking News"}>
           {displayedNews.length > 0 ? (
-            <div className="flex flex-wrap gap-3">
-              {displayedNews.map((article, index) => (
-                <AnalyticsCardViewTracker key={article.id} entityType="ARTICLE" entityId={article.id} vertical="CITY" citySlug={citySlug} meta={{ section: "journal", block: newsArchive ? "news-archive" : "news-current", position: index }}>
-                  <JournalNewsCard article={article} />
-                </AnalyticsCardViewTracker>
-              ))}
-            </div>
+            // A journal section like any other: the same article rows.
+            <JournalArticleList lead={false} articles={displayedNews} citySlug={citySlug} section={newsArchive ? "journal-news-archive" : "journal-news"} />
           ) : (
             <p className="py-8 text-sm text-muted-foreground">
               {newsArchive ? "В архиве пока нет материалов." : "Сейчас нет актуальных Breaking News."}
@@ -120,28 +104,9 @@ export function JournalPageView({
         </section>
       ) : null}
 
-      {typeFilter !== "BREAKING_NEWS" && feed.length > 0 ? (
-        <section aria-labelledby="journal-feed-title" className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-3 max-md:sr-only">
-            <h2 id="journal-feed-title" className="m-0 font-heading text-[24px] leading-tight tracking-[-0.02em] sm:text-[28px]">
-              {typeFilter ? "Все материалы" : "Свежие материалы"}
-            </h2>
-            {!typeFilter && (
-              <Link
-                href={typeHref("ARTICLE")}
-                className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-sm font-semibold text-brand-ink hover:underline max-md:hidden"
-              >
-                Все статьи и обзоры →
-              </Link>
-            )}
-          </div>
-          <JournalFeedCards
-            articles={feed}
-            saveStatuses={saveStatuses}
-            citySlug={citySlug}
-            blogHref={basePath}
-            typeFilter={typeFilter}
-          />
+      {typeFilter !== "BREAKING_NEWS" && articles.length > 0 ? (
+        <section aria-label={typeFilter ? "Все материалы" : "Свежие материалы"}>
+          <JournalArticleList lead={!section && !typeFilter} articles={articles} citySlug={citySlug} />
         </section>
       ) : null}
 

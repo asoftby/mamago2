@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { SETTINGS_INPUT } from "@/components/settings/settingsUi";
 import type { BirthdayCatalogItem } from "../lib/realCatalog";
 import { catalogPriceLabel } from "../lib/catalogSelection";
 import type { PartyReviewDraft } from "../lib/partySubmitFlow";
@@ -42,7 +43,7 @@ export function PackageCompositionPanel({
 }: Props) {
   if (items.length === 0) return null;
   return <section className="space-y-3" aria-label="Состав пакета">
-    <h3 className="font-semibold">Состав пакета</h3>
+    <h3 className="t-section text-[#141210]">Состав пакета</h3>
     {hasChanges && originalPrice != null && <p className="text-sm text-muted-foreground">
       Исходная цена пакета: {originalIsFrom ? "от " : ""}{originalPrice} BYN
       {currentPriceLabel && <> · с изменениями: {currentPriceLabel.charAt(0).toLowerCase() + currentPriceLabel.slice(1)}</>}
@@ -53,10 +54,10 @@ export function PackageCompositionPanel({
         const changed = item.packageComponentChange;
         const quote = !policy || policy === "REMOVABLE_QUOTE_REQUIRED" ||
           (policy === "REMOVABLE_FIXED_CREDIT" && !priceKnown);
-        return <li key={item.id} className="space-y-2 rounded-md border border-border p-3">
+        return <li key={item.id} className="space-y-2 rounded-[20px] bg-[#F6F1E9] p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="min-w-0 break-words font-medium">{item.packageComponentSnapshot?.title ?? item.category}</p>
-            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-700">
+            <span className="rounded-full bg-white px-2 py-0.5 text-xs text-[#6F675F]">
               {packageComponentRuleLabel(quote ? "REMOVABLE_QUOTE_REQUIRED" : policy)}
             </span>
           </div>
@@ -66,12 +67,12 @@ export function PackageCompositionPanel({
               : quote ? "Входит в пакет. Изменение требует согласования стоимости"
                 : policy === "REMOVABLE_NO_REFUND" ? "Входит в пакет. При удалении цена сохранится"
                   : "Входит в пакет. Уменьшение: " + item.packageComponentSnapshot?.removalCreditByn + " BYN"}</p>
-          {changed ? <Button type="button" variant="ghost" disabled={disabled}
+          {changed ? <Button type="button" variant="ghost" className="h-11 rounded-full bg-white px-5 font-semibold shadow-none" disabled={disabled}
             onClick={() => onChange(item.id, undefined, true)}>Вернуть компонент</Button>
             : policy !== "REQUIRED" && <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={disabled}
+              <Button type="button" variant="ghost" className="h-11 rounded-full bg-white px-5 font-semibold shadow-none" disabled={disabled}
                 onClick={() => onChange(item.id)}>{quote ? "Сохранить запрос" : "Убрать"}</Button>
-              <Button type="button" variant="ghost" disabled={disabled}
+              <Button type="button" variant="ghost" className="h-11 rounded-full bg-white px-5 font-semibold shadow-none" disabled={disabled}
                 onClick={() => onStartReplacement(item.id)}>Заменить</Button>
             </div>}
         </li>;
@@ -80,7 +81,7 @@ export function PackageCompositionPanel({
     {replacementTarget && <div className="grid min-w-0 grid-cols-1 gap-2">
       <label className="grid min-w-0 grid-cols-1 gap-2">
         Услуга другого исполнителя
-        <select className="w-full min-w-0 rounded-md border border-border bg-background p-2 text-base"
+        <select className={SETTINGS_INPUT}
           value={replacementOfferId} onChange={event => onReplacementOfferChange(event.target.value)}>
           <option value="">Выберите услугу</option>
           {replacementChoices.map(offer => <option key={offer.id} value={offer.id}>{offer.title} · {catalogPriceLabel(offer)}</option>)}
@@ -90,9 +91,9 @@ export function PackageCompositionPanel({
         Подходящих услуг других исполнителей пока нет.
       </p>}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" disabled={!replacementOfferId || busy}
+        <Button type="button" variant="ghost" className="h-11 rounded-full bg-white px-5 font-semibold shadow-none" disabled={!replacementOfferId || busy}
           onClick={() => onChange(replacementTarget.id, replacementOfferId)}>Сохранить замену</Button>
-        <Button type="button" variant="ghost" onClick={onCancelReplacement}>Отмена</Button>
+        <Button type="button" variant="ghost" className="h-11 rounded-full bg-white px-5 font-semibold shadow-none" onClick={onCancelReplacement}>Отмена</Button>
       </div>
     </div>}
   </section>;

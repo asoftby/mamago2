@@ -1,3 +1,4 @@
+import { stripHtml } from "@/lib/search/sanitizeSearchText";
 import { absolutePublicImageUrl, absolutePublicUrl } from "@/lib/seo/schema/url";
 
 export type OfferStructuredDataType = "CAMP" | "SERVICE" | "EVENT_LIKE" | "PROMO";
@@ -20,6 +21,9 @@ export type BuildOfferStructuredDataInput = {
   publicBaseUrl?: string;
 };
 
+/** В описании из редактора есть разметка, поисковику нужен чистый текст. */
+const plainDescription = (html?: string | null) => stripHtml(html ?? "").replace(/\s+/g, " ").trim() || undefined;
+
 function buildOfferNode(input: BuildOfferStructuredDataInput, publicBaseUrl?: string) {
   const image = absolutePublicImageUrl(input.image, publicBaseUrl);
   const placeUrl = absolutePublicUrl(input.place?.url, publicBaseUrl);
@@ -38,7 +42,7 @@ function buildOfferNode(input: BuildOfferStructuredDataInput, publicBaseUrl?: st
     "@id": `${input.canonicalUrl}#offer`,
     url: input.canonicalUrl,
     name: input.title,
-    description: input.description?.trim() || undefined,
+    description: plainDescription(input.description),
     image: image ? [image] : undefined,
     price: typeof input.price === "number" ? input.price : undefined,
     priceCurrency:
@@ -65,7 +69,7 @@ function buildServiceNode(input: BuildOfferStructuredDataInput) {
     "@id": `${input.canonicalUrl}#service`,
     url: input.canonicalUrl,
     name: input.title,
-    description: input.description?.trim() || undefined,
+    description: plainDescription(input.description),
     image: image ? [image] : undefined,
     provider: input.place?.name?.trim()
       ? {

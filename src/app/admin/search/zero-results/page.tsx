@@ -1,8 +1,10 @@
 "use client";
 
+import { AdminStats } from "@/components/admin/AdminStats";
+
 import { useEffect, useState } from "react";
 import { SearchLayout } from "@/components/admin/search/SearchLayout";
-import { AlertCircle, TrendingUp, Plus, Tag, ArrowRight } from "lucide-react";
+import { AlertCircle, TrendingUp, Plus, Tag } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import type { ZeroResultQuery } from "@/types/search-query-log";
@@ -104,88 +106,16 @@ export default function ZeroResultsPage() {
   return (
     <SearchLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900">Запросы без результата</h2>
-          <p className="text-gray-600 mt-1">
-            Что ищут пользователи, но mamaGo не может найти
-          </p>
-        </div>
-
-        {/* Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-white rounded-2xl border border-gray-200 p-6">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-red-100 rounded-xl">
-                <AlertCircle className="w-6 h-6 text-red-600" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600">Всего запросов без результата</p>
-                <p className="text-3xl font-bold text-gray-900 mt-1">
-                  {data.stats.totalZeroResults.toLocaleString("ru-RU")}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-gray-200 p-6">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-orange-100 rounded-xl">
-                <TrendingUp className="w-6 h-6 text-orange-600" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600">Уникальных запросов</p>
-                <p className="text-3xl font-bold text-gray-900 mt-1">
-                  {data.stats.uniqueQueries.toLocaleString("ru-RU")}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-gray-200 p-6">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-blue-100 rounded-xl">
-                <Tag className="w-6 h-6 text-blue-600" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600">В среднем на запрос</p>
-                <p className="text-3xl font-bold text-gray-900 mt-1">
-                  {data.stats.uniqueQueries > 0
-                    ? (data.stats.totalZeroResults / data.stats.uniqueQueries).toFixed(1)
-                    : "0"}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Product Intelligence Message */}
-        <div className="bg-gradient-to-r from-blue-50 to-purple-50 border border-blue-200 rounded-2xl p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-2">
-            Панель продуктовых сигналов
-          </h3>
-          <p className="text-sm text-gray-700">
-            Это не технический лог. Здесь видно, чего не хватает в контенте и
-            возможностях поиска mamaGo. Каждый запрос — это потребность
-            пользователя, которая не была удовлетворена. Используйте эти
-            данные, чтобы приоритизировать создание контента, синонимов и
-            быстрых тегов.
-          </p>
-        </div>
+        <AdminStats items={[
+          { label: "Запросов без результата", value: data.stats.totalZeroResults.toLocaleString("ru-RU") },
+          { label: "Уникальных", value: data.stats.uniqueQueries.toLocaleString("ru-RU") },
+        ]} />
 
         {/* Zero Results Table */}
         {data.queries.length === 0 ? (
-          <div className="bg-green-50 rounded-2xl p-12 text-center">
-            <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <TrendingUp className="w-8 h-8 text-green-600" />
-            </div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">
-              Запросов без результата нет!
-            </h3>
-            <p className="text-gray-600">
-              Все поисковые запросы возвращают результаты. Отлично! 🎉
-            </p>
-          </div>
+          <p className="rounded-2xl border border-dashed border-gray-300 bg-white px-4 py-10 text-center text-sm text-gray-600">
+            Запросов без результата нет
+          </p>
         ) : (
           <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
             <TableContainer
@@ -233,7 +163,7 @@ export default function ZeroResultsPage() {
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <span className="text-2xl font-bold text-gray-900">
+                          <span className="t-page font-bold text-gray-900">
                             {item.count}
                           </span>
                         </td>
@@ -287,7 +217,7 @@ export default function ZeroResultsPage() {
 
         {/* Action Guide */}
         <div className="bg-white rounded-2xl border border-gray-200 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
+          <h3 className="t-card text-gray-900 mb-4">
             Как реагировать на запросы без результата
           </h3>
           <div className="space-y-4">

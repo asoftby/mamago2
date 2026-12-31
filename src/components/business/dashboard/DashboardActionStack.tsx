@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Zap } from "lucide-react";
+import { Zap } from "@/components/icons/solar";
 import { BUSINESS_CTA_SOLID } from "@/components/business/ui/businessCta";
 import { CreatePublicationQuickMenu } from "@/components/shared/CreatePublicationQuickMenu";
 import { cn } from "@/lib/utils";
@@ -27,7 +27,7 @@ export function DashboardActionStack({
             data-business-tour-target="create-button"
             onClick={onClick}
             className={cn(
-              "h-14 w-full px-5 text-[16px] font-semibold transition active:scale-[0.98]",
+              "h-14 w-full px-5 text-base font-semibold transition active:scale-[0.98]",
               BUSINESS_CTA_SOLID,
             )}
           >

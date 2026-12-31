@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/icons/solar";
 import {
   BarChart3,
   CalendarDays,
@@ -9,8 +9,8 @@ import {
   MessageSquareText,
   Settings,
   Star,
-  Wallet,
-} from "lucide-react";
+  CreditCard,
+} from "@/components/icons/solar";
 import { buildBusinessPath } from "@/lib/routing/surface";
 import { BUSINESS_OFFERS_ENABLED } from "@/lib/business/publicationAvailability";
 
@@ -105,7 +105,7 @@ export const businessNavigation: BusinessNavItem[] = [
   { type: "item", label: "Отзывы", href: BUSINESS_REVIEWS_HREF, icon: Star, match: [businessRoute("/reviews")] },
   { type: "item", label: "Аналитика", href: BUSINESS_ANALYTICS_HREF, icon: BarChart3, match: [businessRoute("/analytics")] },
   // Служебное. Уведомления — колокольчик в шапке, команда — в настройках.
-  { type: "item", label: "Тариф и оплата", href: BUSINESS_BILLING_HREF, icon: Wallet, match: [businessRoute("/billing")], sectionStart: true },
+  { type: "item", label: "Тариф и оплата", href: BUSINESS_BILLING_HREF, icon: CreditCard, match: [businessRoute("/billing")], sectionStart: true },
   { type: "item", label: "Настройки", href: BUSINESS_SETTINGS_HREF, icon: Settings, match: [businessRoute("/settings"), businessRoute("/team")] },
   { type: "item", label: "Поддержка", href: businessRoute("/support"), icon: CircleHelp, match: [businessRoute("/support")] },
 ];
@@ -133,3 +133,24 @@ export const businessQuickActions = {
   billingHistory: BUSINESS_BILLING_HISTORY_HREF,
   settings: BUSINESS_SETTINGS_HREF,
 };
+
+/** На поддомене кабинета путь приходит без `/business`. */
+export function toBusinessPathname(pathname: string) {
+  if (pathname === "/business" || pathname.startsWith("/business/")) return pathname;
+  return pathname === "/" ? "/business/" : `/business${pathname}`;
+}
+
+export function matchesBusinessPath(pathname: string, patterns: string[]) {
+  const path = toBusinessPathname(pathname);
+  return patterns.some((pattern) => path === pattern || path.startsWith(`${pattern}/`));
+}
+
+/** Аккаунт, а не работа: на телефоне эти разделы открываются из профиля, не из «Ещё». */
+export const BUSINESS_PROFILE_HREFS = [BUSINESS_BILLING_HREF, BUSINESS_SETTINGS_HREF, businessRoute("/support")];
+
+export const BUSINESS_TAB_HREFS = [BUSINESS_DASHBOARD_HREF, BUSINESS_BOOKINGS_HREF, BUSINESS_DIRECT_HREF];
+
+/** В мастерах, редакторах и открытом диалоге внизу уже есть своя кнопка или поле ввода. */
+export function hidesBusinessBottomBar(pathname: string) {
+  return /\/(new|edit)$|\/direct\/[^/]+$/.test(pathname);
+}

@@ -36,7 +36,7 @@ function Section({
 }) {
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-      <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
+      <h2 className="t-card text-gray-900">{title}</h2>
       {subtitle ? (
         <p className="mt-1 text-xs text-gray-500">{subtitle}</p>
       ) : null}
@@ -62,7 +62,7 @@ function FunnelStrip({
             key={step.key}
             className="min-w-0 flex-1 rounded-xl border border-gray-100 bg-gray-50/80 p-3"
           >
-            <div className="text-[11px] font-medium uppercase tracking-wide text-gray-500">
+            <div className="text-xs font-medium uppercase tracking-wide text-gray-500">
               {step.label}
             </div>
             <div className="mt-1 text-lg font-semibold tabular-nums text-gray-900">
@@ -106,10 +106,10 @@ function ComparisonGroupedBars({
   const transitionIndices = [1, 2, 3, 4] as const;
   return (
     <div className="mt-4 border-t border-gray-100 pt-3">
-      <p className="mb-2 text-[10px] font-medium uppercase tracking-wide text-gray-500">
+      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500">
         Переходы от предыдущего шага
       </p>
-      <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-gray-600">
+      <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600">
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-3 shrink-0 rounded-sm bg-primary/75" />
           <span className="truncate">{leftLabel}</span>
@@ -131,7 +131,7 @@ function ComparisonGroupedBars({
               className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,8.5rem)_1fr]"
             >
               <div
-                className="truncate pt-0.5 text-[10px] leading-tight text-gray-600"
+                className="truncate pt-0.5 text-xs leading-tight text-gray-600"
                 title={label}
               >
                 → {label}
@@ -146,7 +146,7 @@ function ComparisonGroupedBars({
                       style={{ width: `${(l / rowMax) * 100}%` }}
                     />
                   </div>
-                  <div className="mt-0.5 text-[10px] tabular-nums text-gray-600">
+                  <div className="mt-0.5 text-xs tabular-nums text-gray-600">
                     {pct(l)}
                   </div>
                 </div>
@@ -157,7 +157,7 @@ function ComparisonGroupedBars({
                       style={{ width: `${(r / rowMax) * 100}%` }}
                     />
                   </div>
-                  <div className="mt-0.5 text-[10px] tabular-nums text-gray-600">
+                  <div className="mt-0.5 text-xs tabular-nums text-gray-600">
                     {pct(r)}
                   </div>
                 </div>
@@ -335,12 +335,12 @@ export function AdminAnalyticsFunnels({
               <div className="mt-3 grid gap-4 md:grid-cols-2">
                 {[cmp.left, cmp.right].map((side) => (
                   <div key={side.key}>
-                    <div className="text-[11px] font-semibold text-gray-600">
+                    <div className="text-xs font-semibold text-gray-600">
                       {side.label}
                     </div>
                     <table className="mt-2 w-full text-xs">
                       <thead>
-                        <tr className="text-left text-[10px] text-gray-500">
+                        <tr className="text-left text-xs text-gray-500">
                           <th className="pb-1 font-medium">Шаг</th>
                           <th className="pb-1 font-medium text-right">Число</th>
                           <th className="pb-1 font-medium text-right">% от пред.</th>
@@ -382,7 +382,7 @@ export function AdminAnalyticsFunnels({
       >
         <div className="space-y-6">
           <div>
-            <h3 className="text-xs font-semibold text-gray-800">
+            <h3 className="t-card text-gray-800">
               Наибольшие потери
             </h3>
             <ul className="mt-2 space-y-1.5 text-xs">
@@ -426,10 +426,10 @@ export function AdminAnalyticsFunnels({
           </div>
 
           <div>
-            <h3 className="text-xs font-semibold text-gray-800">
+            <h3 className="t-card text-gray-800">
               Потери по разделам
             </h3>
-            <p className="mt-1 text-[11px] text-gray-500">
+            <p className="mt-1 text-xs text-gray-500">
               Отсортировано по наибольшим потерям первого шага.
             </p>
             <div className="mt-3 space-y-3">
@@ -484,11 +484,11 @@ function DropEntityBlock({
   return (
     <div className="rounded-xl border border-gray-100 p-3">
       <div className="text-xs font-semibold text-gray-800">{title}</div>
-      <p className="mt-0.5 text-[11px] text-gray-500">{hint}</p>
+      <p className="mt-0.5 text-xs text-gray-500">{hint}</p>
       {rows.length === 0 ? (
         <p className="mt-2 text-xs text-gray-400">Мало данных</p>
       ) : (
-        <ul className="mt-2 space-y-1.5 text-[11px]">
+        <ul className="mt-2 space-y-1.5 text-xs">
           {rows.map((r) => (
             <li
               key={`${r.entityType}-${r.entityId}`}

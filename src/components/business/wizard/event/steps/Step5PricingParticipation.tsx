@@ -229,7 +229,7 @@ export function Step5PricingParticipation({
   // standalone wizard section above the action selector.
   const seatModeFields = (
     <section className="space-y-3 rounded-2xl border border-stone-200 bg-stone-50 p-4" aria-labelledby="event-seat-mode-title">
-          <h3 id="event-seat-mode-title" className="text-base font-semibold text-stone-900">Кто занимает место?</h3>
+          <h3 id="event-seat-mode-title" className="t-card text-stone-900">Кто занимает место?</h3>
           <p className="text-sm text-stone-600">Выберите, чьё участие уменьшает число свободных мест в каждом сеансе. Контактное лицо само по себе не считается участником.</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {EVENT_SEAT_MODES.map((mode) => {
@@ -262,15 +262,15 @@ export function Step5PricingParticipation({
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Стоимость и запись</h2>
-        <p className="text-[12px] text-muted-foreground">
+        <h2 className="t-section mb-2">Стоимость и запись</h2>
+        <p className="text-xs text-muted-foreground">
           Быстро настройте цену и сценарий участия
         </p>
       </div>
 
       <div className="space-y-4">
-        <h3 className="text-base font-semibold text-gray-900">Стоимость</h3>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <h3 className="t-card text-gray-900">Стоимость</h3>
+        <div className="flex flex-wrap gap-2">
           {[
             { value: "free", label: "Бесплатно" },
             { value: "fixed", label: "Фиксированная цена" },
@@ -290,7 +290,8 @@ export function Step5PricingParticipation({
                 });
               }}
               disabled={!isEditable}
-              className={`px-4 py-3 rounded-lg border text-sm font-medium transition-colors ${
+              data-chip={data.pricingMode === mode.value ? "on" : "off"}
+              className={`min-h-11 rounded-full border px-4 text-sm font-medium transition-colors ${
                 data.pricingMode === mode.value
                   ? "bg-primary text-primary-foreground border-primary"
                   : "bg-white text-gray-700 border-gray-300 hover:border-primary/50"
@@ -339,7 +340,7 @@ export function Step5PricingParticipation({
       </div>
 
       {eventBookingRecipientNotice ?? (showNoRecipientWarning && (
-        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-950">
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-950">
           <p className="font-medium">Кнопка записи пока не появится на странице события</p>
           <p className="mt-0.5 text-amber-900/90">
             Событие принадлежит автору, независимо от организатора. Но для встроенной записи

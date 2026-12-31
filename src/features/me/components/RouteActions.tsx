@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Edit2, Trash2 } from "lucide-react";
+import { Edit2, Trash2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import {
   AlertDialog,

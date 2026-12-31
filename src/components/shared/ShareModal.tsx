@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { DESKTOP_MEDIA } from "@/components/ui/overlay-layout";
 import { CheckIcon, CopyIcon, ShareIcon } from "@/components/icons/solar";
 
 const TelegramIcon = ({ size = 20 }: { size?: number }) => (
@@ -96,8 +97,8 @@ function ShareContent({
   const tile = "flex size-12 shrink-0 items-center justify-center rounded-xl";
 
   return (
-    <div className="px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 text-[#141210]">
-      <h2 className="pr-12 text-[26px] font-semibold leading-tight tracking-[-0.025em]">
+    <div className="px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 text-[#141210]">
+      <h2 className="t-window flex min-h-10 items-center pr-12">
         Поделиться {entityNoun}
       </h2>
 
@@ -135,7 +136,7 @@ export function ShareModal({
   entityNoun,
   onShare,
 }: ShareModalProps) {
-  const isDesktop = useMediaQuery("(min-width: 640px)");
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA);
   const innerContent = (
     <ShareContent
       url={url}
@@ -162,7 +163,7 @@ export function ShareModal({
       <SheetContent side="bottom" aria-describedby={undefined}
         className="max-h-[90dvh] w-full gap-0 overflow-y-auto rounded-t-3xl border-0 bg-white p-0">
         <SheetTitle className="sr-only">Поделиться</SheetTitle>
-        <div aria-hidden className="mx-auto mt-3 h-1 w-10 shrink-0 rounded-full bg-[#141210]/15" />
+        <div aria-hidden className="pointer-events-none absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-[#141210]/15" />
         {innerContent}
       </SheetContent>
     </Sheet>

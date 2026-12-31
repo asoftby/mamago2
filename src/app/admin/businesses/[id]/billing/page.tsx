@@ -1,3 +1,4 @@
+import { CrumbTitle } from "@/components/backoffice/CabinetCrumbs";
 import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
 import { getBillingAccountByBusinessId } from "@/server/services/billing/billingAccount.service";
@@ -8,7 +9,7 @@ import { TransactionTypeBadge } from "@/components/admin/billing/TransactionType
 import { TransactionAmount } from "@/components/admin/billing/TransactionAmount";
 import { AdminBillingActions } from "@/components/admin/billing/AdminBillingActions";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
-import { AlertTriangle, CreditCard, Wallet, TrendingDown } from "lucide-react";
+import { AlertTriangle, CreditCard, Wallet, TrendingDown } from "@/components/icons/solar";
 import Link from "next/link";
 import { BYN_SYMBOL, formatPrice } from "@/lib/formatters/format-price";
 import { TableContainer } from "@/components/ui/table";
@@ -56,11 +57,12 @@ export default async function AdminBusinessBillingPage({
     .reduce((sum: number, tx) => sum + Math.abs(tx.amount.toNumber()), 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 p-4 sm:p-6">
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">{account.business.name}</h1>
+          <CrumbTitle title={account.business.name} />
+          <h1 className="t-page text-gray-900">{account.business.name}</h1>
           <p className="text-gray-600 mt-1">Billing & Subscriptions</p>
           <p className="text-sm text-gray-500">{account.business.owner?.email || "—"}</p>
         </div>
@@ -89,7 +91,7 @@ export default async function AdminBusinessBillingPage({
             <CreditCard className="w-5 h-5 text-gray-600" />
             <p className="text-sm text-gray-600">Тариф</p>
           </div>
-          <p className="text-xl font-bold text-gray-900">
+          <p className="text-lg font-bold text-gray-900">
             {currentSubscription?.plan.name || "—"}
           </p>
           {currentSubscription && (
@@ -106,7 +108,7 @@ export default async function AdminBusinessBillingPage({
             <Wallet className={`w-5 h-5 ${isLowBalance ? "text-orange-600" : "text-gray-600"}`} />
             <p className={`text-sm ${isLowBalance ? "text-orange-700" : "text-gray-600"}`}>Депозит</p>
           </div>
-          <p className={`text-xl font-bold ${isLowBalance ? "text-orange-900" : "text-gray-900"}`}>
+          <p className={`text-lg font-bold ${isLowBalance ? "text-orange-900" : "text-gray-900"}`}>
             {formatPrice(balance)}
           </p>
           {isLowBalance && (
@@ -119,7 +121,7 @@ export default async function AdminBusinessBillingPage({
             <TrendingDown className="w-5 h-5 text-gray-600" />
             <p className="text-sm text-gray-600">За месяц</p>
           </div>
-          <p className="text-xl font-bold text-gray-900">
+          <p className="text-lg font-bold text-gray-900">
             {formatPrice(monthSpent)}
           </p>
           <p className="text-sm text-gray-500 mt-1">Потрачено</p>
@@ -130,7 +132,7 @@ export default async function AdminBusinessBillingPage({
             <CreditCard className="w-5 h-5 text-gray-600" />
             <p className="text-sm text-gray-600">Подписка</p>
           </div>
-          <p className="text-xl font-bold text-gray-900">
+          <p className="text-lg font-bold text-gray-900">
             {currentSubscription?.status === "ACTIVE" ? "Активна" : 
              currentSubscription?.status === "PAST_DUE" ? "Просрочена" : "—"}
           </p>
@@ -145,7 +147,7 @@ export default async function AdminBusinessBillingPage({
       {/* Payment Method */}
       {defaultPaymentMethod && (
         <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Способ оплаты</h2>
+          <h2 className="t-section text-gray-900 mb-4">Способ оплаты</h2>
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center">
               <CreditCard className="w-6 h-6 text-gray-600" />
@@ -170,7 +172,7 @@ export default async function AdminBusinessBillingPage({
       {/* Recent Transactions */}
       <div className="bg-white rounded-lg shadow p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-gray-900">Последние транзакции</h2>
+          <h2 className="t-section text-gray-900">Последние транзакции</h2>
           <Link 
             href={`/admin/billing/transactions?business=${businessId}`}
             className="text-sm text-blue-600 hover:text-blue-700"

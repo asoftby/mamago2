@@ -1,15 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { AdminStats } from "@/components/admin/AdminStats";
+import { Button } from "@/components/ui/button";
 import { EmptyBlock } from "@/components/admin/ui/StateBlock";
-import {
-  ArrowRight,
-  CheckCircle2,
-  Clock3,
-  CircleAlert,
-  Link2,
-  Play,
-  Settings2,
-} from "lucide-react";
+import { CheckCircle2, Clock3, CircleAlert, Link2 } from "@/components/icons/solar";
 import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
 import type {
@@ -419,125 +413,22 @@ export default async function ImportReviewPage({
   ];
 
   return (
-    <div className="space-y-6 px-6 py-6">
-      <section className="overflow-hidden rounded-[28px] border border-stone-200 bg-[linear-gradient(180deg,#fffdf8_0%,#ffffff_100%)] p-6 shadow-[0_12px_32px_rgba(15,23,42,0.05)]">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-          <div className="max-w-3xl">
-            <div className="text-xs font-semibold uppercase tracking-[0.22em] text-stone-500">
-              Import Queue
-            </div>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-stone-950">
-              Разбор импортированных объектов
-            </h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-stone-600">
-              Здесь видно, что требует внимания прямо сейчас: что пришло из
-              импорта, что уже в работе и что уже удалось связать с каталогом.
-              Экран ведёт по рабочему потоку без лишней технической нагрузки.
-            </p>
-          </div>
+    <div className="space-y-4 p-4 sm:p-6">
+      <Button asChild className="w-fit">
+        <Link href={hasAnyImportedObjects ? "/admin/import/runs" : "/admin/import/sources"}>
+          {hasAnyImportedObjects ? "Запустить импорт" : "Настроить источник"}
+        </Link>
+      </Button>
 
-          <div className="flex w-full flex-col gap-2 sm:w-auto">
-            <Link
-              href={
-                hasAnyImportedObjects
-                  ? "/admin/import/runs"
-                  : "/admin/import/sources"
-              }
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-stone-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-stone-800"
-            >
-              {hasAnyImportedObjects ? (
-                <>
-                  <Play className="h-4 w-4" />
-                  Запустить импорт
-                </>
-              ) : (
-                <>
-                  <Settings2 className="h-4 w-4" />
-                  Настроить источник импорта
-                </>
-              )}
-            </Link>
-            <Link
-              href="/admin/import/sources"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
-            >
-              Перейти к источникам
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-        </div>
+      <AdminStats items={statusCards.map(({ label, value, href }) => ({ label, value, href }))} />
 
-        <div className="mt-6 grid gap-3 lg:grid-cols-[1.6fr_1fr]">
-          <div className="rounded-[24px] border border-stone-200/80 bg-white/90 p-4">
-            <div className="text-sm font-medium text-stone-900">
-              Рабочий поток
-            </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <FlowStepCard
-                title="Источник"
-                description="Проверить, что источник включён и актуален."
-                href="/admin/import/sources"
-              />
-              <FlowStepCard
-                title="Запуск"
-                description="Запустить или открыть последний прогон."
-                href="/admin/import/runs"
-              />
-              <FlowStepCard
-                title="Очередь"
-                description="Разобрать новые объекты и принять решение."
-                href="/admin/import/review?status=PENDING"
-              />
-              <FlowStepCard
-                title="Связать"
-                description="Создать или привязать Place/Event к каталогу."
-                href="/admin/import/review?status=COMPLETED"
-              />
-            </div>
-          </div>
-
-          <div className="rounded-[24px] border border-amber-200 bg-amber-50/80 p-4">
-            <div className="text-sm font-medium text-amber-950">
-              Что делать первым
-            </div>
-            <p className="mt-2 text-sm leading-6 text-amber-900">
-              Начинайте с блока «Нужно проверить». Если очередь пуста, переходите
-              к источникам или запускайте новый импорт.
-            </p>
-            <div className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-amber-700">
-              Сейчас в фокусе: {queueHeading}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {statusCards.map((card) => (
-          <StatusEntryCard key={card.label} card={card} />
-        ))}
-      </section>
-
-      <details className="group rounded-2xl border border-stone-200 bg-white">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm font-medium text-stone-700">
-          <span>Как устроен поток импорта</span>
-          <span className="text-xs text-stone-400 transition group-open:rotate-180">
-            ^
-          </span>
-        </summary>
-        <div className="border-t border-stone-100 px-5 py-4 text-sm leading-6 text-stone-600">
-          На этом экране вы работаете с импортированными объектами до того, как
-          они станут карточками каталога. Источник и запуск живут отдельно,
-          поэтому технические детали вынесены из основного фокуса и не мешают
-          очереди ревью.
-        </div>
-      </details>
 
       {hasAnyImportedObjects ? (
         <>
           <section className="rounded-2xl border border-stone-200 bg-white p-4">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-stone-950">
+                <h2 className="t-section text-stone-950">
                   {queueHeading}
                 </h2>
                 <p className="mt-1 text-sm text-stone-600">
@@ -603,7 +494,7 @@ export default async function ImportReviewPage({
           )}
         </>
       ) : (
-        <StartEmptyState sourceCount={sources.length} />
+        <StartEmptyState />
       )}
     </div>
   );
@@ -693,84 +584,11 @@ function QueuePagination({
   );
 }
 
-function StatusEntryCard({ card }: { card: ReviewStatusCard }) {
-  const toneClasses =
-    card.tone === "amber"
-      ? "border-amber-200 bg-amber-50 text-amber-950"
-      : card.tone === "blue"
-        ? "border-blue-200 bg-blue-50 text-blue-950"
-        : card.tone === "emerald"
-          ? "border-emerald-200 bg-emerald-50 text-emerald-950"
-          : "border-stone-200 bg-stone-50 text-stone-900";
-
+function StartEmptyState() {
   return (
-    <Link
-      href={card.href}
-      className={`rounded-[24px] border p-4 transition hover:-translate-y-0.5 hover:shadow-sm ${toneClasses} ${
-        card.active ? "ring-2 ring-stone-900/10" : ""
-      }`}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div className="text-sm font-medium">{card.label}</div>
-        <div className="opacity-75">{card.icon}</div>
-      </div>
-      <div className="mt-3 text-3xl font-semibold">{card.value}</div>
-      <div className="mt-2 text-xs opacity-80">{card.helper}</div>
-    </Link>
-  );
-}
-
-function FlowStepCard({
-  title,
-  description,
-  href,
-}: {
-  title: string;
-  description: string;
-  href: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="rounded-2xl border border-stone-200 bg-stone-50 p-4 transition hover:border-stone-300 hover:bg-stone-100/80"
-    >
-      <div className="text-sm font-semibold text-stone-900">{title}</div>
-      <p className="mt-2 text-sm leading-6 text-stone-600">{description}</p>
-    </Link>
-  );
-}
-
-function StartEmptyState({ sourceCount }: { sourceCount: number }) {
-  return (
-    <section className="rounded-[28px] border border-dashed border-stone-300 bg-white px-8 py-16 text-center shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
-      <div className="mx-auto max-w-2xl">
-        <div className="text-xs font-semibold uppercase tracking-[0.22em] text-stone-400">
-          Ready to Start
-        </div>
-        <h2 className="mt-3 text-2xl font-semibold tracking-tight text-stone-950">
-          Очередь пока пуста
-        </h2>
-        <p className="mt-3 text-sm leading-6 text-stone-600">
-          Когда вы запустите импорт, здесь появятся объекты для разбора и
-          связывания с каталогом. Это нормальная стартовая точка, а не ошибка.
-        </p>
-        <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link
-            href="/admin/import/runs"
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-stone-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-stone-800"
-          >
-            <Play className="h-4 w-4" />
-            Запустить импорт
-          </Link>
-          <Link
-            href="/admin/import/sources"
-            className="inline-flex items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-5 py-3 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
-          >
-            {sourceCount > 0 ? "Проверить источники" : "Добавить источник"}
-          </Link>
-        </div>
-      </div>
-    </section>
+    <p className="rounded-2xl border border-dashed border-stone-300 bg-white px-4 py-10 text-center text-sm text-stone-600">
+      Очередь пуста
+    </p>
   );
 }
 
@@ -784,7 +602,7 @@ function FilteredEmptyState({
   return (
     <section className="rounded-[28px] border border-stone-200 bg-white px-8 py-14 text-center">
       <div className="mx-auto max-w-xl">
-        <h3 className="text-xl font-semibold text-stone-950">
+        <h3 className="t-card text-stone-950">
           Для этого среза объектов не найдено
         </h3>
         <p className="mt-3 text-sm leading-6 text-stone-600">

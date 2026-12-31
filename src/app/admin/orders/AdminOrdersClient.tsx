@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminFilters } from "@/components/admin/AdminFilters";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -311,7 +313,8 @@ export function AdminOrdersClient({ initialOrderId = null }: { initialOrderId?: 
             }}
           />
 
-          <FilterSelect
+          <AdminFilters>
+<FilterSelect
             value={businessId}
             placeholder="Все бизнесы"
             onChange={(value) => resetPageAndSet(setBusinessId, value)}
@@ -386,7 +389,8 @@ export function AdminOrdersClient({ initialOrderId = null }: { initialOrderId?: 
               Сбросить фильтры
             </Button>
           </div>
-        </div>
+        
+</AdminFilters></div>
       </div>
 
       <div className="flex items-center justify-between text-sm text-gray-600">

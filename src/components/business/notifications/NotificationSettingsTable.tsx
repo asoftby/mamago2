@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { Bell, Check, Copy, ExternalLink, Loader2, Mail, Send } from "lucide-react";
+import { Bell, Check, Copy, ExternalLink, Loader2, Mail, Send } from "@/components/icons/solar";
 import { NotificationChannel, type NotificationType } from "@prisma/client";
 import { toast } from "@/lib/toast";
 import { Toggle } from "@/components/ui/Toggle";
@@ -39,13 +39,13 @@ function ChannelHeaders({ telegramConnected }: { telegramConnected: boolean }) {
     <div className="flex shrink-0 items-start justify-end gap-3 sm:gap-4">
       <div className="flex w-[52px] flex-col items-center gap-1 text-center">
         <Bell className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-        <span className="text-[10px] font-medium leading-tight text-stone-400">
+        <span className="text-xs font-medium leading-tight text-stone-400">
           сайт
         </span>
       </div>
       <div className="flex w-[52px] flex-col items-center gap-1 text-center">
         <Mail className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-        <span className="text-[10px] font-medium leading-tight text-stone-400">
+        <span className="text-xs font-medium leading-tight text-stone-400">
           почта
         </span>
       </div>
@@ -56,7 +56,7 @@ function ChannelHeaders({ telegramConnected }: { telegramConnected: boolean }) {
         )}
       >
         <Send className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-        <span className="text-[10px] font-medium leading-tight text-stone-400">
+        <span className="text-xs font-medium leading-tight text-stone-400">
           Telegram
         </span>
       </div>
@@ -448,7 +448,7 @@ export function NotificationSettingsTable({
     >
       {!compact && pageTitle ? (
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-950">
+          <h1 className="t-page text-stone-950">
             {pageTitle}
           </h1>
           {pageDescription ? (

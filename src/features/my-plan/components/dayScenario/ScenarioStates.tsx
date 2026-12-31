@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AlertTriangle, Car, CheckCheck, Lock, SearchX } from "lucide-react";
+import { AlertTriangle, Car, CheckCheck, Lock, SearchX } from "@/components/icons/solar";
 import { PLAN_FOCUS } from "../v3/planChipStyles";
 import type { DraftErrorKind } from "../../hooks/useDayScenarioDraft";
 

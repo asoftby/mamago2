@@ -183,15 +183,15 @@ export default async function ImportRunsPage({
   const hasFilters = sp.status || sp.entity || sp.source || sp.archive;
 
   return (
-    <div className="space-y-6 px-6 py-6">
-      <div className="max-w-4xl">
-        <h2 className="text-2xl font-semibold text-gray-950">Прогоны импорта</h2>
-        <p className="mt-1 text-sm text-gray-600">
-          Прогон показывает технический результат одного запуска импорта. Это отдельный слой между источником и импортированными объектами.
-        </p>
-      </div>
-
-      {aiConfig && <AiConfigBlock status={aiConfig} />}
+    <div className="space-y-4 p-4 sm:p-6">
+      {aiConfig && (
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold text-[#141210]">
+            Настройки AI{aiConfig.channelNormalizationBlocked && <span className="ml-2 text-amber-700">· не настроено</span>}
+          </summary>
+          <div className="mt-2"><AiConfigBlock status={aiConfig} /></div>
+        </details>
+      )}
 
       {!importRuntimeReady && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">

@@ -1,27 +1,26 @@
 "use client";
 
+import type { FamilyPersona } from "@/lib/family/familyPersonaTypes";
 import Link from "next/link";
 import { Suspense, lazy, useCallback, useState } from "react";
 import { CheckIcon, PencilIcon, PlusIcon, UsersIcon } from "@/components/icons/solar";
 import type { FamilyMemberKind } from "@/components/family/FamilyMemberSheet";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
-import { cn } from "@/lib/utils";
-import { PERSONA_TINTS, personaName } from "../lib/homeFamily";
+import { PersonCircle, personItemClass } from "@/components/family/PersonCircle";
+import { personaName } from "../lib/homeFamily";
 
 /* Both dialogs are rarely opened, so their code loads on the first click. */
 const DefaultAuthModal = lazy(() => import("@/components/auth/DefaultAuthModal").then((m) => ({ default: m.DefaultAuthModal })));
 const FamilyMemberSheet = lazy(() => import("@/components/family/FamilyMemberSheet").then((m) => ({ default: m.FamilyMemberSheet })));
 
-const ITEM = "flex shrink-0 flex-col items-center gap-2.5 rounded-2xl text-[15px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]";
-const CIRCLE = "flex h-[60px] w-[60px] items-center justify-center overflow-hidden rounded-full text-[25px] font-semibold";
-const SELECTED = "shadow-[0_0_0_3px_#fff,0_0_0_6px_#EF8759]";
+const ITEM = personItemClass("md");
 
 function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className={ITEM}>
-      <span className={cn(CIRCLE, "border-2 border-dashed border-[#EF8759] bg-[#FFF6F1] text-[#EF8759]")}>
-        <PlusIcon className="h-6 w-6" />
-      </span>
+      <PersonCircle className="border-2 border-dashed border-[#EF8759] bg-[#FFF6F1] text-[#EF8759]">
+        <PlusIcon className="h-5 w-5" />
+      </PersonCircle>
       {label}
     </button>
   );
@@ -31,34 +30,45 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
  * «Для кого ищем»: the family as circles. The selection is the one shared with filters
  * (FamilyPersonaContext); nothing selected means everyone.
  */
-export function HomeWhoRow({ citySlug }: { citySlug: string }) {
+export function HomeWhoRow({ citySlug, onSelect, customAge = false, initial }: {
+  citySlug: string;
+  /** Replaces the plain selection where it also drives filters. */
+  onSelect?: (ids: string[]) => void;
+  /** An age chosen by hand: «Все» is not marked then. */
+  customAge?: boolean;
+  /** Семья с сервера: круги видны сразу, пока браузер загружает свою копию. */
+  initial?: { personas: FamilyPersona[]; selectedPersonaIds: string[] } | null;
+}) {
   const family = useFamilyPersona();
   const [dialog, setDialog] = useState<null | "auth" | { kind: FamilyMemberKind; personId?: string }>(null);
   const [editing, setEditing] = useState(false);
   // Окно входа после первого открытия не убираем из дерева, иначе оно исчезнет без анимации.
   const [authAsked, setAuthAsked] = useState(false);
   const closeDialog = useCallback(() => setDialog(null), []);
-  if (!family || family.loading) return <div className="h-[93px]" aria-hidden />;
+  const ready = Boolean(family && !family.loading);
+  const source = ready ? family : initial;
+  if (!family || !source) return <div className="h-[84px]" aria-hidden />;
 
-  const guest = !family.menuUser;
-  const personas = family.personas;
-  const selected = family.selectedPersonaIds;
+  const guest = ready && !family.menuUser;
+  const personas = source.personas;
+  const selected = source.selectedPersonaIds;
   const hasChild = personas.some((p) => p.kind === "child");
   const hasAdult = personas.some((p) => p.kind === "adult");
   const canEdit = personas.length > 0;
   const editMode = editing && canEdit;
-  const toggle = (id: string) =>
-    family.setSelectedPersonaIds(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  const select = onSelect ?? family.setSelectedPersonaIds;
+  const toggle = (id: string) => select(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  const everyone = !selected.length && !customAge;
 
   return (
     <>
-      <div role="group" aria-label="Для кого ищем" className="no-scrollbar -mx-6 flex gap-4 overflow-x-auto pl-[30px] pr-6 py-[7px] [scrollbar-width:none] lg:mx-0 lg:gap-6 lg:px-[7px]">
+      <div role="group" aria-label="Для кого ищем" inert={!ready} className="no-scrollbar -mx-6 flex gap-4 overflow-x-auto pl-[30px] pr-6 py-[7px] [scrollbar-width:none] lg:mx-0 lg:gap-6 lg:px-[7px]">
         {personas.length > 1 && !editMode && (
-          <button type="button" aria-pressed={!selected.length} onClick={() => family.setSelectedPersonaIds([])}
-            className={cn(ITEM, !selected.length && "text-[#A84A22]")}>
-            <span className={cn(CIRCLE, "bg-[#F6F1E9] text-[#141210]", !selected.length && SELECTED)}>
-              <UsersIcon className="h-[30px] w-[30px]" />
-            </span>
+          <button type="button" aria-pressed={everyone} onClick={() => select([])}
+            className={personItemClass("md", everyone)}>
+            <PersonCircle selected={everyone} className="bg-[#F6F1E9] text-[#141210]">
+              <UsersIcon className="h-[26px] w-[26px]" />
+            </PersonCircle>
             Все
           </button>
         )}
@@ -71,14 +81,9 @@ export function HomeWhoRow({ citySlug }: { citySlug: string }) {
           const face = (
             <>
               <span className="relative">
-              <span className={cn(CIRCLE, on && SELECTED)} style={PERSONA_TINTS[index % PERSONA_TINTS.length]}>
-                {persona.avatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={persona.avatarUrl} alt="" className="h-full w-full object-cover" />
-                ) : (
-                  name.charAt(0).toUpperCase()
-                )}
-              </span>
+              <PersonCircle tint={index} selected={on} avatarUrl={persona.avatarUrl}>
+                {name.charAt(0).toUpperCase()}
+              </PersonCircle>
               {editMode && (
                 <span className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-[#CFC8BF] bg-white text-[#141210]">
                   <PencilIcon className="h-4 w-4" />
@@ -102,7 +107,7 @@ export function HomeWhoRow({ citySlug }: { citySlug: string }) {
           return personas.length === 1 && !guest ? (
             <Link key={persona.id} href="/me" className={ITEM} aria-label={`${name}: профиль`}>{face}</Link>
           ) : (
-            <button key={persona.id} type="button" aria-pressed={on} onClick={() => toggle(persona.id)} className={cn(ITEM, on && "text-[#A84A22]")}>
+            <button key={persona.id} type="button" aria-pressed={on} onClick={() => toggle(persona.id)} className={personItemClass("md", on)}>
               {face}
             </button>
           );
@@ -111,9 +116,9 @@ export function HomeWhoRow({ citySlug }: { citySlug: string }) {
         {guest && !hasAdult && <AddButton label="Я" onClick={() => setDialog({ kind: "me" })} />}
         {canEdit && (
           <button type="button" onClick={() => setEditing(!editMode)} className={ITEM}>
-            <span className={cn(CIRCLE, "bg-[#F6F1E9] text-[#141210]")}>
-              {editMode ? <CheckIcon className="h-6 w-6" /> : <PencilIcon className="h-6 w-6" />}
-            </span>
+            <PersonCircle className="bg-[#F6F1E9] text-[#141210]">
+              {editMode ? <CheckIcon className="h-5 w-5" /> : <PencilIcon className="h-5 w-5" />}
+            </PersonCircle>
             {editMode ? "Готово" : "Изменить"}
           </button>
         )}

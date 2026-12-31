@@ -79,7 +79,7 @@ export default async function BusinessCompanySettingsPage() {
                   ]),
             ] as [string, string][]
           ).map(([label, value]) => (
-            <div key={label} className="flex min-h-12 items-center justify-between gap-4 py-2 text-[15px]">
+            <div key={label} className="flex min-h-12 items-center justify-between gap-4 py-2 text-sm">
               <dt className="shrink-0 text-[#6F675F]">{label}</dt>
               <dd className="min-w-0 break-words text-right font-medium text-[#141210]">{value}</dd>
             </div>
@@ -87,7 +87,7 @@ export default async function BusinessCompanySettingsPage() {
         </dl>
         {isOwner && business.verificationStatus === "APPROVED" && (
           <details className="border-t border-[#EFE9DF]">
-            <summary className="flex min-h-14 cursor-pointer items-center text-[16px] font-semibold text-[#0369A1]">
+            <summary className="flex min-h-14 cursor-pointer items-center text-base font-semibold text-[#0369A1]">
               Изменить регистрационные данные
             </summary>
             <p className="my-4 text-sm text-[#5C544B]">
@@ -116,7 +116,7 @@ export default async function BusinessCompanySettingsPage() {
       {isOwner ? (
         <CompanyRequisitesForm />
       ) : (
-        <p className="text-[14px] text-[#8a8179]">
+        <p className="text-sm text-[#8a8179]">
           Реквизиты может изменить только владелец бизнес-аккаунта.
         </p>
       )}

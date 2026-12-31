@@ -34,7 +34,7 @@ export function EditorialRequestMatchesPanel({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-lg font-semibold text-stone-900">
+                      <h3 className="t-card text-stone-900">
                         {business.businessName}
                       </h3>
                       <Badge variant="secondary" className="rounded-full">

@@ -49,7 +49,7 @@ test("guest events are square cards with one arrow to the catalogue", () => {
   </AuthProvider></AppRouterContext.Provider>);
   assert.match(html, /href="\/minsk\/events\/event_guest"/);
   assert.equal((html.match(/aria-label="Открыть афишу"/g) ?? []).length, 1);
-  assert.match(html, /aspect-ratio:1\/1/);
+  assert.match(html, /aspect-ratio:4\/5/);
 });
 
 test("public fallback is labeled as nearest events, not this week", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { X, Building2, FileText } from "lucide-react";
+import { X, Building2, FileText } from "@/components/icons/solar";
 import { useRouter } from "next/navigation";
 import { BUSINESS_BILLING_REQUISITES_HREF } from "@/lib/business/navigation";
 
@@ -18,20 +18,20 @@ export function FirstTopUpModal({ onClose }: FirstTopUpModalProps) {
 
   return (
     <div 
-      className="biz-sheet fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
+      className="biz-sheet fixed inset-0 z-50 flex items-end justify-center bg-black/50 lg:items-center lg:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="first-topup-modal-title"
       aria-describedby="first-topup-modal-description"
     >
-      <div className="bg-white rounded-[22px] shadow-xl max-w-md w-full">
+      <div className="bg-white rounded-[22px] shadow-xl max-w-md w-full max-lg:!max-w-none max-lg:!rounded-b-none">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-[#ECE6DD]">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-[18px] bg-blue-100">
               <Building2 className="w-5 h-5 text-blue-600" />
             </div>
-            <h2 id="first-topup-modal-title" className="text-xl font-bold text-[#141210]">
+            <h2 id="first-topup-modal-title" className="t-window text-[#141210]">
               Заполните реквизиты
             </h2>
           </div>

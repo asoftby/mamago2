@@ -119,7 +119,7 @@ export function OwnOrganizerContactsEditor({ row, isEditable, onChange, onRowUpd
     <div className="space-y-4 rounded-xl border border-border p-4">
       <div>
         <h3 className="text-sm font-semibold text-foreground">Контакты организатора</h3>
-        <p className="mt-1 text-[12px] text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground">
           Организатор привязан к вашей компании. Изменения можно сохранить в его карточку.
         </p>
       </div>
@@ -172,7 +172,7 @@ export function OwnOrganizerContactsEditor({ row, isEditable, onChange, onRowUpd
       ) : null}
 
       <AlertDialog open={confirmOpen} onOpenChange={(open) => !saving && setConfirmOpen(open)}>
-        <AlertDialogContent mobileSheet={false}>
+        <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Обновить данные организатора для всех событий?</AlertDialogTitle>
             <AlertDialogDescription>

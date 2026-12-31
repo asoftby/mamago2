@@ -303,14 +303,7 @@ function PhaseEditorial({
     <>
       <EventChip title={activityTitle} />
 
-      <h2 style={{
-        margin: 0,
-        fontFamily: "var(--font-sans), ui-sans-serif, system-ui, sans-serif",
-        fontSize: 36,
-        lineHeight: 1,
-        letterSpacing: "-.02em",
-        fontWeight: 400,
-      }}>
+      <h2 className="t-window m-0 text-[#141210]">
         Куда сохранить{" "}
         <span style={{ fontStyle: "italic", color: C.accentDeep }}>активность</span>?
       </h2>
@@ -392,14 +385,7 @@ function PhaseChips({
           display: "inline-block",
           marginBottom: 12,
         }}>● сохранить активность</span>
-        <h2 style={{
-          margin: 0,
-          fontFamily: "var(--font-sans), ui-sans-serif, system-ui, sans-serif",
-          fontSize: 34,
-          lineHeight: 1,
-          letterSpacing: "-.02em",
-          fontWeight: 400,
-        }}>
+        <h2 className="t-window m-0 text-[#141210]">
           Когда{" "}
           <span style={{ fontStyle: "italic", color: C.accentDeep }}>планируете</span>{" "}
           пойти?
@@ -600,14 +586,7 @@ function PhaseCustomDate({
         Назад
       </button>
 
-      <h2 style={{
-        margin: "0 0 6px",
-        fontFamily: "var(--font-sans), ui-sans-serif, system-ui, sans-serif",
-        fontSize: 34,
-        lineHeight: 1,
-        letterSpacing: "-.02em",
-        fontWeight: 400,
-      }}>
+      <h2 className="t-window m-0 mb-1.5 text-[#141210]">
         Выберите{" "}
         <span style={{ fontStyle: "italic", color: C.accentDeep }}>дату</span>
       </h2>

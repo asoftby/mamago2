@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "@/components/icons/solar";
 import type { WizardProgressStep } from "@/components/ui/wizard-progress";
 import { cn } from "@/lib/utils";
 

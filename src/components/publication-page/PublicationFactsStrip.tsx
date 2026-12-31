@@ -26,7 +26,7 @@ export function PublicationFactsStrip({ facts }: { facts: PublicationFact[] }) {
               )}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "Menlo, monospace" }}>
+                <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "var(--font-sans)" }}>
                   {f.label}
                 </span>
                 <span className="font-mono text-[11px] text-[rgba(20,18,16,0.55)]">

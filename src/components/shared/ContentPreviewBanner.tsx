@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PencilLine } from "lucide-react";
+import { PencilLine } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 
 interface ContentPreviewBannerProps {

@@ -8,6 +8,7 @@ import { useRefinementFilters } from "@/contexts/RefinementFiltersContext";
 import { SecondaryFiltersForm } from "@/components/discovery/SecondaryFiltersForm";
 import type { Intent } from "@/lib/intent";
 import type { SecondaryValues } from "@/lib/discovery/secondaryFiltersUrl";
+import { BirthdayFilters } from "./BirthdayFilters";
 import { EventAdvancedFilters } from "@/components/discovery/EventAdvancedFilters";
 import { useEventListingCitySlug } from "@/lib/city/useEventListingCitySlug";
 
@@ -99,7 +100,7 @@ export function RefinementFiltersModal() {
         size="touch"
         className="shrink-0"
       />
-      <h2 className="flex-1 text-center text-[17px] font-semibold text-[#141210]">Фильтры</h2>
+      <h2 className="t-window flex-1 text-center text-[#141210]">Фильтры</h2>
       <span aria-hidden className="w-11" />
     </div>
   );
@@ -129,6 +130,8 @@ export function RefinementFiltersModal() {
           <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-32 lg:pb-0">
             {intent === "kuda" ? (
               <EventAdvancedFilters citySlug={citySlug} onApply={() => setIsOpen(false)} />
+            ) : intent === "birthday" ? (
+              <BirthdayFilters citySlug={citySlug} onApply={() => setIsOpen(false)} />
             ) : (
               <SecondaryFiltersForm intent={intent} compact onApply={() => setIsOpen(false)} />
             )}

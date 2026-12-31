@@ -182,8 +182,8 @@ export function Step4DateTime({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Дата и время</h2>
-        <p className="text-[12px] text-muted-foreground">
+        <h2 className="t-section mb-2">Дата и время</h2>
+        <p className="text-xs text-muted-foreground">
           Укажите даты проведения и расписание события
         </p>
       </div>
@@ -191,7 +191,7 @@ export function Step4DateTime({
       {scheduleReadOnly ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
           <h3 className="text-sm font-semibold text-amber-950">Расписание получено из источника</h3>
-          <p className="mt-1 text-[12px] text-amber-900/80">
+          <p className="mt-1 text-xs text-amber-900/80">
             Сейчас сеансы защищены от случайной перезаписи. Если расписание нужно исправить вручную,
             переключите это событие в ручной режим. После переключения импорт больше не будет менять
             расписание этого события.
@@ -210,7 +210,7 @@ export function Step4DateTime({
               <button
                 type="button"
                 onClick={() => setShowAllImported(true)}
-                className="mt-1 text-[12px] font-medium text-amber-700 hover:text-amber-900 hover:underline"
+                className="mt-1 text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline"
               >
                 Показать ещё {hiddenCount}
               </button>
@@ -219,7 +219,7 @@ export function Step4DateTime({
               <button
                 type="button"
                 onClick={() => setShowAllImported(false)}
-                className="mt-1 text-[12px] font-medium text-amber-700 hover:text-amber-900 hover:underline"
+                className="mt-1 text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline"
               >
                 Свернуть
               </button>
@@ -236,11 +236,11 @@ export function Step4DateTime({
               >
                 {manualTakeoverPending ? "Переключаем…" : "Редактировать расписание вручную"}
               </button>
-              <p className="mt-2 text-[11px] text-amber-900/70">
+              <p className="mt-2 text-xs text-amber-900/70">
                 Текущие даты и время будут перенесены в форму. Неизменённые ссылки на билеты и цены сохранятся.
               </p>
               {manualTakeoverError ? (
-                <p className="mt-2 text-[12px] font-medium text-red-700">{manualTakeoverError}</p>
+                <p className="mt-2 text-xs font-medium text-red-700">{manualTakeoverError}</p>
               ) : null}
             </div>
           ) : null}
@@ -252,7 +252,7 @@ export function Step4DateTime({
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-semibold text-sky-950">Даты и время из источника</h3>
-                  <p className="mt-1 text-[12px] text-sky-900/70">
+                  <p className="mt-1 text-xs text-sky-900/70">
                     Это исходные данные импорта. Расписание ниже уже находится под ручным управлением.
                   </p>
                 </div>
@@ -271,7 +271,7 @@ export function Step4DateTime({
                   <button
                     type="button"
                     onClick={() => setShowAllImported(true)}
-                    className="mt-1 text-[12px] font-medium text-sky-700 hover:text-sky-900 hover:underline"
+                    className="mt-1 text-xs font-medium text-sky-700 hover:text-sky-900 hover:underline"
                   >
                     Показать ещё {hiddenCount}
                   </button>
@@ -280,7 +280,7 @@ export function Step4DateTime({
                   <button
                     type="button"
                     onClick={() => setShowAllImported(false)}
-                    className="mt-1 text-[12px] font-medium text-sky-700 hover:text-sky-900 hover:underline"
+                    className="mt-1 text-xs font-medium text-sky-700 hover:text-sky-900 hover:underline"
                   >
                     Свернуть
                   </button>

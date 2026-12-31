@@ -30,43 +30,22 @@ function assertVariantMarkup(html: string, currentIntent: "classes" | null) {
     "journal must follow kuda and precede classes",
   );
 
-  // 2. classes/birthday остаются disabled; routes не входит в primary navigation.
-  for (const label of ["Занятия", "Праздник"]) {
-    assert.equal(findEnclosingTag(html, `alt="${label}"`), "disabled", `${label} must not be a link`);
+  // 2. classes/birthday открыты в релизе 2.0; routes не входит в primary navigation.
+  for (const [label, href] of [["Занятия", "/minsk/classes"], ["Праздники", "/minsk/birthday"]]) {
+    assert.equal(findEnclosingTag(html, `alt="${label}"`), "link", `${label} must be a link`);
+    assert.ok(html.includes(`href="${href}"`), `${label} must keep its href`);
   }
   assert.ok(!html.includes('alt="Маршруты"'), "routes must not render in primary navigation");
-  assert.ok(!html.includes('href="/minsk/classes"'));
-  assert.ok(!html.includes('href="/minsk/birthday"'));
   assert.ok(!html.includes('href="/minsk/routes"'));
-
-  // 3. aria-disabled="true" у недоступных пунктов — ровно по одному на раздел.
-  const ariaDisabledCount = html.split('aria-disabled="true"').length - 1;
-  assert.equal(ariaDisabledCount, 2);
-
-  // 4. Единый бейдж «Скоро» на каждый disabled-раздел.
-  const badgeCount = html.split(">Скоро<").length - 1;
-  assert.equal(badgeCount, 2);
-
-  // Не допускать перехода по клавиатуре: disabled-элементы без активного tabIndex.
-  const disabledTabIndexCount = html.split('tabindex="-1"').length - 1;
-  assert.equal(disabledTabIndexCount, 2);
-
-  if (currentIntent === "classes") {
-    // Активный раздел при прямом открытии его URL остаётся визуально текущим,
-    // даже будучи disabled в navigation.
-    const classesIdx = html.indexOf('alt="Занятия"');
-    const spanStart = html.lastIndexOf('<span role="link"', classesIdx);
-    const spanTagEnd = html.indexOf(">", spanStart);
-    const spanOpenTag = html.slice(spanStart, spanTagEnd);
-    assert.ok(spanOpenTag.includes("text-foreground"), "active disabled item should read as current");
-  }
+  assert.equal(html.split('aria-disabled="true"').length - 1, 0);
+  assert.equal(html.split(">Скоро<").length - 1, 0);
 }
 
 for (const variant of ["airbnb", "default"] as const) {
   // 5. Конфигурация, а не slug-хардкод, определяет состояние.
   assert.equal(DISCOVERY_INTENT_CONFIG.kuda.navigationEnabled, true);
-  assert.equal(DISCOVERY_INTENT_CONFIG.classes.navigationEnabled, false);
-  assert.equal(DISCOVERY_INTENT_CONFIG.birthday.navigationEnabled, false);
+  assert.equal(DISCOVERY_INTENT_CONFIG.classes.navigationEnabled, true);
+  assert.equal(DISCOVERY_INTENT_CONFIG.birthday.navigationEnabled, true);
   assert.equal(DISCOVERY_INTENT_CONFIG.routes.navigationEnabled, false);
 
   // 6. Оба визуальных варианта не падают при рендере.
@@ -99,39 +78,11 @@ function assertCompactMarkup(html: string, currentIntent: "classes" | null) {
   assert.ok(html.includes('href="/minsk/blog"'), "journal must link to the city blog");
 
   // 2. classes/birthday без href; routes отсутствует в primary navigation.
-  for (const label of ["Занятия", "Праздник"]) {
-    assert.equal(findEnclosingTagByText(html, label), "disabled", `${label} must not be a link`);
+  for (const label of ["Занятия", "Праздники"]) {
+    assert.equal(findEnclosingTagByText(html, label), "link", `${label} must be a link`);
   }
   assert.ok(!html.includes(">Маршруты<"), "routes must not render in compact primary navigation");
-  assert.ok(!html.includes('href="/minsk/classes"'));
-  assert.ok(!html.includes('href="/minsk/birthday"'));
   assert.ok(!html.includes('href="/minsk/routes"'));
-
-  // 3-4. aria-disabled / tabindex=-1 / бейдж «Скоро» — по одному на раздел.
-  assert.equal(html.split('aria-disabled="true"').length - 1, 2);
-  assert.equal(html.split('tabindex="-1"').length - 1, 2);
-  assert.equal(html.split(">Скоро<").length - 1, 2);
-
-  // Compact: без ряда иконок (никаких <img> в разметке) — только текст.
-  assert.ok(!html.includes("<img"), "compact density must not render icons");
-
-  // Horizontal scroll: overflow-x-auto + скрытый scrollbar через проектный utility, без переноса строк.
-  assert.ok(html.includes("overflow-x-auto"));
-  assert.ok(html.includes("no-scrollbar"));
-  assert.ok(html.includes("whitespace-nowrap"));
-
-  // Left-aligned: без justify-center (первый пункт не должен обрезаться центрированием).
-  assert.ok(!html.includes("justify-center"), "compact row must not center-align content");
-
-  if (currentIntent === "classes") {
-    const idx = html.indexOf(">Занятия<");
-    const spanStart = html.lastIndexOf('<span role="link"', idx);
-    const spanTagEnd = html.indexOf(">", spanStart);
-    assert.ok(
-      html.slice(spanStart, spanTagEnd).includes("text-foreground"),
-      "active disabled item should read as current",
-    );
-  }
 }
 
 for (const currentIntent of [null, "classes"] as const) {

@@ -9,7 +9,7 @@ import {
   Loader2,
   Trash2,
   Upload,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -32,7 +32,7 @@ import {
 import { useMediaLibraryPager, type MediaLibraryPage } from "@/components/media/useMediaLibraryPager";
 import { useMediaLibraryScrollSentinel } from "@/components/media/useMediaLibraryScrollSentinel";
 import { MEDIA_PICKER_PAGE_SIZE } from "@/lib/media/mediaPickerConstants";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 
 export type MediaUploadMode = "single" | "multiple";
 
@@ -222,7 +222,7 @@ export function MediaUploadField({
   firstItemBadge,
   className,
   articleLibrary,
-  authorLibraryTabLabel = "Медиатека автора",
+  authorLibraryTabLabel = "Медиатека",
   addSelectedButtonLabel = "Добавить выбранные",
   usedIds,
   usageLabel = "Используется",
@@ -468,8 +468,8 @@ export function MediaUploadField({
   }, [libraryOwnerKey]);
 
   useMediaLibraryScrollSentinel({
-    // Gated on the author-library tab actually being visible: Radix unmounts
-    // inactive TabsContent, so the sentinel <div> doesn't exist in the DOM
+    // Gated on the author-library tab actually being visible: the hidden
+    // source is not rendered, so the sentinel <div> doesn't exist in the DOM
     // until this tab is active. Tying `active` to that (rather than just
     // `libraryOpen`) makes the effect re-run — and find the now-mounted
     // sentinel — exactly when the tab switches in. Without `articleLibrary`
@@ -550,6 +550,24 @@ export function MediaUploadField({
     );
   };
 
+  const spinner = (
+    <div className="flex justify-center py-12">
+      <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+    </div>
+  );
+  const emptyLibrary = (text: string) => (
+    <div className="flex flex-col items-center gap-3 py-16 text-center">
+      <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#F6F1E9]">
+        <ImagePlus className="h-7 w-7 text-muted-foreground" />
+      </span>
+      <p className="max-w-64 text-base text-muted-foreground">{text}</p>
+    </div>
+  );
+  const grid = (list: MediaUploadItem[]) => (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{list.map(renderMediaTile)}</div>
+  );
+  const showingArticle = Boolean(articleLibrary) && hasArticleLibrary && activeSourceTab === "article";
+
   const actionButtons = (
     <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center [&_button]:min-h-11 sm:[&_button]:min-h-9">
       {canOpenLibrary ? (
@@ -571,7 +589,7 @@ export function MediaUploadField({
       {(label || description) ? (
         <div className="space-y-1.5">
           {label ? (
-            <Label className="text-base font-medium text-foreground">
+            <Label className="text-sm font-medium text-foreground">
               {label}
               {required ? <span className="ml-1 text-destructive">*</span> : null}
             </Label>
@@ -732,9 +750,9 @@ export function MediaUploadField({
 
       <Dialog open={libraryOpen} onOpenChange={setLibraryOpen}>
         <DialogContent className="flex h-[92dvh] max-h-[92dvh] w-[calc(100%-1rem)] max-w-4xl flex-col gap-0 overflow-hidden rounded-2xl p-0 [&_[data-slot=dialog-close]]:h-11 [&_[data-slot=dialog-close]]:w-11 sm:h-auto sm:max-h-[85dvh] sm:[&_[data-slot=dialog-close]]:h-10 sm:[&_[data-slot=dialog-close]]:w-10">
-          <DialogHeader className="px-4 pb-2 pt-5 sm:px-6 sm:pt-6">
-            <DialogTitle>{mediaLibraryTitle}</DialogTitle>
-            <DialogDescription>
+          <DialogHeader className="min-h-[76px] justify-center px-5 pb-2 pr-16 pt-2 text-left sm:px-6 sm:pr-16">
+            <DialogTitle className="text-left">{mediaLibraryTitle}</DialogTitle>
+            <DialogDescription className="sr-only">
               {mediaLibraryDescription ??
                 (mode === "single"
                   ? "Выберите одно изображение для этого поля."
@@ -743,97 +761,59 @@ export function MediaUploadField({
           </DialogHeader>
 
           {hasArticleLibrary && articleLibrary ? (
-            <Tabs
+            <SegmentedControl
+              aria-label="Откуда взять фото"
+              className="mx-4 shrink-0 sm:mx-6"
               value={activeSourceTab}
-              onValueChange={(v) => v === "author" ? openAuthorLibrary() : setActiveSourceTab("article")}
-              className="flex min-h-0 flex-1 flex-col"
-            >
-              <div className="overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-6">
-                <TabsList className="w-max min-w-full">
-                  <TabsTrigger value="article">{articleLibrary.tabLabel ?? "Фото этой статьи"}</TabsTrigger>
-                  <TabsTrigger value="author">{authorLibraryTabLabel}</TabsTrigger>
-                </TabsList>
-              </div>
+              onChange={(value) => (value === "author" ? openAuthorLibrary() : setActiveSourceTab("article"))}
+              options={[
+                { value: "article", label: articleLibrary.tabLabel ?? "Из статьи" },
+                { value: "author", label: authorLibraryTabLabel },
+              ]}
+            />
+          ) : null}
 
-              <div ref={libraryScrollRef} className="min-h-[220px] flex-1 overflow-y-auto px-4 pb-4 sm:px-6">
-                <TabsContent value="article" className="mt-3">
-                  {articleLibrary.loading ? (
-                    <div className="flex justify-center py-12">
-                      <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                    </div>
-                  ) : articleLibrary.items.length === 0 ? (
-                    <div className="flex flex-col items-center gap-3 py-10 text-center">
-                      <p className="text-sm text-muted-foreground">
-                        {articleLibrary.emptyHint ?? "В этой статье пока нет других изображений"}
-                      </p>
-                      <Button type="button" variant="outline" size="sm" onClick={openAuthorLibrary}>
-                        {authorLibraryTabLabel}
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                      {articleLibrary.items.map(renderMediaTile)}
-                    </div>
-                  )}
-                </TabsContent>
+          <div ref={libraryScrollRef} className="min-h-[220px] flex-1 overflow-y-auto px-4 pb-4 pt-3 sm:px-6">
+            {showingArticle && articleLibrary ? (
+              articleLibrary.loading ? spinner
+                : articleLibrary.items.length === 0 ? emptyLibrary(articleLibrary.emptyHint ?? "В этой статье пока нет других фото")
+                  : grid(articleLibrary.items)
+            ) : (
+              <>
+                {libraryLoading ? spinner : libraryItems.length === 0 ? emptyLibrary("В медиатеке пока нет фото") : grid(libraryItems)}
+                {libraryPageMode === "automatic" && libraryHasMore ? (
+                  <div ref={librarySentinelRef} className="flex justify-center py-4">
+                    {libraryLoadingMore ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : null}
+                  </div>
+                ) : null}
+                {loadMoreButton}
+              </>
+            )}
+          </div>
 
-                <TabsContent value="author" className="mt-3">
-                  {libraryLoading ? (
-                    <div className="flex justify-center py-12">
-                      <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                    </div>
-                  ) : libraryItems.length === 0 ? (
-                    <p className="py-10 text-center text-sm text-muted-foreground">
-                      В медиатеке пока нет изображений.
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                      {libraryItems.map(renderMediaTile)}
-                    </div>
-                  )}
-                  {libraryPageMode === "automatic" && libraryHasMore ? (
-                    <div ref={librarySentinelRef} className="flex justify-center py-4">
-                      {libraryLoadingMore ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : null}
-                    </div>
-                  ) : null}
-                  {loadMoreButton}
-                </TabsContent>
-              </div>
-            </Tabs>
-          ) : (
-            <div ref={libraryScrollRef} className="min-h-[220px] flex-1 overflow-y-auto px-4 pb-4 sm:px-6">
-              {libraryLoading ? (
-                <div className="flex justify-center py-12">
-                  <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                </div>
-              ) : libraryItems.length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted-foreground">
-                  В медиатеке пока нет изображений.
-                </p>
-              ) : (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                  {libraryItems.map(renderMediaTile)}
-                </div>
-              )}
-              {libraryPageMode === "automatic" && libraryHasMore ? (
-                <div ref={librarySentinelRef} className="flex justify-center py-4">
-                  {libraryLoadingMore ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : null}
-                </div>
+          {canUpload || mode === "multiple" ? (
+            <DialogFooter className="flex-col gap-2 border-t border-border px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:py-4 [&_button]:min-h-12">
+              {canUpload ? (
+                <Button
+                  type="button"
+                  variant={mode === "multiple" ? "outline" : "default"}
+                  disabled={disabled || uploading}
+                  onClick={() => {
+                    setLibraryOpen(false);
+                    inputRef.current?.click();
+                  }}
+                >
+                  <Upload className="mr-2 h-4 w-4" />
+                  Загрузить новое
+                </Button>
               ) : null}
-              {loadMoreButton}
-            </div>
-          )}
-
-          {mode === "multiple" ? (
-            <DialogFooter className="gap-2 border-t border-border px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:py-4 [&_button]:min-h-11 sm:[&_button]:min-h-9">
-              <Button type="button" variant="outline" onClick={() => setLibraryOpen(false)}>
-                Закрыть
-              </Button>
-              <Button type="button" onClick={addSelectedLibraryItems} disabled={librarySelection.size === 0}>
-                {librarySelection.size > 0
-                  ? `${addSelectedButtonLabel} (${librarySelection.size})`
-                  : addSelectedButtonLabel}
-              </Button>
+              {mode === "multiple" ? (
+                <Button type="button" onClick={addSelectedLibraryItems} disabled={librarySelection.size === 0}>
+                  {librarySelection.size > 0
+                    ? `${addSelectedButtonLabel} (${librarySelection.size})`
+                    : addSelectedButtonLabel}
+                </Button>
+              ) : null}
             </DialogFooter>
           ) : null}
         </DialogContent>

@@ -1,8 +1,9 @@
+import { cache } from "react";
 import { prismaBase } from "@/lib/prisma";
 import { IMPORT_PENDING_REVIEW_WHERE } from "./queuePredicates";
 import type { Prisma } from "@prisma/client";
 
-export async function getImportPendingReviewCount(): Promise<number> {
+export const getImportPendingReviewCount = cache(async function getImportPendingReviewCount(): Promise<number> {
   try {
     const db = prismaBase as unknown as {
       importedRecord?: {
@@ -21,4 +22,4 @@ export async function getImportPendingReviewCount(): Promise<number> {
     console.error("getImportPendingReviewCount failed:", e);
     return 0;
   }
-}
+});

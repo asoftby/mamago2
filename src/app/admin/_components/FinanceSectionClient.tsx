@@ -8,7 +8,7 @@ import {
   DollarSign,
   TrendingUp,
   Users,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { formatPrice } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
@@ -143,7 +143,7 @@ export function FinanceSectionClient({
   return (
     <section>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h2 className="text-lg md:text-base font-semibold text-gray-900">
+        <h2 className="t-section text-gray-900">
           Финансы
         </h2>
         <div className="flex items-center gap-1">

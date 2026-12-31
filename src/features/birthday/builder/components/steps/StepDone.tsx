@@ -4,6 +4,7 @@ import { BelarusianRubleIcon } from "@/components/icons/BelarusianRubleIcon";
 import { useEffect, useMemo, useState } from "react";
 import { pluralRu } from "@/lib/text/pluralRu";
 import type { BirthdayBuilderWithGate } from "../../hooks/useBirthdayBuilderWithGate";
+import { formatPartyDates } from "../../lib/partyDate";
 import {
   calculateBookingInterval,
   defaultSchedule,
@@ -13,17 +14,6 @@ import {
   TIME_OPTIONS,
   type ScenarioItemSchedule,
 } from "../../lib/scheduleUtils";
-
-const MONTHS_RU = [
-  "янв","фев","мар","апр","май","июн",
-  "июл","авг","сен","окт","ноя","дек",
-];
-
-function fmtShort(key: string | null): string {
-  if (!key) return "—";
-  const [, m, d] = key.split("-").map(Number);
-  return `${d} ${MONTHS_RU[(m ?? 1) - 1]}`;
-}
 
 const PARTY_START_TIMES = ["11:00","12:00","13:00","14:00","15:00","16:00","17:00","18:00"];
 
@@ -571,7 +561,7 @@ export function StepDone({
             </span>
           )}
           <span style={{ fontFamily: "var(--font-mono, ui-monospace)", fontSize: 12, padding: "5px 11px", background: "#fff", borderRadius: 99 }}>
-            {fmtShort(dateRangeFrom)}{dateRangeTo && dateRangeTo !== dateRangeFrom ? ` — ${fmtShort(dateRangeTo)}` : ""}
+            {formatPartyDates(dateRangeFrom, dateRangeTo) ?? "—"}
           </span>
         </div>
 

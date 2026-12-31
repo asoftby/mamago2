@@ -6,7 +6,7 @@ import {
   ListChecks,
   PhoneCall,
   Ticket,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import type {
   PublicationAccessMethod,
   PublicationAccessMethodConfig,

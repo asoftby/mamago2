@@ -1,5 +1,8 @@
 "use client";
 
+import { PersonCircle, personItemClass } from "@/components/family/PersonCircle";
+import { UsersIcon } from "@/components/icons/solar";
+
 export type PlanPersonFilterOption = {
   value: string;
   label: string;
@@ -65,19 +68,30 @@ export function PlanPersonFilter({
     );
   };
   return (
-    <div className={`w-full min-w-0 px-0 py-2 ${className}`}>
-      <div role="group" aria-label="Для кого" className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none]">
-        {options.map((option) => {
-          const selected = multi ? (option.value === "all" ? include.length === 0 && exclude.length === 0 : include.includes(option.value)) : value === option.value;
+    <div className={`w-full min-w-0 px-0 py-1 ${className}`}>
+      {/* Поля вокруг ряда, чтобы кольцо выбранного не обрезалось прокруткой. */}
+      <div role="group" aria-label="Для кого" className="-mx-2 flex gap-4 overflow-x-auto px-2 py-[7px] [scrollbar-width:none]">
+        {options.map((option, index) => {
+          const everyone = option.value === "all";
+          const selected = multi ? (everyone ? include.length === 0 && exclude.length === 0 : include.includes(option.value)) : value === option.value;
           return (
             <button
               key={option.value}
               type="button"
               aria-pressed={selected}
               onClick={() => toggle(option.value)}
-              className={`h-11 max-w-[180px] shrink-0 truncate rounded-full px-[17px] text-[15.5px] font-medium ${selected ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9] text-[#141210]"}`}
+              className={personItemClass("sm", selected)}
             >
-              {option.label}
+              <PersonCircle
+                size="sm"
+                selected={selected}
+                tint={everyone ? undefined : index - 1}
+                avatarUrl={option.avatarUrl}
+                className={everyone ? "bg-[#F6F1E9] text-[#141210]" : undefined}
+              >
+                {everyone ? <UsersIcon className="h-[22px] w-[22px]" /> : option.label.charAt(0).toUpperCase()}
+              </PersonCircle>
+              <span className="max-w-[72px] truncate">{option.label}</span>
             </button>
           );
         })}

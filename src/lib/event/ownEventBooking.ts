@@ -106,3 +106,11 @@ export function bookingStateShortText(booking: OwnEventBooking): string {
 }
 
 export const MY_BOOKINGS_HREF = "/me/bookings";
+
+export type BookedState = { text: string; shortText: string; href: string };
+
+export const toBookedState = (booking: OwnEventBooking): BookedState => ({
+  text: bookingStateText(booking),
+  shortText: bookingStateShortText(booking),
+  href: MY_BOOKINGS_HREF,
+});

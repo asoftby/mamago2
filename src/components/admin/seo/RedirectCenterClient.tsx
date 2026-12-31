@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Lock, Search } from "lucide-react";
+import { Lock, Search } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { SeoPageHeader } from "@/components/admin/seo/primitives/SeoPageHeader";
 import { TableContainer } from "@/components/ui/table";
@@ -146,7 +146,7 @@ export function RedirectCenterClient({
               <Link key={opt.value} href={filterHref(opt.value)} scroll={false}>
                 <Badge
                   variant={currentFilter === opt.value ? "default" : "secondary"}
-                  className="cursor-pointer font-mono text-[11px]"
+                  className="cursor-pointer font-mono text-xs"
                 >
                   {opt.label}
                 </Badge>
@@ -185,7 +185,7 @@ export function RedirectCenterClient({
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-gray-700">301</td>
                         <td className="whitespace-nowrap px-4 py-3">
-                          <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px] font-medium text-gray-700">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-700">
                             <Lock className="h-3 w-3" aria-hidden />
                             Системный · Только чтение
                           </span>
@@ -257,8 +257,8 @@ function SummaryCard({
             : "text-gray-900";
   return (
     <div className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 shadow-sm">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-gray-500">{label}</p>
-      <p className={cn("mt-0.5 text-xl font-semibold tabular-nums", toneClass)}>{value}</p>
+      <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</p>
+      <p className={cn("mt-0.5 text-lg font-semibold tabular-nums", toneClass)}>{value}</p>
     </div>
   );
 }

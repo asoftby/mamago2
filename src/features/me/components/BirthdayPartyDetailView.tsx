@@ -26,7 +26,7 @@ export function BirthdayPartyDetailView({
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground leading-tight">
+        <h1 className="t-page text-foreground">
           {title}
         </h1>
         {dateTimeLine ? (

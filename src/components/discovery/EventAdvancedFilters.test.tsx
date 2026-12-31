@@ -13,7 +13,7 @@ import {
 } from "./EventAdvancedFilters";
 
 test("price range keeps two accessible thumbs and shared URL writes", () => {
-  const source = readFileSync(new URL("./EventAdvancedFilters.tsx", import.meta.url), "utf8");
+  const source = ["./EventAdvancedFilters.tsx", "./PriceFilter.tsx"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
 
   assert.match(source, /role="slider"/);
   assert.match(source, /"min", "max"/);
@@ -82,7 +82,7 @@ test("locked single-price range keeps noninteractive thumbs at opposite ends", (
   assert.equal(priceThumbPercent("max", 100, 80, 100), 100);
   assert.equal(priceThumbPercent("max", 90, 80, 100), 50);
 
-  const source = readFileSync(new URL("./EventAdvancedFilters.tsx", import.meta.url), "utf8");
+  const source = ["./EventAdvancedFilters.tsx", "./PriceFilter.tsx"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
   assert.match(source, /disabled=\{disabled\}/);
   assert.match(source, /text-center text-xs font-normal text-muted-foreground">Минимум/);
   assert.match(source, /text-center text-xs font-normal text-muted-foreground">Максимум/);

@@ -16,7 +16,7 @@ import type { AbwsQualityFlags } from "@/server/modules/import/normalizers/abws-
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { TableContainer } from "@/components/ui/table";
-import { CheckCheck, Trash2, X, XCircle } from "lucide-react";
+import { CheckCheck, Trash2, X, XCircle } from "@/components/icons/solar";
 import { ReviewQueueActions } from "./ReviewQueueActions";
 import { bulkPublishImportedEventRecords, bulkRejectImportedRecords } from "../../actions";
 import { telegramReviewBadges } from "../../_lib/telegram-review";
@@ -321,7 +321,7 @@ export function ReviewQueueTableClient({ records }: Props) {
       </div>
 
       {selectedIds.length > 0 && (
-        <div className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[min(92vw,760px)] -translate-x-1/2 flex-col gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-xl sm:flex-row sm:items-center sm:justify-between">
+        <div className="fixed bottom-[calc(var(--biz-bar,env(safe-area-inset-bottom))+1rem)] left-1/2 z-40 flex w-[min(92vw,760px)] -translate-x-1/2 flex-col gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-xl sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <div className="text-sm font-medium text-gray-900">Выбрано объектов: {selectedIds.length}</div>
             <div className="text-xs text-gray-500">Удаление работает только для сырого импорта, который ещё не связан с Place/Event. «Опубликовать» берёт только безопасные «создать новое».</div>

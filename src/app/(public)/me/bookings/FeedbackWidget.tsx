@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Star } from "lucide-react";
+import { Star } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { PhoneVerificationModal } from "@/components/place/PhoneVerificationModal";
 
 interface Props {
   bookingId: string;
-  onSubmitted: (rating: number) => void;
+  onSubmitted: (rating: number, comment: string | null) => void;
 }
 
 type State = "idle" | "submitting" | "done" | "error";
@@ -42,13 +42,13 @@ export function FeedbackWidget({ bookingId, onSubmitted }: Props) {
         // 409 = already exists — treat as success
         if (res.status === 409) {
           setState("done");
-          onSubmitted(selected);
+          onSubmitted(selected, comment.trim() || null);
           return;
         }
         throw new Error((data as { error?: string }).error ?? "Ошибка");
       }
       setState("done");
-      onSubmitted(selected);
+      onSubmitted(selected, comment.trim() || null);
     } catch {
       setState("error");
     }

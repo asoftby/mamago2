@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { PRO_PLAN_CODES, PRO_SALE_CODES, proTerm } from "@/lib/billing/proTerms";
 
 export async function billingOwner(userId: string) {
   return prisma.business.findUnique({
@@ -15,7 +16,7 @@ export async function currentPlan(businessId: string, now = new Date()) {
     select: { status: true, currentPeriodEnd: true, plan: { select: { name: true, code: true } } },
     orderBy: [{ currentPeriodEnd: "desc" }, { id: "asc" }],
   });
-  const pro = sub && ["business_pro", "business_pro_yearly"].includes(sub.plan.code);
+  const pro = sub && PRO_PLAN_CODES.includes(sub.plan.code);
   return {
     name: pro ? "PRO" : sub?.plan.name ?? "FREE",
     validity: sub ? (sub.status === "TRIALING" ? "Пробный доступ до " : "Действует до ") +
@@ -26,11 +27,10 @@ export async function currentPlan(businessId: string, now = new Date()) {
 
 export async function proOffers() {
   const rows = await prisma.plan.findMany({
-    where: { isActive: true, isVisible: true, currency: "BYN", price: { gt: 0 },
-      OR: [{ code: "business_pro", interval: "MONTH" }, { code: "business_pro_yearly", interval: "YEAR" }] },
-    select: { code: true, price: true, interval: true, description: true },
-    orderBy: { code: "asc" },
+    where: { code: { in: PRO_SALE_CODES }, isActive: true, isVisible: true, currency: "BYN", price: { gt: 0 } },
+    select: { code: true, price: true, description: true },
+    orderBy: { code: "desc" },
   });
   return rows.map(p => ({ code: p.code, price: p.price.toFixed(2), description: p.description,
-    period: p.interval === "YEAR" ? "Год" : "Месяц" }));
+    period: proTerm(p.code)!.period }));
 }

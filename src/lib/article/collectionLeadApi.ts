@@ -1,3 +1,4 @@
+import type { PackageAddonUpdate } from "@/lib/birthday/packageAddonSnapshot";
 import type { CollectionLeadForm } from "./collectionLeadForm";
 import type { CollectionPartyMode } from "./collectionPartyLead";
 
@@ -32,6 +33,8 @@ export async function submitCollectionLead(input: {
   mode: CollectionPartyMode;
   form: CollectionLeadForm;
   progress: CollectionLeadProgress;
+  /** Дополнения пакета, выбранные в карточке. */
+  packageAddons?: PackageAddonUpdate;
   fetchImpl?: FetchLike;
 }): Promise<{ partyId: string; requestId: string | null }> {
   const f = input.fetchImpl ?? ((url, init) => fetch(url, init));
@@ -61,6 +64,7 @@ export async function submitCollectionLead(input: {
         version: p.version,
         anchorOfferId: input.offerId,
         addonOfferIds: [],
+        ...(input.packageAddons ? { packageAddons: input.packageAddons } : {}),
         anchorNote: form.comment.trim() || null,
         eventDate: form.eventDate,
         timeFrom: form.timeFrom,

@@ -63,7 +63,7 @@ export default async function PlaceModerationPage({
 
   if (place.status === "PENDING") {
     return withNavigation(
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-white">
         <div className="max-w-7xl mx-auto px-6 py-8">
           <PlaceModerationView
             place={place}
@@ -210,14 +210,14 @@ export default async function PlaceModerationPage({
       };
 
       return withNavigation(
-        <div className="min-h-screen bg-gray-50">
+        <div className="min-h-screen bg-white">
           {/* Header */}
           <div className="bg-white border-b">
             <div className="max-w-7xl mx-auto px-6 py-4">
               <div className="flex items-start justify-between">
                 <div className="flex-1">
                   <div className="flex items-center gap-3 mb-2">
-                    <h1 className="text-2xl font-bold text-gray-900">
+                    <h1 className="t-page text-gray-900">
                       {fullPlace.title}
                     </h1>
                     <Badge className={statusInfo.color}>
@@ -273,7 +273,7 @@ export default async function PlaceModerationPage({
 
             {/* Improvement Requests Section */}
             <div className="mt-8">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">
+              <h2 className="t-section text-gray-900 mb-4">
                 Запросы на доработку
               </h2>
               
@@ -412,13 +412,13 @@ export default async function PlaceModerationPage({
 
   // Show non-moderation management preview for DRAFT / NEEDS_REVISION / REJECTED without pending revision
   return withNavigation(
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-white">
       <div className="bg-white border-b">
         <div className="max-w-7xl mx-auto px-6 py-4">
           <div className="flex items-start justify-between">
             <div className="flex-1">
               <div className="flex items-center gap-3 mb-2">
-                <h1 className="text-2xl font-bold text-gray-900">{fullPlace.title}</h1>
+                <h1 className="t-page text-gray-900">{fullPlace.title}</h1>
                 <Badge className={statusInfo.color}>{statusInfo.label}</Badge>
               </div>
               {fullPlace.formattedAddr && (

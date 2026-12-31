@@ -1,5 +1,6 @@
 "use client";
 
+import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -53,7 +54,7 @@ export default function FindPage() {
 
   return (
     <main className="mx-auto min-h-[60vh] w-full max-w-xl px-6 pb-10 pt-2 lg:pt-10">
-      <h1 className="mb-6 text-[32px] font-semibold leading-tight tracking-[-0.03em] text-[#141210]">Найти</h1>
+      <h1 className={cn(SECTION_TITLE_CLASS, "mb-6")}>Найти</h1>
       <div className="flex h-[60px] items-center rounded-full bg-[#F6F1E9] pr-2">
         <button type="button" onClick={dispatchOpenPublicSearch} aria-haspopup="dialog" className="flex h-full min-w-0 flex-1 items-center gap-3 rounded-full pl-5 text-left text-[17px]">
           <SearchIcon className="h-[22px] w-[22px] shrink-0 text-[#5C544B]" />

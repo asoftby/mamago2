@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Download, ExternalLink } from "lucide-react";
+import { FileText, Download, ExternalLink } from "@/components/icons/solar";
 import type { LegalDocument } from "@/types/billing";
 
 interface LegalDocumentsBlockProps {
@@ -16,7 +16,7 @@ export function LegalDocumentsBlock({ documents }: LegalDocumentsBlockProps) {
     <div className="bg-white rounded-[22px] border border-[#ECE6DD] p-6 shadow-sm">
       <div className="flex items-center gap-2 mb-4">
         <FileText className="w-5 h-5 text-[#3A342E]" />
-        <h2 className="text-lg font-semibold text-[#141210]">
+        <h2 className="t-section text-[#141210]">
           Юридические документы
         </h2>
       </div>

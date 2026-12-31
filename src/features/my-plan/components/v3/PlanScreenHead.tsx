@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "@/components/icons/solar";
 
 /** Шапка вложенного экрана модалки: «‹ План». */
 export function PlanScreenHead({ back, onBack }: { back: string; onBack: () => void }) {

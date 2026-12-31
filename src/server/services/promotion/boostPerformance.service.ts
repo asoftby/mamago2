@@ -1,5 +1,5 @@
 import { AnalyticsEntityType, Prisma } from "@prisma/client";
-import { PUBLICATION_METRIC_EVENT_TYPES, addPublicationMetricCount, emptyPublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
+import { PUBLICATION_METRIC_EVENT_TYPES, isContactCtaAction, addPublicationMetricCount, emptyPublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
 import prisma from "@/lib/prisma";
 import { labelForCtaTargetAction } from "@/lib/analytics/ctaTargetActionLabels";
 import type { PublicationCtaBreakdownRow } from "@/lib/analytics/analyticsContentPerformanceTypes";
@@ -137,6 +137,7 @@ export async function buildPromotionPeriods(boosts: BoostPeriod[], entityType: A
   for (const row of rows) {
     const p = byId.get(row.id);
     if (!p) continue;
+    if (row.eventType === "CTA_CLICK" && !isContactCtaAction(row.action)) continue;
     if (row.eventType === "BOOKING") {
       p.requests = Number(row.during);
       p.baselineRequests = Number(row.before);

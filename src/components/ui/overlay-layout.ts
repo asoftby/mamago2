@@ -5,6 +5,9 @@
 
 /** Backdrop: см. `DialogOverlay` / `SheetOverlay` — bg-black/50, z-50 (не дублировать кастомом). */
 
+/** Ширина, с которой начинается настольная вёрстка (lg: нижнее меню исчезает). Уже — окна открываются листом снизу. */
+export const DESKTOP_MEDIA = "(min-width: 1024px)";
+
 /** Нижний отступ с учётом safe area для футера sheet / sticky CTA */
 export const overlaySafeFooterPadding =
   "pb-[max(1rem,env(safe-area-inset-bottom))]";
@@ -61,18 +64,26 @@ export const desktopDialogShellLarge = [
  * Только Dialog: DefaultAuthModal, SiteAuthModal, FamilyMemberSheet,
  * AddParticipantModal, EventPageView, auth modals, и др.
  *
- * Кастом fixed overlay: MobileSearchSheet, MyPlanProvider preview, RefinementFiltersModal,
+ * Кастом fixed overlay: MyPlanProvider preview, RefinementFiltersModal,
  * StoryModal, AddParticipantModal overlay, admin billing, и др.
  *
  * Стандарт дальше: новые экраны — через ResponsiveOverlay; миграция постепенная.
  */
 
 /**
- * Телефон: любое центрированное окно становится листом снизу — выезжает снизу и уезжает вниз.
- * Всё под `max-sm:`, поэтому размеры из конкретных окон на компьютере не меняются.
+ * Мобильная вёрстка: любое центрированное окно становится листом снизу во всю ширину — выезжает и уезжает вниз.
+ * Всё под `max-lg:`, поэтому размеры из конкретных окон на компьютере не меняются.
+ * `!` перебивает ширины вида `sm:max-w-md`, заданные для настольного вида.
  */
 export const mobileBottomDialog =
-  "max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:w-full max-sm:max-w-none max-sm:max-h-[90dvh] max-sm:overflow-y-auto max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:data-[state=open]:zoom-in-100 max-sm:data-[state=open]:slide-in-from-left-0 max-sm:data-[state=open]:slide-in-from-bottom max-sm:data-[state=open]:duration-300 max-sm:data-[state=closed]:animate-out max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=closed]:duration-200";
+  "max-lg:top-auto max-lg:bottom-0 max-lg:left-0 max-lg:translate-x-0 max-lg:translate-y-0 max-lg:!w-full max-lg:!max-w-none max-lg:max-h-[90dvh] max-lg:overflow-y-auto max-lg:!rounded-t-3xl max-lg:!rounded-b-none max-lg:data-[state=open]:zoom-in-100 max-lg:data-[state=open]:slide-in-from-left-0 max-lg:data-[state=open]:slide-in-from-bottom max-lg:data-[state=open]:duration-300 max-lg:data-[state=closed]:animate-out max-lg:data-[state=closed]:slide-out-to-bottom max-lg:data-[state=closed]:duration-200";
+
+/**
+ * Боковая панель: на компьютере выезжает справа, в мобильной вёрстке это лист снизу во всю ширину.
+ * `!` перебивает высоту и ширину, заданные панели для настольного вида.
+ */
+export const sidePanelPlacement =
+  "max-lg:!inset-x-0 max-lg:!top-auto max-lg:!bottom-0 max-lg:!h-[90dvh] max-lg:!w-full max-lg:!max-w-none max-lg:!rounded-t-3xl max-lg:!border-l-0 lg:data-[state=open]:slide-in-from-right lg:data-[state=closed]:slide-out-to-right max-lg:data-[state=open]:slide-in-from-bottom max-lg:data-[state=closed]:slide-out-to-bottom";
 
 export const mobileBottomDialogOverlay =
-  "max-sm:data-[state=closed]:animate-out max-sm:data-[state=closed]:fade-out-0";
+  "max-lg:data-[state=closed]:animate-out max-lg:data-[state=closed]:fade-out-0";

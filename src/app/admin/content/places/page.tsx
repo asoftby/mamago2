@@ -470,8 +470,7 @@ export default async function PlacesListPage({
     <div className="p-4 sm:p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold">Места</h1>
-          <p className="text-sm text-gray-600 mt-1">Все места, добавленные бизнесами</p>
+          <h1 className="t-page">Места</h1>
         </div>
       </div>
 

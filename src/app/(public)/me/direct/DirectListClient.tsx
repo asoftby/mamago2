@@ -1,5 +1,6 @@
 "use client";
 
+import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
 import { useState } from "react";
 import Link from "next/link";
 import type {
@@ -46,7 +47,7 @@ export function DirectListClient({ initialConversations, initialCounts, selected
 
   return (
     <>
-      <h1 className="mb-4 text-[30px] font-semibold leading-tight tracking-[-0.025em] text-[#141210]">Мои сообщения</h1>
+      <h1 className={cn(SECTION_TITLE_CLASS, "mb-4")}>Мои сообщения</h1>
 
       {tabs.length > 2 ? (
         <div role="group" aria-label="Фильтр переписок" className="-mx-4 mb-2 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
@@ -72,7 +73,7 @@ export function DirectListClient({ initialConversations, initialCounts, selected
           <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#F6F1E9]">
             <ChatIcon className="h-8 w-8" />
           </span>
-          <h2 className="mt-5 text-[20px] font-semibold text-[#141210]">Сообщений пока нет</h2>
+          <h2 className="t-section mt-5 text-[#141210]">Сообщений пока нет</h2>
           <p className="mt-2 text-[15px] text-[#5C544B]">Здесь будут переписки с организациями.</p>
         </div>
       ) : (

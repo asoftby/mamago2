@@ -67,7 +67,7 @@ export function DirectComplaintModal({ open, onOpenChange, threadId }: Props) {
         {phase === "sent" ? (
           <div style={{ textAlign: "center", padding: "16px 0" }}>
             <div style={{ width: 56, height: 56, borderRadius: 99, background: "rgba(31,138,91,.12)", color: "#1F8A5B", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, margin: "0 auto 16px" }}>✓</div>
-            <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: 22, color: "#141210" }}>Жалоба отправлена</h3>
+            <h3 className="t-window m-0 text-[#141210]">Жалоба отправлена</h3>
             <p style={{ margin: "8px 0 20px", fontSize: 13, color: "rgba(20,18,16,.55)" }}>Модератор рассмотрит обращение.</p>
             <button
               onClick={() => handleClose(false)}
@@ -78,7 +78,7 @@ export function DirectComplaintModal({ open, onOpenChange, threadId }: Props) {
           </div>
         ) : (
           <>
-            <h3 style={{ margin: "0 0 16px", fontFamily: "var(--font-display)", fontSize: 24, color: "#141210" }}>
+            <h3 className="t-window m-0 mb-4 text-[#141210]">
               Пожаловаться на диалог
             </h3>
             <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>

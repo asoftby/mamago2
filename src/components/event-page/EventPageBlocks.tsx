@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowLeftIcon, HeartFilledIcon, HeartIcon, ShareIcon } from "@/components/icons/solar";
 import { useState } from "react";
+import { useBackLink } from "@/components/ui/back-button";
 import { cn } from "@/lib/utils";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { LocationMap, resolveRouteHref } from "@/components/shared/LocationBlock";
@@ -12,7 +13,7 @@ import type { EventPageData } from "@/lib/event/eventPageTypes";
 import { EventPriceNotes } from "./EventPriceNotes";
 import { EventBlock } from "./EventBlock";
 
-/** Back to the catalogue, share and save: the only actions above the cover. */
+/** Back, share and save: the only actions above the cover. */
 export function EventTopBar({ backHref, title, isSaved, savedLabel, onSave }: {
   backHref: string;
   title: string;
@@ -21,14 +22,15 @@ export function EventTopBar({ backHref, title, isSaved, savedLabel, onSave }: {
   onSave: () => void;
 }) {
   const [shareOpen, setShareOpen] = useState(false);
+  const goBack = useBackLink();
   const icon = "flex h-11 w-11 items-center justify-center rounded-full text-[#141210] hover:bg-[#F6F1E9]";
   return (
     // Phones already have back, share and save in the site header.
     <div className="mx-auto hidden w-full max-w-[1168px] px-4 py-3 lg:block">
       <div className="flex items-center">
-        <Link href={backHref} className="flex h-11 items-center gap-2 font-semibold text-[#141210]">
+        <Link href={backHref} onClick={goBack} className="flex h-11 items-center gap-2 font-semibold text-[#141210]">
           <ArrowLeftIcon className="h-5 w-5" aria-hidden />
-          Куда пойти
+          Назад
         </Link>
         <span className="flex-1" />
         <button type="button" onClick={() => setShareOpen(true)} aria-label="Поделиться" className={icon}>

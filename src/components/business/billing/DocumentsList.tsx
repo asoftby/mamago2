@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText } from "lucide-react";
+import { FileText } from "@/components/icons/solar";
 import { DocumentCard } from "./DocumentCard";
 import type { Invoice, Act } from "@/types/billing";
 
@@ -23,7 +23,7 @@ export function DocumentsList({ groupedDocuments }: DocumentsListProps) {
         <div className="w-16 h-16 rounded-[22px] bg-[#F6F1E9] flex items-center justify-center mx-auto mb-4">
           <FileText className="w-8 h-8 text-[#8B837A]" />
         </div>
-        <h3 className="text-lg font-semibold text-[#141210] mb-2">
+        <h3 className="t-card text-[#141210] mb-2">
           Документы пока отсутствуют
         </h3>
         <p className="text-sm text-[#5C544B] max-w-md mx-auto">

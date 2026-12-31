@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Bell, CalendarClock, MapPin, Trash2, Wallet } from "lucide-react";
+import { Bell, CalendarClock, MapPin, Trash2, Wallet } from "@/components/icons/solar";
 import { useOptionalCity } from "@/contexts/CityContext";
 import { DEFAULT_CITY_SLUG } from "@/lib/city/resolveCityContext";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";

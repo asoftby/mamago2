@@ -17,8 +17,7 @@ export default async function AdminOrderDetailsPage({
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <div>
-        <h1 className="text-xl font-bold text-gray-900">Заказы</h1>
-        <p className="mt-1 text-sm text-gray-600">Все заявки и брони по сервису</p>
+        <h1 className="t-page text-gray-900">Заказы</h1>
       </div>
       <AdminOrdersClient initialOrderId={id} />
     </div>

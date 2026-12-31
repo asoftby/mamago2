@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Check, FileText, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, Check, FileText, Plus, Trash2 } from "@/components/icons/solar";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -359,7 +359,7 @@ export function CreateContractWizard() {
           showCloseButton
         >
           <div className="shrink-0 border-b bg-white px-5 pb-4 pt-5 sm:px-8 sm:pt-7">
-            <DialogTitle className="pr-12 text-xl sm:text-2xl">
+            <DialogTitle className="pr-12 text-lg sm:t-page">
               {STEPS[step - 1]} · {step}/5
             </DialogTitle>
             <div

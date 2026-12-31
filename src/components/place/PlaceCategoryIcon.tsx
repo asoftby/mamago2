@@ -4,7 +4,7 @@ import {
   Coffee, Dumbbell, Flower2, Footprints, Gamepad2, GraduationCap,
   Landmark, MapPin, Palette, PartyPopper, Puzzle, ShoppingBag,
   Theater, Trees, Utensils, Waves,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 /** Shared visual fallback for places without a saved logo.

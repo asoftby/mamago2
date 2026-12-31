@@ -7,19 +7,16 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 test("class CTA always produces an actionable booking flow or visible error", () => {
   const page = read("./OfferPageView.tsx");
   assert.match(page, /if \(data\.classSlotBookingEnabled\) \{\s*setClassBookingOpen\(true\)/);
-  assert.match(page, /if \(isClassOffer && direct\) \{\s*setClassRequestOpen\(true\)/);
-  assert.match(page, /open=\{classRequestOpen\}/);
-  assert.match(page, /onRequestInstead=\{isClassOffer && direct/);
+  assert.match(page, /if \(isClassOffer && direct && classCard\) \{\s*setClassFormOpen\(true\)/);
+  assert.match(page, /open=\{classFormOpen\}/);
+  assert.match(page, /onRequestInstead=\{takesRequestInstead/);
   assert.match(page, /toast\.error\("Организатор пока не подключил приём заявок/);
 });
 
-test("fallback request reaches existing authenticated business Direct inbox", () => {
-  const modal = read("../direct/DirectRequestModal.tsx");
-  const route = read("../../app/api/public/direct/route.ts");
-  assert.match(modal, /fetch\("\/api\/public\/direct"/);
-  assert.match(modal, /bookingIntent \? "Запись на занятие"/);
-  assert.match(modal, /Хочу записаться на занятие/);
-  assert.match(route, /createDirectThread/);
-  assert.match(route, /notifyBusinessStaffDirectCreated/);
-  assert.match(modal, /redirectTo: currentPath/);
+test("class sign-up is a booking request with a status, not a message", () => {
+  const page = read("./OfferPageView.tsx");
+  const form = read("./class-card/ClassRequestOverlay.tsx");
+  assert.match(form, /\/class-request/);
+  assert.match(form, /RequestSent requestNumber=\{requestNumber\}/);
+  assert.doesNotMatch(page, /bookingIntent/);
 });

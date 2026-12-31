@@ -96,8 +96,8 @@ assert.match(service, /const canEdit = input\.allowEditing \|\| canCompleteComme
 assert.match(schema, /feedbackComment\s+String\?/);
 assert.doesNotMatch(engagementWeights, /ATTENDED|EXPERIENCE_FEEDBACK/);
 
-assert.match(planFeedbackCard, /postExperienceFeedback\(experienceId, sentimentOf\(value\), ""\)/);
-assert.match(planFeedbackCard, /postPublicReview\(\{ experienceId: current\.kind === "rate" \? current\.experienceId : "" \}, rating, text\)/);
+assert.match(planFeedbackCard, /postExperienceFeedback\(experienceId, sentimentOf\(rating\), "", rating\)/);
+assert.match(planFeedbackCard, /return postPublicReview\(\{ experienceId \}, rating, text\)/);
 assert.match(reviewSheet, /result\.kind === "phone"/);
 assert.match(reviewSheet, /onVerified=\{\(\) => \{/);
 assert.match(planFeedbackCard, /aria-label="Закрыть вопрос о посещении"/);

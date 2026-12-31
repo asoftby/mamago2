@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertCircle, Loader2, Search } from "lucide-react";
+import { AlertCircle, Loader2, Search } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -224,7 +224,7 @@ export function PlaceGroupSelector({
   return (
     <section className={cn("rounded-3xl border bg-background p-6", className)}>
       <div className="space-y-1">
-        <h3 className="text-base font-semibold text-foreground">Наши филиалы</h3>
+        <h3 className="t-card text-foreground">Наши филиалы</h3>
         <p className="text-sm text-muted-foreground">
           Выберите другие филиалы вашего бизнеса. Они появятся на странице места в блоке «Наши филиалы».
         </p>
@@ -288,7 +288,7 @@ export function PlaceGroupSelector({
                     <Badge
                       variant="outline"
                       className={cn(
-                        "shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                        "shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium",
                         getPlaceStatusPresentation(place.status).className,
                       )}
                     >

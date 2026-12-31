@@ -5,9 +5,9 @@ import { SharedPriceDataSchema, formatSharedPrice, sharedPriceFromPublication } 
 test("adapts every authoritative publication price mode", () => {
   const cases = [
     [{ priceMode: "FREE" as const }, "FREE", "Бесплатно"],
-    [{ priceMode: "EXACT" as const, priceFrom: 25 }, "EXACT", "25,00 \uE901"],
-    [{ priceMode: "FROM" as const, priceFrom: 25 }, "FROM", "от 25,00 \uE901"],
-    [{ priceMode: "RANGE" as const, priceFrom: 25, priceTo: 40 }, "RANGE", "25,00–40,00 \uE901"],
+    [{ priceMode: "EXACT" as const, priceFrom: 25 }, "EXACT", "25 \uE901"],
+    [{ priceMode: "FROM" as const, priceFrom: 25 }, "FROM", "от 25 \uE901"],
+    [{ priceMode: "RANGE" as const, priceFrom: 25, priceTo: 40 }, "RANGE", "25–40 \uE901"],
     [{ priceMode: "NONE" as const }, "NONE", null],
     [{ priceMode: "UNKNOWN" as const }, "UNKNOWN", null],
   ] as const;

@@ -30,7 +30,7 @@ import {
   Minus,
   Eye,
   Pencil,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { sanitizeRichContent } from "@/components/content/RichContentRenderer";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Zap } from "lucide-react";
+import { Zap } from "@/components/icons/solar";
 import { StoryRingItem } from "./StoryRingItem";
 
 interface BreakingNewsRingItemProps {

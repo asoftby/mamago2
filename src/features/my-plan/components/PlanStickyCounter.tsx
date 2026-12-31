@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/solar";
 
 /**
  * Обычный отступ снизу, но не ниже места, которое занимает открытая beta-плашка.

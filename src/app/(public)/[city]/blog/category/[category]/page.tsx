@@ -167,6 +167,7 @@ export default async function CityBlogCategoryPage({ params, searchParams }: Pag
         basePath={basePath}
         citySlug={city.slug}
         intro={facetsNav}
+        section
       />
       <BlogPagination
         basePath={typeFilter ? journalTypeFilterHref(basePath, typeFilter) : basePath}

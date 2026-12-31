@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CreditCard } from "lucide-react";
+import { CreditCard } from "@/components/icons/solar";
 
 export function BillingPlanWidget({ href }: { href: string }) {
   return (
@@ -10,7 +10,7 @@ export function BillingPlanWidget({ href }: { href: string }) {
             <CreditCard className="w-5 h-5 text-blue-600" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-[#141210]">Тариф не подключён</h3>
+            <h3 className="t-card text-[#141210]">Тариф не подключён</h3>
             <p className="text-sm text-[#6F675F]">Тарифный план</p>
           </div>
         </div>

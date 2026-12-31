@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, ChevronRight } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronRight } from "@/components/icons/solar";
 import { validateForSubmit, validateStep, type EventValidationContext } from "../validation";
 import { EVENT_WIZARD_STEPS, buildReviewSections } from "../eventWizardSteps.config";
 import type { EventFormData } from "../types";
@@ -50,8 +50,8 @@ export function Step9Review({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Проверка и отправка</h2>
-        <p className="text-[12px] text-muted-foreground">
+        <h2 className="t-section mb-2">Проверка и отправка</h2>
+        <p className="text-xs text-muted-foreground">
           Проверьте все данные перед отправкой на модерацию
         </p>
       </div>
@@ -99,7 +99,7 @@ export function Step9Review({
 
       {/* Step Summary (Config-Driven) */}
       <div className="space-y-3">
-        <h3 className="font-medium">Сводка по шагам</h3>
+        <h3 className="font-medium">Сводка по разделам</h3>
         
         {reviewSections.map((section) => (
           <div
@@ -113,7 +113,7 @@ export function Step9Review({
                 type="button"
                 onClick={() => onGoToStep(section.stepId)}
                 className="absolute inset-0 z-10 rounded-lg md:hidden"
-                aria-label={`Перейти к шагу ${section.stepId}: ${section.title}`}
+                aria-label={`Перейти к разделу «${section.title}»`}
               />
             ) : null}
             <div className="flex items-start justify-between gap-3">
@@ -124,11 +124,11 @@ export function Step9Review({
                   ) : (
                     <AlertCircle className="w-4 h-4 text-yellow-600" />
                   )}
-                  <h4 className="font-medium">Шаг {section.stepId}: {section.title}</h4>
+                  <h4 className="font-medium">{section.title}</h4>
                 </div>
                 
                 {/* Step Content Summary from Config */}
-                <div className="text-[12px] text-muted-foreground space-y-1">
+                <div className="text-xs text-muted-foreground space-y-1">
                   {section.summary.map((item, index) => (
                     <p key={index}>
                       {item.label}: {item.value}
@@ -160,7 +160,7 @@ export function Step9Review({
                   type="button"
                   onClick={() => onGoToStep(section.stepId)}
                   className="hidden shrink-0 items-center justify-center rounded-full p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex"
-                  aria-label={`Перейти к шагу ${section.stepId}: ${section.title}`}
+                  aria-label={`Перейти к разделу «${section.title}»`}
                 >
                   <ChevronRight className="h-5 w-5" />
                 </button>

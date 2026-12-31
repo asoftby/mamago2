@@ -91,7 +91,7 @@ export function FaqStep({ kind, value, onChange }: FaqStepProps) {
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <h2 className="text-2xl font-semibold tracking-tight text-foreground">{copy.title}</h2>
+        <h2 className="t-section text-foreground">{copy.title}</h2>
         <p className="text-sm leading-6 text-muted-foreground">{copy.description}</p>
         {copy.hint ? (
           <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

@@ -19,7 +19,7 @@ assert.match(page, /Состав Stories/);
 assert.match(page, /Правила ранжирования/);
 assert.match(legacy, /redirect\(`\/admin\/ranking\/stories-intents/, "legacy route redirects");
 assert.doesNotMatch(contentNav, /content\/stories/, "Content has no competing navigation item");
-assert.match(adminNav, /Stories на главной/);
+assert.doesNotMatch(adminNav, /stories-intents/, "hidden until BACKLOG-261 is decided");
 assert.match(adminLayout, /user\.role !== "ADMIN" && user\.role !== "MODERATOR"/);
 assert.match(publicStories, /loadPublicStoryCollections/);
 assert.doesNotMatch(publicStories, /listPublicHomeStoryItems/);

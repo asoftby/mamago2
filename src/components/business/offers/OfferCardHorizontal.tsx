@@ -6,7 +6,7 @@ import { getMinCampSessionPrice } from "@/lib/offers/campPricing";
 import { useState } from "react";
 import Link from "next/link";
 import { PublicationStatusChip } from "@/components/business/shared/PublicationStatusChip";
-import { Eye, Pencil, Archive, ArchiveRestore, Trash2, Tag, BarChart3, Zap } from "lucide-react";
+import { Eye, Pencil, Archive, ArchiveRestore, Trash2, Tag, BarChart3, Zap } from "@/components/icons/solar";
 import { OfferStatus, OfferKind } from "@prisma/client";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";

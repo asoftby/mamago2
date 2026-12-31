@@ -1,4 +1,4 @@
-import { Ticket } from "lucide-react";
+import { Ticket } from "@/components/icons/solar";
 import { prepareRichContentHtml } from "@/components/content/richContentHtml";
 import { BYN_SYMBOL, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { isRichTextMeaningful } from "@/lib/richtext/utils";

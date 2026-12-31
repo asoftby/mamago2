@@ -1,6 +1,6 @@
 import { SectionWrapper } from "../_components/SectionWrapper";
 import { PatternBlock } from "../_components/PatternBlock";
-import { Plus, Download } from "lucide-react";
+import { Plus, Download } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 
 export function PageStructureSection() {

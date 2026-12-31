@@ -97,7 +97,7 @@ export function EventReviewQueue({ targetType = "EVENT" }: { targetType?: "EVENT
         <>
           {data.reviews.map((review) => (
             <article key={review.id} className="space-y-3 rounded-xl border p-4">
-              <h2 className="font-semibold">{review.eventTitle}</h2>
+              <h2 className="t-section">{review.eventTitle}</h2>
               <p className="text-sm text-muted-foreground">
                 {STATUS_LABELS[review.status]} · {review.phoneVerified ? "Телефон подтверждён" : "Телефон не подтверждён"} · {review.visitStatus === "VERIFIED" ? "Визит подтверждён" : review.visitStatus === "SELF_REPORTED" ? "Посещение отмечено пользователем" : "Посещение не подтверждено"}
               </p>

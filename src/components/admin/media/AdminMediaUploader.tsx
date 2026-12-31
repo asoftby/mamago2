@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Upload, X } from "lucide-react";
+import { Upload, X } from "@/components/icons/solar";
 import { Input } from "@/components/ui/input";
 import { useImageUpload, type UploadedImage } from "@/hooks/useImageUpload";
 import { useRouter } from "next/navigation";
@@ -59,7 +59,7 @@ export function AdminMediaUploader({ onUploadComplete }: AdminMediaUploaderProps
 
   return (
     <div className="bg-white border border-gray-200 rounded-lg p-6 md:p-4">
-      <h2 className="text-lg md:text-base font-semibold text-gray-900 mb-4">
+      <h2 className="t-section text-gray-900 mb-4">
         Загрузить медиафайлы
       </h2>
 

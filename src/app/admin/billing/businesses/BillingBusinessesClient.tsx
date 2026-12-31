@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { BillingAccountStatusBadge } from "@/components/admin/billing/BillingAccountStatusBadge";
-import { AlertTriangle, TrendingDown, Plus, Minus, History, Ban, CheckCircle, Wallet } from "lucide-react";
+import { AlertTriangle, TrendingDown, Plus, Minus, History, Ban, CheckCircle, Wallet } from "@/components/icons/solar";
 import { formatPrice } from "@/lib/formatters/format-price";
 import { TopUpModal } from "./TopUpModal";
 import { DebitModal } from "./DebitModal";
@@ -76,7 +76,7 @@ export function BillingBusinessesClient({ accounts: initialAccounts }: Props) {
         {/* Header */}
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div>
-            <h1 className="text-2xl md:text-xl font-bold text-gray-900">Балансы бизнесов</h1>
+            <h1 className="t-page text-gray-900">Балансы бизнесов</h1>
             <p className="text-sm text-gray-600 mt-1">Обзор billing-аккаунтов и проблемных состояний</p>
           </div>
           <button
@@ -92,19 +92,19 @@ export function BillingBusinessesClient({ accounts: initialAccounts }: Props) {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div className="bg-white border border-gray-200 rounded-lg p-4">
             <p className="text-sm text-gray-600 mb-1">Всего аккаунтов</p>
-            <p className="text-2xl font-bold text-gray-900">{totalAccounts}</p>
+            <p className="t-page font-bold text-gray-900">{totalAccounts}</p>
           </div>
           <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
             <p className="text-sm text-orange-700 mb-1">Низкий баланс</p>
-            <p className="text-2xl font-bold text-orange-900">{lowBalanceCount}</p>
+            <p className="t-page font-bold text-orange-900">{lowBalanceCount}</p>
           </div>
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <p className="text-sm text-red-700 mb-1">Приостановлено</p>
-            <p className="text-2xl font-bold text-red-900">{suspendedCount}</p>
+            <p className="t-page font-bold text-red-900">{suspendedCount}</p>
           </div>
           <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
             <p className="text-sm text-yellow-700 mb-1">Просрочено</p>
-            <p className="text-2xl font-bold text-yellow-900">{pastDueCount}</p>
+            <p className="t-page font-bold text-yellow-900">{pastDueCount}</p>
           </div>
         </div>
 

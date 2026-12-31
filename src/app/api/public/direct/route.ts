@@ -27,7 +27,6 @@ const createThreadSchema = z
     placeId: z.string().optional(),
     comment: z.string().min(1, "Опишите ваш вопрос").max(2000),
     date: z.string().max(60).optional(),
-    childAge: z.string().max(20).optional(),
     guestsCount: z.string().max(10).optional(),
   })
   .refine((v) => v.bookingRequestId || (v.publicationType && (v.offerId || v.activityId || v.placeId)), {
@@ -38,7 +37,6 @@ const createThreadSchema = z
 function composeInitialMessage(input: z.infer<typeof createThreadSchema>): string {
   const extra: string[] = [];
   if (input.date) extra.push(`Дата: ${input.date}`);
-  if (input.childAge) extra.push(`Возраст ребёнка: ${input.childAge}`);
   if (input.guestsCount) extra.push(`Количество гостей: ${input.guestsCount}`);
 
   if (extra.length === 0) return input.comment.trim();

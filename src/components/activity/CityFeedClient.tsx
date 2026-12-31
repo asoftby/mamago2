@@ -50,7 +50,7 @@ export function CityFeedClient({ city, activities }: CityFeedClientProps) {
     <div className="pt-8 space-y-6">
       {/* Header */}
       <div className="space-y-4">
-        <h1 className="text-[26px] font-bold leading-tight">
+        <h1 className="t-page">
           Куда пойти с ребёнком в {cityName}?
         </h1>
         

@@ -1,4 +1,9 @@
 export const PUBLICATION_METRIC_EVENT_TYPES = ["CARD_VIEW", "DETAIL_OPEN", "SAVE", "PLAN_ADD", "CTA_CLICK"] as const;
+/** «В план» и «в идеи» — не обращение к бизнесу: они уже посчитаны в «Добавили в план» и «Сохранения». */
+export const NON_CONTACT_CTA_ACTIONS = ["plan", "ideas"];
+export function isContactCtaAction(action: string | null | undefined) {
+  return !NON_CONTACT_CTA_ACTIONS.includes(action?.trim().toLowerCase() ?? "");
+}
 export type PublicationMetricCounts = { impressions: number; opens: number; saves: number; planAdds: number; ctaClicks: number };
 export function emptyPublicationMetricCounts(): PublicationMetricCounts {
   return { impressions: 0, opens: 0, saves: 0, planAdds: 0, ctaClicks: 0 };

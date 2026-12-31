@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 import { DropdownChip, FilterOption } from "./DropdownChip";
 import { getFiltersForIntent, DEFAULT_INTENT } from "@/server/discovery/intentConfig";
 

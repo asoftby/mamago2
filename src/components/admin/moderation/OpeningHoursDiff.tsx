@@ -6,7 +6,7 @@
 "use client";
 
 import React from "react";
-import { Clock, Plus, Minus, Edit } from "lucide-react";
+import { Clock, Plus, Minus, Edit } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { DAY_SHORT_LABELS, ALL_DAYS, MODE_LABELS } from "@/components/openingHours/openingHours.types";
 import type { OpeningHoursWithRelations } from "@/server/services/openingHours/openingHours.types";

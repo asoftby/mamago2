@@ -35,7 +35,7 @@ describe("buildBusinessCabinetNavModel", () => {
     const model = buildBusinessCabinetNavModel("/billing/plan");
     assert.deepEqual(model.crumbs, [
       { label: "Кабинет", href: "/dashboard" },
-      { label: "Финансы", href: "/billing" },
+      { label: "Тариф и оплата", href: "/billing" },
       { label: "Тариф" },
     ]);
   });
@@ -64,9 +64,14 @@ describe("buildBusinessCabinetNavModel", () => {
     const model = buildBusinessCabinetNavModel("/business/publications/events");
     assert.deepEqual(model.crumbs, [
       { label: "Кабинет", href: "/business/dashboard" },
-      { label: "Публикации", href: "/business/publications" },
+      { label: "Публикации" },
       { label: "События" },
     ]);
+  });
+
+  it("links the list crumb on a card screen", () => {
+    const model = buildBusinessCabinetNavModel("/business/direct/clxxxxxxxxxxxxxxxxxx");
+    assert.deepEqual(model.crumbs.at(-1), { label: "Сообщения", href: "/business/direct" });
   });
 
   it("sends Back one level up", () => {

@@ -52,10 +52,10 @@ export function PromotionLaunchModal({
 
       {open && (
         <div
-          className="biz-sheet fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
+          className="biz-sheet fixed inset-0 z-50 flex items-end justify-center bg-black/40 lg:items-center lg:p-4"
           onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}
         >
-          <div className="w-full max-w-md overflow-y-auto rounded-[28px] bg-white shadow-2xl max-h-[90dvh]">
+          <div className="w-full overflow-y-auto rounded-t-[28px] lg:max-w-md lg:rounded-[28px] bg-white shadow-2xl max-h-[90dvh]">
             {/* Header */}
             <div className="flex items-start justify-between border-b border-[#ECE6DD] px-6 py-5">
               <div>

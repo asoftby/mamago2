@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EditorialRequestStatus } from "@prisma/client";
-import { CalendarClock, Loader2, Save } from "lucide-react";
+import { CalendarClock, Loader2, Save } from "@/components/icons/solar";
 import { CardMultiSelect } from "@/components/ui/card-multiselect";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

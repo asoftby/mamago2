@@ -100,7 +100,7 @@ export default async function ProgramsPage({ params }: ProgramsPageProps) {
       <div className="mx-auto w-full max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+          <h1 className="t-page text-foreground">
             Занятия для детей в {cityData.name}
           </h1>
           <p className="mt-2 text-lg text-muted-foreground">

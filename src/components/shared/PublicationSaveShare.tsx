@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Heart } from "lucide-react";
+import { Heart } from "@/components/icons/solar";
 import { PublicationActionButtons, PUBLICATION_SAVE_ACTION_CLASS } from "./PublicationActionButtons";
 import { cn } from "@/lib/utils";
 

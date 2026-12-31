@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Megaphone } from "lucide-react";
+import { Megaphone } from "@/components/icons/solar";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getCurrentRequestRoutingContext } from "@/lib/routing/requestContext";
 import { buildSurfaceRedirectDestination } from "@/lib/routing/surface";

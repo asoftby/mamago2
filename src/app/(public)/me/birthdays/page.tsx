@@ -6,7 +6,7 @@ import { AccountPage } from "@/components/account/AccountPage";
 import { BodyMuted } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
 import { peachPrimaryCtaLinkClassName } from "@/lib/peachPrimaryCtaLink";
-import { PartyPopper } from "lucide-react";
+import { PartyPopper } from "@/components/icons/solar";
 import type { UserBirthdayParty } from "@/features/me/types/userBirthdayParty";
 import { sortPartiesForProfile } from "@/features/me/lib/userBirthdayPartyUi";
 import { BirthdayPartyCard } from "@/features/me/components/BirthdayPartyCard";
@@ -51,7 +51,7 @@ export default async function MeBirthdaysPage() {
           <div className="space-y-8">
             {active.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-[19px] font-semibold text-[#141210]">
+                <h2 className="t-section text-[#141210]">
                   Активные
                 </h2>
                 <div className="space-y-2.5">
@@ -63,7 +63,7 @@ export default async function MeBirthdaysPage() {
             )}
             {archive.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-[19px] font-semibold text-[#141210]">
+                <h2 className="t-section text-[#141210]">
                   Архив
                 </h2>
                 <div className="space-y-2.5">

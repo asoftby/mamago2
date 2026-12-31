@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { ArrowRight, Link2 } from "lucide-react";
+import { ArrowRight, Link2 } from "@/components/icons/solar";
 
 interface PlaceGroupDiffProps {
   oldGroupId: string | null;

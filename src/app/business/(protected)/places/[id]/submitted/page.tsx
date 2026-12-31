@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
-import { Clock } from "lucide-react";
+import { Clock } from "@/components/icons/solar";
 import Link from "next/link";
 import { canManagePlaceAsync } from "@/lib/auth/placeAccess";
 
@@ -52,7 +52,7 @@ export default async function PlaceSubmittedPage({
           <Clock className="h-16 w-16 text-amber-500 mx-auto" />
         </div>
 
-        <h1 className="text-2xl font-bold mb-2">
+        <h1 className="t-page mb-2">
           {isRevisionSubmission
             ? "Изменения отправлены на модерацию"
             : "Публикация отправлена на модерацию"}

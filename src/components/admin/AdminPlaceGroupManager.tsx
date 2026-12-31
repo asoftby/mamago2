@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, Loader2, Search } from "lucide-react";
+import { AlertCircle, Loader2, Search } from "@/components/icons/solar";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -209,7 +209,7 @@ export function AdminPlaceGroupManager({
   return (
     <section className="rounded-3xl border bg-white p-6 shadow-sm">
       <div className="space-y-1">
-        <h2 className="text-base font-semibold text-gray-900">Связанные места</h2>
+        <h2 className="t-section text-gray-900">Связанные места</h2>
         <p className="text-sm text-gray-600">
           Выберите места, которые нужно показать рядом с этой локацией.
         </p>
@@ -266,7 +266,7 @@ export function AdminPlaceGroupManager({
                     </p>
                     <Badge
                       variant="outline"
-                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${getPlaceStatusPresentation(place.status).className}`}
+                      className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${getPlaceStatusPresentation(place.status).className}`}
                     >
                       {getPlaceStatusPresentation(place.status).label}
                     </Badge>

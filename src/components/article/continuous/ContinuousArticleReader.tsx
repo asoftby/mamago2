@@ -453,7 +453,7 @@ export function ContinuousArticleReader({
       </div>
 
       <ArticleIntermission
-        article={{ id: seed.id, slug: seed.slug }}
+        article={{ id: seed.id, slug: seed.slug, title: seed.title, categoryLabel: seed.categoryLabel }}
         ratingTitle={articleRatingTitle(seed.publicationType)}
         analytics={{
           articleId: seed.id,
@@ -503,7 +503,7 @@ export function ContinuousArticleReader({
               />
             </div>
             <ArticleIntermission
-              article={{ id: article.id, slug: article.slug }}
+              article={{ id: article.id, slug: article.slug, title: article.title, categoryLabel: article.categoryLabel }}
               analytics={{
                 articleId: article.id,
                 articleSlug: article.slug,

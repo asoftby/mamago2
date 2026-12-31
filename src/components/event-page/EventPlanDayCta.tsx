@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarPlus, Compass, Lightbulb } from "lucide-react";
+import { CalendarPlus, Compass, Lightbulb } from "@/components/icons/solar";
 import { Section } from "@/components/ui/Section";
 import { cn } from "@/lib/utils";
 

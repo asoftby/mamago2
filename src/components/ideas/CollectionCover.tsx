@@ -1,4 +1,4 @@
-import { FolderHeart } from "lucide-react";
+import { FolderHeart } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 export function CollectionCover({ covers = [], className }: { covers?: string[]; className?: string }) {

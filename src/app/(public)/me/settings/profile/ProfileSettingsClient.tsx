@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { Camera } from "lucide-react";
+import { Camera } from "@/components/icons/solar";
 import { useProfileSave } from "@/hooks/useProfileSave";
 
 interface Props {

@@ -38,7 +38,7 @@ export default async function PartyPlanPage({ params }: PageProps) {
           {plan.wishes ? <p className="sm:col-span-2"><span className="font-medium">Пожелания:</span> {plan.wishes}</p> : null}
         </section>
         <section className="space-y-3" aria-label="Программа и исполнители">
-          <h2 className="text-lg font-semibold">Программа и исполнители</h2>
+          <h2 className="t-section">Программа и исполнители</h2>
           {plan.services.length === 0 ? <p className="text-sm text-[#6F675F]">Подтверждённых услуг пока нет.</p> : (
             <ol className="space-y-3">
               {plan.services.map((service, index) => (

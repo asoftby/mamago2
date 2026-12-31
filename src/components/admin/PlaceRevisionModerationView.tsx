@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { MapPin, Navigation, ExternalLink } from "lucide-react";
+import { MapPin, Navigation, ExternalLink } from "@/components/icons/solar";
 import { formatDistance } from "@/lib/formatDistance";
 import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -524,7 +524,7 @@ export function PlaceRevisionModerationView({
       <div className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">
+            <h1 className="t-page text-gray-900">
               Проверка изменений места
             </h1>
             <p className="text-sm text-gray-600 mt-1">
@@ -562,7 +562,7 @@ export function PlaceRevisionModerationView({
                   </svg>
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-amber-900 mb-1">
+                  <h3 className="t-card text-amber-900 mb-1">
                     Изменения не обнаружены
                   </h3>
                   <p className="text-sm text-amber-700">
@@ -579,7 +579,7 @@ export function PlaceRevisionModerationView({
 
           {groupedChanges.basic.length > 0 && (
             <div>
-              <h2 className="mb-4 text-xl font-semibold text-gray-900">Основное</h2>
+              <h2 className="t-section mb-4 text-gray-900">Основное</h2>
               <div className="space-y-4">
                 {groupedChanges.basic.map((change) => (
                   <FieldDiff key={change.field} change={change} />
@@ -590,7 +590,7 @@ export function PlaceRevisionModerationView({
 
           {groupedChanges.location.length > 0 && (
             <div>
-              <h2 className="mb-4 text-xl font-semibold text-gray-900">Локация</h2>
+              <h2 className="t-section mb-4 text-gray-900">Локация</h2>
               <div className="space-y-4">
                 {groupedChanges.location.map((change) => {
                   if (change.field === "placeGroupId") {
@@ -613,7 +613,7 @@ export function PlaceRevisionModerationView({
 
           {groupedChanges.geo.length > 0 && (
             <div>
-              <h2 className="mb-4 text-xl font-semibold text-gray-900">Координаты</h2>
+              <h2 className="t-section mb-4 text-gray-900">Координаты</h2>
               <div className="space-y-4">
                 {groupedChanges.geo.map((change) => (
                   <FieldDiff key={change.field} change={change} />
@@ -624,7 +624,7 @@ export function PlaceRevisionModerationView({
 
           {groupedChanges.contacts.length > 0 && (
             <div>
-              <h2 className="mb-4 text-xl font-semibold text-gray-900">Контакты</h2>
+              <h2 className="t-section mb-4 text-gray-900">Контакты</h2>
               <div className="space-y-4">
                 {groupedChanges.contacts.map((change) => (
                   <FieldDiff key={change.field} change={change} />
@@ -642,7 +642,7 @@ export function PlaceRevisionModerationView({
           {/* Opening Hours Changes */}
           {diff.openingHoursChange.changeType && (
             <div>
-              <h2 className="text-xl font-semibold text-gray-900 mb-4">
+              <h2 className="t-section text-gray-900 mb-4">
                 Режим работы
               </h2>
               <OpeningHoursDiff
@@ -656,7 +656,7 @@ export function PlaceRevisionModerationView({
           {/* Location Info (context) */}
           {(districtName || shouldShowMetro || locationContext.length > 0) && (
             <div className="border border-gray-200 rounded-lg p-4 bg-white">
-              <h3 className="text-sm font-semibold text-gray-900 mb-3">
+              <h3 className="t-card text-gray-900 mb-3">
                 Местоположение
               </h3>
               <p className="text-sm text-gray-700 mb-3">{displayAddress}</p>
@@ -697,7 +697,7 @@ export function PlaceRevisionModerationView({
 
           {groupedChanges.reviewMeta.length > 0 && (
             <div>
-              <h2 className="mb-4 text-xl font-semibold text-gray-900">История review</h2>
+              <h2 className="t-section mb-4 text-gray-900">История review</h2>
               <div className="space-y-4">
                 {groupedChanges.reviewMeta.map((change) => (
                   <FieldDiff key={change.field} change={change} />
@@ -710,7 +710,7 @@ export function PlaceRevisionModerationView({
         {/* RIGHT COLUMN: Moderation Panel (Sticky) */}
         <div className="lg:col-span-1">
           <div className="sticky top-6 border border-gray-200 rounded-lg p-6 bg-white shadow-sm">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">
+            <h3 className="t-card text-gray-900 mb-4">
               Модерация
             </h3>
 

@@ -1,16 +1,8 @@
 "use client";
 
-import { Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { ChoiceSelect } from "@/components/ui/card-select";
 import {
   newArticleSubject,
   type ArticleSubject,
@@ -31,61 +23,34 @@ export function ArticleStructuredBlockSubjectEditor({
   ];
 
   return (
-    <div className="space-y-3 rounded-lg border border-primary/20 bg-primary/[0.025] p-3">
-      <div>
-        <p className="text-sm font-medium text-foreground">Объект блока</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          Контакты, стоимость и режим работы с одинаковым объектом объединяются в аналитике.
-          Объект статьи не создаёт публикацию в каталоге mamaGo.
-        </p>
-      </div>
-
+    <div className="space-y-3">
       {options.length > 1 ? (
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Использовать объект</Label>
-          <Select
+          <Label>Объект статьи</Label>
+          <ChoiceSelect
+            title="Объект статьи"
             value={value.id}
-            onValueChange={(id) => {
+            onChange={(id) => {
               const selected = options.find((subject) => subject.id === id);
-              if (selected) onChange(selected);
+              onChange(selected ?? newArticleSubject());
             }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Выберите объект статьи" />
-            </SelectTrigger>
-            <SelectContent>
-              {options.map((subject) => (
-                <SelectItem key={subject.id} value={subject.id}>
-                  {subject.title.trim() || "Новый объект"}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={[
+              ...options.map((subject) => ({ value: subject.id, label: subject.title.trim() || "Без названия" })),
+              { value: "new", label: "Новый объект" },
+            ]}
+          />
         </div>
       ) : null}
 
       <div className="space-y-1">
-        <Label>Что описывает этот блок?</Label>
+        <Label>О ком этот блок</Label>
         <Input
           value={value.title}
           onChange={(event) => onChange({ ...value, title: event.target.value })}
-          placeholder="Например, Studio Kids или Boulangerie Dupont"
+          placeholder="Например, Studio Kids"
           maxLength={200}
         />
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-[10px] text-muted-foreground">subject: {value.id}</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="gap-1.5 font-normal"
-          onClick={() => onChange(newArticleSubject())}
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Новый объект
-        </Button>
+        <p className="text-xs text-muted-foreground">Название нужно только для аналитики, читатель его не видит.</p>
       </div>
     </div>
   );

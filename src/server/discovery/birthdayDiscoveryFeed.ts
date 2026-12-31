@@ -3,6 +3,9 @@ import { ActivityFormat, PartyCategory, type AgePolicy, type PublicationPriceMod
 import prisma from "@/lib/prisma";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
 import type { ActivityMock } from "@/types/activity";
+import type { Prisma } from "@prisma/client";
+import { buildCanonicalOfferPriceWhere, buildClassesAgeWhere } from "@/server/discovery/offerFilterWhere";
+import { buildPriceDistribution } from "@/server/discovery/priceDistribution";
 import { getPublicBirthdayOfferWhere } from "@/server/birthday/birthdayOfferVisibility";
 
 const CATEGORY_LABELS: Partial<Record<PartyCategory, string>> = {
@@ -63,19 +66,54 @@ export function projectBirthdayOfferCard(offer: BirthdayCardOffer, citySlug: str
   };
 }
 
+export type BirthdayFiltersInput = {
+  /** A kind of service, or «PACKAGE» for a turnkey party. */
+  category?: PartyCategory | "PACKAGE" | null;
+  age?: string[];
+  free?: boolean;
+  priceMin?: number | null;
+  priceMax?: number | null;
+};
+
+async function birthdayWhere(cityId: string, citySlug: string, filters: BirthdayFiltersInput): Promise<Prisma.OfferWhereInput> {
+  const scope = await resolveTerritoryScope(citySlug);
+  const { category, age = [], free, priceMin, priceMax } = filters;
+  const parts = [
+    getPublicBirthdayOfferWhere(cityId, scope?.territoryIds),
+    category === "PACKAGE" ? { productType: "PARTY_PACKAGE" as const } : category ? { productType: "PARTY_SERVICE" as const, category } : null,
+    buildClassesAgeWhere(age),
+    buildCanonicalOfferPriceWhere({ free, priceMin: free ? null : priceMin, priceMax: free ? null : priceMax }),
+  ];
+  return { AND: parts.filter((part) => part != null) };
+}
+
+/** For the filter window: how many offers match and how their prices spread (the price itself left out). */
+export async function getBirthdayFacets(cityId: string, citySlug: string, filters: BirthdayFiltersInput) {
+  const [where, unpriced] = await Promise.all([
+    birthdayWhere(cityId, citySlug, filters),
+    birthdayWhere(cityId, citySlug, { ...filters, free: false, priceMin: null, priceMax: null }),
+  ]);
+  const [count, priced] = await Promise.all([
+    prisma.offer.count({ where }),
+    prisma.offer.findMany({
+      where: { AND: [unpriced, { priceMode: { in: ["FREE", "EXACT", "FROM", "RANGE"] }, priceFrom: { not: null } }] },
+      select: { priceFrom: true },
+    }),
+  ]);
+  return { count, price: buildPriceDistribution(priced.flatMap((row) => (row.priceFrom == null ? [] : [row.priceFrom]))) };
+}
+
 /** Stable, database-paginated public birthday catalog. */
 export async function getBirthdayDiscoveryPage(
   cityId: string,
   citySlug: string,
   requestedPage: number,
   requestedPageSize = 24,
-  category?: PartyCategory | null,
+  filters: BirthdayFiltersInput = {},
 ) {
   const pageSize = Math.max(1, Math.min(60, Math.trunc(requestedPageSize) || 24));
   const page = Math.max(1, Math.trunc(requestedPage) || 1);
-  const scope = await resolveTerritoryScope(citySlug);
-  const baseWhere = getPublicBirthdayOfferWhere(cityId, scope?.territoryIds);
-  const where = category ? { AND: [baseWhere, { productType: "PARTY_SERVICE" as const, category }] } : baseWhere;
+  const where = await birthdayWhere(cityId, citySlug, filters);
   const [total, rows] = await prisma.$transaction([
     prisma.offer.count({ where }),
     prisma.offer.findMany({

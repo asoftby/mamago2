@@ -80,7 +80,7 @@ export function StepOpeningHours({ data, onChange, isEditable }: StepOpeningHour
       {showHours && (
         <section className="space-y-4" aria-labelledby="schedule-hours-title">
           <div>
-            <h3 id="schedule-hours-title" className="text-base font-semibold">
+            <h3 id="schedule-hours-title" className="t-card">
               1. Когда работаете
             </h3>
             <p className="text-sm text-muted-foreground">Родители увидят график на карточке предложения.</p>
@@ -161,7 +161,7 @@ export function StepOpeningHours({ data, onChange, isEditable }: StepOpeningHour
       {showClosedDays && (
         <section className="space-y-3" aria-labelledby="schedule-closed-title">
           <div>
-            <h3 id="schedule-closed-title" className="text-base font-semibold">
+            <h3 id="schedule-closed-title" className="t-card">
               2. Выходные и особые дни
             </h3>
             <p className="text-sm text-muted-foreground">

@@ -70,7 +70,7 @@ export function OfferCategoryPicker({ productType, value, onChange, isEditable, 
   return (
     <section className="space-y-3" aria-label="Категория предложения">
       <div className="space-y-1">
-        <h3 className="text-base font-semibold text-foreground">
+        <h3 className="t-card text-foreground">
           Категория <span className="text-red-500">*</span>
         </h3>
         <p className="text-sm text-muted-foreground">

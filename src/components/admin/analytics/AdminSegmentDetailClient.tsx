@@ -96,7 +96,7 @@ export function AdminSegmentDetailClient({
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-gray-900">
+        <h1 className="t-page text-gray-900">
           {segmentTitle(data.key)}
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-600">
@@ -125,7 +125,7 @@ export function AdminSegmentDetailClient({
       </div>
 
       <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-sm font-semibold text-gray-900">
+        <h2 className="t-card mb-4 text-gray-900">
           Активные пользователи сегмента по дням
         </h2>
         <p className="mb-3 text-xs text-gray-500">
@@ -144,7 +144,7 @@ export function AdminSegmentDetailClient({
                   height: `${Math.max(4, (t.usersCount / maxTrend) * 100)}%`,
                 }}
               />
-              <span className="max-w-[48px] truncate text-[9px] text-gray-400">
+              <span className="max-w-[48px] truncate text-xs text-gray-400">
                 {t.date.slice(5)}
               </span>
             </div>
@@ -153,7 +153,7 @@ export function AdminSegmentDetailClient({
       </section>
 
       <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-sm font-semibold text-gray-900">
+        <h2 className="t-card mb-4 text-gray-900">
           Воронка (события за выбранный период)
         </h2>
         <div className="space-y-2">
@@ -191,7 +191,7 @@ export function AdminSegmentDetailClient({
       </div>
 
       <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-sm font-semibold text-gray-900">
+        <h2 className="t-card mb-4 text-gray-900">
           Top content (events in range, aggregated)
         </h2>
         {data.topContent.length === 0 ? (
@@ -234,7 +234,7 @@ function Kpi({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50/80 px-4 py-3">
       <p className="text-xs text-gray-600">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums text-gray-900">
+      <p className="mt-1 text-lg font-semibold tabular-nums text-gray-900">
         {value}
       </p>
     </div>
@@ -250,7 +250,7 @@ function TopBlock({
 }) {
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-      <h3 className="mb-3 text-sm font-semibold text-gray-900">{title}</h3>
+      <h3 className="t-card mb-3 text-gray-900">{title}</h3>
       {items.length === 0 ? (
         <p className="text-sm text-gray-500">No data</p>
       ) : (

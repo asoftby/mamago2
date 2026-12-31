@@ -3,26 +3,26 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
-import { EVENT_CARD_IMAGE_SIZES } from "@/components/events/eventCardLayout";
+import { EVENT_CARD_IMAGE_SIZES, EVENT_COVER_RATIO } from "@/components/events/eventCardLayout";
 import { canOptimizeWithNextImage } from "@/lib/media/nextImagePolicy";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
+import { ReputationLine } from "@/components/reputation/ReputationLine";
 
 /** Canonical cover used by public event, class and party offer cards. */
 export function PublicCatalogCardCover({
-  imageUrl, title, aspectRatio = "4/5", imagePriority = false, coverFit = "cover",
-  imageSizes = EVENT_CARD_IMAGE_SIZES, objectPositionClass, animateOnHover = false,
-  posterCrop, placeholder, children,
+  imageUrl, title, aspectRatio = EVENT_COVER_RATIO, imagePriority = false, coverFit = "cover",
+  imageSizes = EVENT_CARD_IMAGE_SIZES, objectPositionClass,
+  placeholder, children,
 }: {
   imageUrl?: string | null; title: string; aspectRatio?: string; imagePriority?: boolean;
   coverFit?: "contain" | "cover"; imageSizes?: string; objectPositionClass?: string;
-  animateOnHover?: boolean; posterCrop?: string; placeholder?: ReactNode; children?: ReactNode;
+  placeholder?: ReactNode; children?: ReactNode;
 }) {
   const fit = coverFit === "contain" ? "object-contain" : "object-cover";
-  const imageClassName = cn(fit, objectPositionClass,
-    animateOnHover && "transition-transform duration-[1000ms] ease-[cubic-bezier(0.2,0.7,0.2,1)] group-hover:scale-[1.04]");
+  const imageClassName = cn(fit, objectPositionClass);
   return <div className="relative overflow-hidden rounded-[18px] bg-[#EDE8DF]"
-    style={{ aspectRatio }} data-masonry-media data-poster-crop={posterCrop}>
+    style={{ aspectRatio }} data-masonry-media>
     {imageUrl && canOptimizeWithNextImage(imageUrl) ? (
       <Image src={imageUrl} alt={title} fill sizes={imageSizes}
         loading={imagePriority ? "eager" : "lazy"}
@@ -41,6 +41,10 @@ export function PublicCatalogCardCover({
     {children}
   </div>;
 }
+
+/** Размеры названия и подписи карточки: те же в строках «Записей» и «Истории визитов». */
+export const CARD_TITLE_CLASS = "text-[15px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210]";
+export const CARD_META_CLASS = "text-[12px] leading-[1.5] text-[rgba(20,18,16,0.55)]";
 
 const ONLINE_SEGMENT = /^онлайн$/i;
 
@@ -75,7 +79,7 @@ export function PublicCatalogCardMeta({ label, priceLabel }: {
 }) {
   if (!label && !priceLabel) return null;
   const isFree = Boolean(priceLabel && /бесплатно|^free$/i.test(priceLabel.trim()));
-  return <div className="mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-1 text-[12px] leading-[1.5] text-[rgba(20,18,16,0.55)]">
+  return <div className={cn("mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-1", CARD_META_CLASS)}>
     {label && <span className="inline-flex items-center leading-[1.5]">{label}</span>}
     {label && priceLabel && <span className="inline-flex items-center leading-[1.5]" aria-hidden="true">·</span>}
     {priceLabel && <span className={cn("inline-flex items-center leading-[1.5]",
@@ -85,15 +89,15 @@ export function PublicCatalogCardMeta({ label, priceLabel }: {
   </div>;
 }
 
-export function PublicCatalogCardDetails({ category, title, label, priceLabel, rating, reviewsCount }: {
-  category?: ReactNode; title: string; label?: string | null; priceLabel?: string | null; rating?: number; reviewsCount?: number;
+export function PublicCatalogCardDetails({ category, title, label, priceLabel, rating, reviewsCount, discussionsCount }: {
+  category?: ReactNode; title: string; label?: string | null; priceLabel?: string | null; rating?: number; reviewsCount?: number; discussionsCount?: number;
 }) {
+  // A rating from fewer than five reviews says too little to show on a card.
+  const rated = reviewsCount != null && reviewsCount >= 5;
   return <div className="mt-3 flex flex-col gap-1 px-0.5">
-    {rating != null && reviewsCount != null && reviewsCount >= 5 ? <div className="flex items-start justify-between gap-1.5">
-      <div className="min-w-0">{category}</div>
-      <span className="shrink-0 text-[11px] font-medium tabular-nums text-[#141210]" aria-label={`Оценка ${rating.toFixed(1)} из 5, ${reviewsCount} оценок`}>★ {rating.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ({reviewsCount})</span>
-    </div> : category}
-    <div className="line-clamp-2 text-[15px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210] transition-colors duration-150 group-hover:text-[#C24E22]">{title}</div>
+    {category}
+    <div className={cn("line-clamp-2 transition-colors duration-150 group-hover:text-[#C24E22]", CARD_TITLE_CLASS)}>{title}</div>
     <PublicCatalogCardMeta label={label} priceLabel={priceLabel} />
+    <ReputationLine compact rating={rated ? rating : null} reviewsCount={reviewsCount} discussionsCount={discussionsCount} />
   </div>;
 }

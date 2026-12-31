@@ -470,10 +470,7 @@ export default async function ModerationEventsPage({
     <div className="p-4 sm:p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">События</h1>
-          <p className="text-sm text-gray-600 mt-1">
-            Активности (ContentStatus) — те же фильтры статуса и города, что у «Мест»
-          </p>
+          <h1 className="t-page text-gray-900">События</h1>
         </div>
       </div>
 

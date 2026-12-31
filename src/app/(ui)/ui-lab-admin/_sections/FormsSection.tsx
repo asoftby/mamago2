@@ -3,7 +3,7 @@ import { PatternBlock } from "../_components/PatternBlock";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { CheckCircle } from "lucide-react";
+import { CheckCircle } from "@/components/icons/solar";
 
 export function FormsSection() {
   return (

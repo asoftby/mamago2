@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { Trash2, Plus, Bold, Italic, List } from "lucide-react";
+import { Trash2, Plus, Bold, Italic, List } from "@/components/icons/solar";
 import type { PriceData, PriceItem } from "@/lib/priceItems";
 import { BELARUS_CURRENCY_SYMBOL } from "@/lib/formatters/format-price";
 import { BelarusianRubleIcon } from "@/components/icons/BelarusianRubleIcon";

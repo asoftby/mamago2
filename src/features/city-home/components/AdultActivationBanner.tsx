@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState, useSyncExternalStore } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { AdultActivationOverlay } from "./AdultActivationOverlay";

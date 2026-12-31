@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, ChevronDown, Check } from "lucide-react";
+import { MapPin, ChevronDown, Check } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { useOptionalCity } from "@/contexts/CityContext";
 import type { DiscoveryFilters } from "@/features/filters/discovery/filters.store";

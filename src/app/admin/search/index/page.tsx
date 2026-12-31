@@ -11,7 +11,7 @@ import {
   Eye,
   ExternalLink,
   Filter,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import type {
@@ -159,7 +159,7 @@ export default function SearchIndexPage() {
       <div className="space-y-6">
         {/* Header */}
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Индекс поиска</h2>
+          <h2 className="t-section text-gray-900">Индекс поиска</h2>
           <p className="text-gray-600 mt-1">
             Мониторинг и контроль качества индексации
           </p>
@@ -167,7 +167,7 @@ export default function SearchIndexPage() {
 
         {/* Honest disclosure: this table is NOT the real search index */}
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6">
-          <h3 className="text-sm font-semibold text-amber-900">
+          <h3 className="t-card text-amber-900">
             Эта таблица не отражает реальный индекс поиска
           </h3>
           <p className="text-sm text-amber-800 mt-1">
@@ -189,7 +189,7 @@ export default function SearchIndexPage() {
               </div>
               <div>
                 <p className="text-xs text-gray-600">Всего</p>
-                <p className="text-2xl font-bold text-gray-900">
+                <p className="t-page font-bold text-gray-900">
                   {data.stats.total.toLocaleString("ru-RU")}
                 </p>
               </div>
@@ -203,7 +203,7 @@ export default function SearchIndexPage() {
               </div>
               <div>
                 <p className="text-xs text-gray-600">Проиндексировано</p>
-                <p className="text-2xl font-bold text-gray-900">
+                <p className="t-page font-bold text-gray-900">
                   {data.stats.indexed.toLocaleString("ru-RU")}
                 </p>
               </div>
@@ -217,7 +217,7 @@ export default function SearchIndexPage() {
               </div>
               <div>
                 <p className="text-xs text-gray-600">В ожидании</p>
-                <p className="text-2xl font-bold text-gray-900">
+                <p className="t-page font-bold text-gray-900">
                   {data.stats.pending.toLocaleString("ru-RU")}
                 </p>
               </div>
@@ -231,7 +231,7 @@ export default function SearchIndexPage() {
               </div>
               <div>
                 <p className="text-xs text-gray-600">Ошибка</p>
-                <p className="text-2xl font-bold text-gray-900">
+                <p className="t-page font-bold text-gray-900">
                   {data.stats.failed.toLocaleString("ru-RU")}
                 </p>
               </div>
@@ -245,7 +245,7 @@ export default function SearchIndexPage() {
               </div>
               <div>
                 <p className="text-xs text-gray-600">Исключено</p>
-                <p className="text-2xl font-bold text-gray-900">
+                <p className="t-page font-bold text-gray-900">
                   {data.stats.excluded.toLocaleString("ru-RU")}
                 </p>
               </div>
@@ -257,7 +257,7 @@ export default function SearchIndexPage() {
         <div className="bg-gradient-to-r from-green-50 to-blue-50 border border-green-200 rounded-2xl p-6">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-lg font-semibold text-gray-900">Состояние индекса</h3>
+              <h3 className="t-card text-gray-900">Состояние индекса</h3>
               <p className="text-sm text-gray-700 mt-1">
                 {data.stats.total > 0
                   ? `${healthScore}% контента успешно проиндексировано`
@@ -265,7 +265,7 @@ export default function SearchIndexPage() {
               </p>
             </div>
             <div className="text-right">
-              <div className="text-4xl font-bold text-green-600">
+              <div className="t-page font-bold text-green-600">
                 {data.stats.total > 0 ? `${healthScore}%` : "—"}
               </div>
               <p className="text-xs text-gray-600 mt-1">
@@ -478,7 +478,7 @@ export default function SearchIndexPage() {
 
         {/* Info Panel */}
         <div className="bg-blue-50 border border-blue-200 rounded-2xl p-6">
-          <h3 className="text-sm font-semibold text-blue-900 mb-2">
+          <h3 className="t-card text-blue-900 mb-2">
             Как задумана эта панель
           </h3>
           <div className="text-sm text-blue-700 space-y-2">

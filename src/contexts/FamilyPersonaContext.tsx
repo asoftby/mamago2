@@ -18,69 +18,17 @@ import {
 import { transferGuestPlan } from "@/lib/my-plan/guestPlan";
 import { guestPersonas, readGuestFamily, transferGuestFamily } from "@/lib/family/guestFamily";
 import {
-  computeWholeFamilyPresetIds,
   MAX_ACTIVE_FAMILY_PERSONAS,
   FAMILY_SELECTION_LIMIT_MESSAGE,
 } from "@/lib/family/wholeFamilyPreset";
 import { MY_PLAN_REG_FOCUS_CHILD_SESSION_KEY } from "@/lib/family/postMyPlanRegistrationFocus";
 import { useAuthMe } from "@/lib/auth/useAuthMe";
 import { toast } from "@/lib/toast";
-import { buildChildPersonas, type FamilyChildRow } from "@/lib/family/buildChildPersonas";
-
-const STORAGE_SELECTED = "mamago:selectedPersonaIds";
+import type { FamilyChildRow } from "@/lib/family/buildChildPersonas";
+import { buildPersonas } from "@/lib/family/buildPersonas";
+import { normalizeSelectedPersonas, readSelectedPersonas, writeSelectedPersonas } from "@/lib/family/selectedPersonas";
 
 type MeApiUser = AccountMenuUser & Record<string, unknown>;
-
-function buildPersonas(me: MeApiUser, children: FamilyChildRow[]): FamilyPersona[] {
-  const hasDisplayName = !!me.displayName?.trim();
-  const adult: FamilyPersona = {
-    id: me.id,
-    kind: "adult",
-    displayName: me.displayName?.trim() || me.email?.split("@")[0] || "Я",
-    avatarUrl: me.avatarUrl ?? null,
-    familyRole: me.familyRole ?? null,
-    ageBandLabel: me.ageBandLabel ?? null,
-    preferenceSummary: me.preferenceSummary ?? null,
-    leisureFormatSummary: me.leisureFormatSummary ?? null,
-    preferenceSignalIds: Array.isArray(me.preferenceSignalIds) ? me.preferenceSignalIds : [],
-    leisureFormatSignalId:
-      typeof me.leisureFormatSignalId === "string" ? me.leisureFormatSignalId : null,
-    isProfileComplete: hasDisplayName,
-  };
-  const childPersonas = buildChildPersonas(children);
-  return [adult, ...childPersonas];
-}
-
-function readStoredIds(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(STORAGE_SELECTED);
-    /** Нет сохранённого выбора = новый/не настроенный пользователь = свободный поиск. */
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((x): x is string => typeof x === "string");
-  } catch {
-    return [];
-  }
-}
-
-function normalizeStoredSelection(
-  ids: string[],
-  allowed: Set<string>,
-  personas: FamilyPersona[],
-  primaryId: string | null,
-): string[] {
-  const filtered = ids.filter((id) => allowed.has(id));
-  if (filtered.length > MAX_ACTIVE_FAMILY_PERSONAS) {
-    return computeWholeFamilyPresetIds(personas, primaryId);
-  }
-  /** Пустой массив — свободный режим «Для кого» (без персонализации по возрасту) */
-  if (filtered.length === 0) {
-    return [];
-  }
-  return filtered;
-}
 
 type FamilyPersonaContextValue = {
   /** Загрузка me+children */
@@ -175,10 +123,8 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
       loadedUserRef.current = authUser.id;
 
       const built = buildPersonas(authUser, children);
-      const allIds = built.map((p) => p.id);
-      const allowed = new Set(allIds);
-      const stored = readStoredIds();
-      const next = normalizeStoredSelection(stored, allowed, built, authUser.id);
+      const allowed = new Set(built.map((p) => p.id));
+      const next = normalizeSelectedPersonas(readSelectedPersonas(), built, authUser.id);
       setSelectedPersonaIdsState((prev) => {
         if (hasUserTouchedSelectionRef.current) {
           return prev.filter((id) => allowed.has(id));
@@ -186,11 +132,7 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
         return next;
       });
       if (!hasUserTouchedSelectionRef.current) {
-        try {
-          localStorage.setItem(STORAGE_SELECTED, JSON.stringify(next));
-        } catch {
-          /* ignore */
-        }
+        writeSelectedPersonas(next);
       }
     } catch {
       setChildRows([]);
@@ -208,7 +150,7 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
     loadedUserRef.current = null;
     setChildRows([]);
     setGuests(next);
-    setSelectedPersonaIdsState(readStoredIds().filter((id) => allowed.has(id)));
+    setSelectedPersonaIdsState(readSelectedPersonas().filter((id) => allowed.has(id)));
   }, []);
 
   const loadChildren = useCallback(async () => {
@@ -259,11 +201,7 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
         merged.push(m);
       }
       if (JSON.stringify(merged) === JSON.stringify(prev)) return prev;
-      try {
-        localStorage.setItem(STORAGE_SELECTED, JSON.stringify(merged));
-      } catch {
-        /* ignore */
-      }
+      writeSelectedPersonas(merged);
       return merged;
     });
   }, [loading, allowedIds]);
@@ -288,11 +226,7 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
       }
       // Взрослого можно снять; пустой выбор = свободный режим (все события без фильтра «для кого»).
       setSelectedPersonaIdsState(sanitized);
-      try {
-        localStorage.setItem(STORAGE_SELECTED, JSON.stringify(sanitized));
-      } catch {
-        /* ignore */
-      }
+      writeSelectedPersonas(sanitized);
     },
     [allowedIds, selectedPersonaIds],
   );

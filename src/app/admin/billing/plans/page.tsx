@@ -87,7 +87,7 @@ export default async function AdminBillingPlansPage({
         updatedAt: plan.updatedAt.toISOString(), isActive: plan.isActive,
       }))} />
       <section className="rounded-lg border border-gray-200 bg-white p-6 space-y-3">
-        <h2 className="text-lg font-semibold">История изменения цен PRO</h2>
+        <h2 className="t-section">История изменения цен PRO</h2>
         <p className="text-sm text-gray-600">Последние 50 изменений.</p>
         {history.length === 0 && <p className="text-sm text-gray-600">Изменений пока нет.</p>}
         {history.map(entry => (
@@ -107,7 +107,6 @@ export default async function AdminBillingPlansPage({
           rule: item.rule ? serializeRate(item.rule) : null,
         }))}
         businessContext={businessContext}
-        legacyPlans={legacyPlans.filter(plan => !proPlans.some(pro => pro.id === plan.id))}
       />
     </div>
   );

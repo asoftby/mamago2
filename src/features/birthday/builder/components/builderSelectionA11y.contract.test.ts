@@ -6,7 +6,7 @@ const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), "ut
 
 // Выбранный вариант должен объявляться скринридеру, а не только цветом рамки (UX-22).
 const selectable: Array<[string, RegExp]> = [
-  ["src/features/birthday/builder/components/steps/StepFormat.tsx", /aria-pressed=\{selected\}/],
+  ["src/features/birthday/builder/components/steps/StepFormat.tsx", /aria-pressed=\{placeType === f\.key\}[\s\S]*aria-pressed=\{budgetGroup === b\.key\}/],
   ["src/features/birthday/builder/components/steps/StepWho.tsx", /aria-pressed=\{active\}/],
   ["src/features/birthday/components/cards/BirthdayOptionCard.tsx", /aria-pressed=\{selected\}/],
   ["src/features/birthday/builder/components/SavedProfileChildCard.tsx", /aria-pressed=\{selected\}/],

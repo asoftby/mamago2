@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/server";
 import { listPlanItemsByDate } from "@/server/services/plan.service";
 import { AccountPage } from "@/components/account/AccountPage";
-import { CalendarDays, ExternalLink } from "lucide-react";
+import { CalendarDays, ExternalLink } from "@/components/icons/solar";
 import { getPlanActivityPublicAvailability } from "@/lib/plan/publicVisibility";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
 

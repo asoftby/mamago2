@@ -1,7 +1,8 @@
 import "server-only";
 
 import prisma from "@/lib/prisma";
-import { BookingStatus } from "@prisma/client";
+import { BookingStatus, type Prisma } from "@prisma/client";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { mapParentBookingRow, PARENT_BOOKING_SELECT } from "./parentBookings.service";
 import { notifyUserBookingExpired } from "@/server/services/notification.service";
 import { lockPlanItemForBooking, releaseDeclinedBookingPlanItem } from "@/server/family/planBooking.service";
@@ -20,13 +21,42 @@ export interface ExpireStandardOptions {
   notify?: typeof notifyUserBookingExpired;
 }
 
+/**
+ * Deadline passed, or the request never got one (made too late) and its service
+ * date is over. A request with an unanswered new time keeps waiting.
+ */
+function overdue(now: Date): Prisma.BookingRequestWhereInput {
+  const today = getLocalDateKey(now);
+  const day = new Date(today); // date-only columns are stored as UTC midnight
+  const moment = new Date(`${today}T00:00:00+03:00`);
+  return {
+    OR: [
+      { responseDueAt: { lte: now } },
+      {
+        responseDueAt: null,
+        AND: [
+          { OR: [{ selectedSessionId: null }, { session: { withdrawnAt: null } }] },
+          { OR: [{ endsAt: null }, { endsAt: { lt: moment } }] },
+          { OR: [
+            { campShiftDateTo: { lt: day } },
+            { campShiftDateTo: null, requestedDate: { lt: day } },
+            { campShiftDateTo: null, requestedDate: null, startsAt: { lt: moment } },
+            { campShiftDateTo: null, requestedDate: null, session: { startsAt: { lt: moment } } },
+            { campShiftDateTo: null, requestedDate: null, offerSession: { startAt: { lt: moment } } },
+          ] },
+        ],
+      },
+    ],
+  };
+}
+
 export async function expireStandardRequests(
   limit = 50, now = new Date(), options: ExpireStandardOptions = {},
 ) {
   const due = await prisma.bookingRequest.findMany({
     where: {
       kind: "STANDARD", status: BookingStatus.NEW, source: null,
-      responseDueAt: { lte: now },
+      ...overdue(now),
     },
     orderBy: { responseDueAt: "asc" },
     take: Math.min(100, Math.max(1, limit)),
@@ -42,7 +72,7 @@ export async function expireStandardRequests(
       const changed = await tx.bookingRequest.updateMany({
         where: {
           id: request.id, kind: "STANDARD", status: BookingStatus.NEW,
-          responseDueAt: { lte: now },
+          ...overdue(now),
         },
         data: { status: BookingStatus.EXPIRED, lastActivityAt: now },
       });

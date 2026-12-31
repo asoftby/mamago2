@@ -42,7 +42,7 @@ test("signed-in users see the existing filter controls and URL-selected state", 
   assert.match(guest, /aria-label="Сбросить фильтр «Новый год»"/);
   assert.match(signedIn, /<button[^>]*aria-pressed="true"[^>]*>.*Новый год/);
   assert.doesNotMatch(signedIn, /href="\/minsk\/events\//);
-  assert.match(signedIn, /Для кого/);
+  assert.match(signedIn, /Возраст/);
 });
 
 

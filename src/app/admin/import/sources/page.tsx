@@ -68,17 +68,8 @@ export default async function ImportSourcesPage({
   ] as const;
 
   return (
-    <div className="space-y-6 px-6 py-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="max-w-3xl">
-          <h2 className="text-2xl font-semibold text-gray-950">Источники импорта</h2>
-          <p className="mt-1 text-sm text-gray-600">
-            Источник определяет, откуда мы забираем данные и каким парсером их превращаем в сырой импорт.
-            Отключённый источник не участвует в новых прогонах, но сохраняет историю для аудита и повторной проверки.
-          </p>
-        </div>
-        <CreateSourceModal />
-      </div>
+    <div className="space-y-4 p-4 sm:p-6">
+      <CreateSourceModal />
 
       {!importRuntimeReady && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
@@ -90,25 +81,6 @@ export default async function ImportSourcesPage({
           </p>
         </div>
       )}
-
-      <div className="grid gap-3 md:grid-cols-3">
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-          <div className="text-sm font-medium text-emerald-900">Активные источники</div>
-          <div className="mt-2 text-3xl font-semibold text-emerald-950">{activeSources.length}</div>
-          <p className="mt-2 text-xs text-emerald-800">Только они видны в рабочем сценарии и могут запускать новые импорты.</p>
-        </div>
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-          <div className="text-sm font-medium text-amber-900">Отключённые</div>
-          <div className="mt-2 text-3xl font-semibold text-amber-950">{inactiveSources.length}</div>
-          <p className="mt-2 text-xs text-amber-800">Хранятся отдельно, чтобы не смешиваться с рабочими источниками и не создавать ложное ощущение активности.</p>
-        </div>
-        <div className="rounded-2xl border border-gray-200 bg-white p-4">
-          <div className="text-sm font-medium text-gray-900">Почему не удаляем источник</div>
-          <p className="mt-2 text-xs leading-5 text-gray-600">
-            У источника остаются прогоны, импортированные объекты и история решений. Поэтому вместо удаления используется отключение и архив.
-          </p>
-        </div>
-      </div>
 
       <div className="flex flex-wrap gap-2">
         {viewTabs.map((tab) => {
@@ -125,27 +97,6 @@ export default async function ImportSourcesPage({
             </Link>
           );
         })}
-      </div>
-
-      <div className="rounded-2xl border border-gray-200 bg-white p-4">
-        <div className="grid gap-4 md:grid-cols-4">
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">Источник</div>
-            <p className="mt-1 text-sm text-gray-600">Правило, откуда брать данные и каким парсером их читать.</p>
-          </div>
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">Прогон</div>
-            <p className="mt-1 text-sm text-gray-600">Один конкретный запуск импорта по выбранному источнику.</p>
-          </div>
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">Импортированный объект</div>
-            <p className="mt-1 text-sm text-gray-600">Сырая запись после импорта. Это ещё не Place и не Event платформы.</p>
-          </div>
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">Итоговая сущность</div>
-            <p className="mt-1 text-sm text-gray-600">Place или Event/Activity, созданный только после ручного решения и публикации.</p>
-          </div>
-        </div>
       </div>
 
       {visibleSources.length === 0 ? (

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/icons/solar";
 import { BusinessSectionHeader } from "./BusinessSectionHeader";
 import { BusinessSurfaceCard } from "@/components/business/ui/BusinessSurfaceCard";
 
@@ -50,10 +50,10 @@ export function BusinessPlaceholderPage(props: {
         </BusinessSurfaceCard>
 
         <BusinessSurfaceCard tone="dark" className="p-6 md:p-7">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/60">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/60">
             Next step
           </p>
-          <h2 className="mt-3 text-2xl font-semibold tracking-tight">
+          <h2 className="t-section mt-3">
             {nextActionLabel}
           </h2>
           <p className="mt-3 text-sm leading-6 text-white/75">

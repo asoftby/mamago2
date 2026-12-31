@@ -1,5 +1,6 @@
 "use client";
 
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import {
   EventCard,
   activityMockToEventCard,
@@ -19,7 +20,7 @@ export function PlaceEventsSection({ activities, citySlug }: PlaceEventsSectionP
   return (
     <section className="bg-white py-5">
       <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7" id="events">
-        <h2 className="mb-4 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">События в этом месте</h2>
+        <h2 className={`mb-4 ${BLOCK_HEADING}`}>События в этом месте</h2>
 
         <HorizontalCardRow>
           {activities.slice(0, 4).map((activity) => (

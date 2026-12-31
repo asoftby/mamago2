@@ -1,6 +1,6 @@
 "use client";
 
-import { Star, ThumbsUp } from "lucide-react";
+import { Star, ThumbsUp } from "@/components/icons/solar";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";

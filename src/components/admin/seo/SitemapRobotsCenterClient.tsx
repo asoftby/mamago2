@@ -27,7 +27,7 @@ import {
   Globe2,
   Shield,
   AlertTriangle,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { SeoPageHeader } from "@/components/admin/seo/primitives/SeoPageHeader";
 import { TableContainer } from "@/components/ui/table";
 
@@ -99,7 +99,7 @@ export function SitemapRobotsCenterClient({
       <section className="space-y-3">
         <div className="flex items-center gap-2">
           <Globe2 className="h-5 w-5 text-slate-600" aria-hidden />
-          <h2 className="text-base font-semibold text-gray-900">
+          <h2 className="t-section text-gray-900">
             Состояние sitemap
           </h2>
         </div>
@@ -111,7 +111,7 @@ export function SitemapRobotsCenterClient({
           <CardHeader className="pb-2">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <CardTitle className="text-base">Сводка</CardTitle>
+                <CardTitle className="t-card">Сводка</CardTitle>
                 <CardDescription>
                   Данные для мониторинга SEO и инфраструктуры
                 </CardDescription>
@@ -173,7 +173,7 @@ export function SitemapRobotsCenterClient({
 
       {/* B. Sitemap sections */}
       <section className="space-y-3">
-        <h2 className="text-base font-semibold text-gray-900">
+        <h2 className="t-section text-gray-900">
           Sitemap sections
         </h2>
         <p className="max-w-3xl text-sm text-gray-600">
@@ -237,7 +237,7 @@ export function SitemapRobotsCenterClient({
       <section className="space-y-3">
         <div className="flex items-center gap-2">
           <Shield className="h-5 w-5 text-slate-600" aria-hidden />
-          <h2 className="text-base font-semibold text-gray-900">
+          <h2 className="t-section text-gray-900">
             Robots / indexation settings
           </h2>
         </div>
@@ -256,7 +256,7 @@ export function SitemapRobotsCenterClient({
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <CardTitle className="text-base">Индексация</CardTitle>
+                <CardTitle className="t-card">Индексация</CardTitle>
                 <CardDescription>
                   Глобальное управление доступностью сайта для поисковых систем.
                 </CardDescription>
@@ -318,7 +318,7 @@ export function SitemapRobotsCenterClient({
         </Card>
         <Card className="shadow-sm">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Системные настройки</CardTitle>
+            <CardTitle className="t-card">Системные настройки</CardTitle>
             <CardDescription>
               Значения приходят из конфигурации окружения и SEO-политики
             </CardDescription>

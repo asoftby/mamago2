@@ -3,8 +3,8 @@
  *
  * Organisers often upload a poster saved in "story" format: a 1080×1920
  * canvas with the real poster in the middle and plain white (or black)
- * bands above and below. Listings frame posters by their stored ratio
- * (see `resolvePosterFrame`), so such a file is cropped to 2:3 from the top
+ * bands above and below. Listings crop covers to one shape
+ * (events 4:5, offers square), so such a file is cropped to the middle of the poster
  * and the card starts with an empty band that merges with the page.
  *
  * We remove that padding once, at upload time, so the stored image and its

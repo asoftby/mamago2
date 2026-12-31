@@ -96,7 +96,7 @@ function RecoveryChart({ series, latestWeek }: { series: OrganicWeekPoint[]; lat
           />
         ))}
         {series.map((p, i) => (
-          <text key={p.isoWeek} x={cx(i)} y={height - 5} textAnchor="middle" className="fill-gray-400" fontSize={10}>
+          <text key={p.isoWeek} x={cx(i)} y={height - 5} textAnchor="middle" className="fill-gray-400" fontSize={12}>
             {weekLabel(p.isoWeek)}
           </text>
         ))}
@@ -143,7 +143,7 @@ export function OrganicRecoveryBlock({ model }: { model: OrganicRecoveryViewMode
               Клики из Google на постоянные страницы{model.latestWeek ? ` · ${model.latestWeek}` : ""}
             </div>
             <div className="flex items-baseline gap-2 flex-wrap">
-              <span className="text-2xl font-bold text-gray-900">{fmtInt(model.actual)}</span>
+              <span className="t-page font-bold text-gray-900">{fmtInt(model.actual)}</span>
               <DeltaPercent value={model.weekChangePercent} suffix="к прошлой неделе" />
             </div>
             <div className="text-xs text-gray-500 mt-0.5">
@@ -168,7 +168,12 @@ export function OrganicRecoveryBlock({ model }: { model: OrganicRecoveryViewMode
             </div>
           </div>
 
-          {model.onTrack !== null && (
+          {model.gatePassed && (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Срок цели прошёл {formatGateDate(model.gateDate)}. Нужна новая цель.
+            </p>
+          )}
+          {!model.gatePassed && model.onTrack !== null && (
             <div
               className={`rounded-md border px-3 py-2 text-sm ${
                 model.onTrack ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-800"

@@ -21,7 +21,6 @@ function read(path: string): string {
 const discovery = read("src/components/discovery/DiscoveryActivitiesGrid.tsx");
 const masonryGeometry = read("src/components/ideas/orderedMasonryGeometry.ts");
 const eventCard = read("src/components/events/EventCard.tsx");
-const offerCard = read("src/components/offers/OfferCard.tsx");
 const activityCard = read("src/components/activity/ActivityCard.tsx");
 const homeRows = read("src/features/city-home/components/CityHomeContentRows.tsx");
 const placeHero = read("src/components/place/marketplace/PlaceHero.tsx");
@@ -46,7 +45,6 @@ assert.doesNotMatch(discovery, /grid grid-cols-1/, "afisha skeleton is two colum
 
 for (const [name, source] of [
   ["EventCard", eventCard],
-  ["OfferCard", offerCard],
   ["ActivityCard", activityCard],
   // Redesign: home journal rows are plain links without a separate save action.
 ] as const) {
@@ -62,16 +60,6 @@ for (const [name, source] of [
   );
 }
 
-assert.match(
-  offerCard,
-  /absolute left-3 top-3[^"]*max-w-\[calc\(100%-4\.5rem\)\]/,
-  "Offer promo must stay in the left corner and reserve room for the save action",
-);
-assert.doesNotMatch(
-  offerCard,
-  /promoBadge[\s\S]{0,500}absolute right-3 top-3/,
-  "Offer promo must not return to the same top-right corner as the save action",
-);
 
 assert.match(
   placeHero,
@@ -130,8 +118,8 @@ assert.match(
 );
 assert.match(
   placeReviews,
-  /text-\[26px\] leading-tight sm:text-\[30px\]/,
-  "Place Reviews heading must be responsive instead of fixed/nowrap",
+  /<h2 className=\{BLOCK_HEADING\}>/,
+  "Place Reviews heading comes from the shared block heading",
 );
 assert.match(
   placeReviews,

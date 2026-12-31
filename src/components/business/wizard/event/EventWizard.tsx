@@ -1,5 +1,6 @@
 "use client";
 
+import { LeaveEditorDialog } from "@/components/business/wizard/LeaveEditorDialog";
 import {
   useState,
   useEffect,
@@ -12,15 +13,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { ContentStatus, Activity } from "@prisma/client";
 import { toast } from "@/lib/toast";
 import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
   FormWizardShell,
   FormWizardHeader,
   FormPrimaryContentCard,
@@ -28,7 +20,6 @@ import {
   formWizardPhaseFromFlags,
 } from "@/components/form-shell";
 import { MobileEventWizardProgress } from "./MobileEventWizardProgress";
-import { Button } from "@/components/ui/button";
 import { getBusinessFormActionLabels, businessFormCopy } from "../businessFormLabels";
 import { canPublishContentDirectly } from "@/lib/auth/businessContentAccess";
 import { canFreelyNavigateWizard } from "../shared/canFreelyNavigateWizard";
@@ -46,6 +37,7 @@ import {
   buildEventPayload,
 } from "./mappers";
 import {
+  validateEventGroup,
   validateStep,
   validateForSubmit,
   validateForDraft,
@@ -53,11 +45,17 @@ import {
 } from "./validation";
 import {
   EVENT_WIZARD_STEPS,
-  getStepLabel,
-  TOTAL_EVENT_WIZARD_STEPS,
 } from "./eventWizardSteps.config";
+import {
+  EVENT_WIZARD_GROUPS,
+  eventGroupOfStep,
+  eventGroupStepIds,
+  getEventGroup,
+  TOTAL_EVENT_WIZARD_STEPS,
+} from "./groups";
 import { useEventEditorDraft } from "./useEventEditorDraft";
 
+import { PlusIcon } from "@/components/icons/solar";
 import { Step9Review } from "./steps/Step9Review";
 import { EventBookingRecipientNotice } from "./EventBookingRecipientNotice";
 import { needsEventBookingRecipient, type EventBookingRecipientState } from "@/lib/event/eventBookingRecipient";
@@ -357,7 +355,7 @@ function EventWizardInner({
   // Read only when the author is configuring native booking or reviewing it.
   // Key the result by the exact selection so a slow previous response is never shown.
   const bookingRecipientRelevant = needsEventBookingRecipient(formData) &&
-    (currentStep === TOTAL_STEPS || EVENT_WIZARD_STEPS.find(step => step.id === currentStep)?.key === "pricing");
+    (currentStep === TOTAL_STEPS || currentStep === eventGroupOfStep(6));
   const recipientParams = new URLSearchParams();
   if (eventId) recipientParams.set("eventId", eventId);
   if (formData.venueKind === "PLACE" && formData.placeId) recipientParams.set("placeId", formData.placeId);
@@ -974,36 +972,9 @@ function EventWizardInner({
     }
   };
 
+  // Любой экран открывается по нажатию; публикацию всё равно проверяет validateForSubmit.
   const handleGoToStep = (step: number) => {
-    if (step < 1 || step > TOTAL_STEPS) return;
-
-    if (freeStepNavigation || (mode === "edit" && event?.status === ContentStatus.PUBLISHED)) {
-      setCurrentStep(step);
-      return;
-    }
-
-    // Allow going back freely
-    if (step <= currentStep) {
-      setCurrentStep(step);
-      return;
-    }
-
-    // Block if genres are loading
-    if (isLoadingGenres) {
-      toast.error("Дождитесь загрузки жанров");
-      return;
-    }
-
-    // For any forward jump, ensure all intermediate steps are complete
-    for (let s = currentStep; s < step; s += 1) {
-      const validation = validateStep(s, formData, validationContext);
-      if (!validation.isComplete) {
-        toast.error("Заполните обязательные поля перед переходом дальше");
-        return;
-      }
-    }
-
-    setCurrentStep(step);
+    if (step >= 1 && step <= TOTAL_STEPS) setCurrentStep(step);
   };
 
   // Save as draft
@@ -1399,7 +1370,7 @@ function EventWizardInner({
             data={formData}
             isSubmitting={isSubmitting}
             submitStatus={submitStatus}
-            onGoToStep={handleGoToStep}
+            onGoToStep={(stepId) => handleGoToStep(eventGroupOfStep(stepId))}
             validationContext={validationContext}
             authoritativeScheduleItemCount={scheduleSourceState.itemCount}
           />
@@ -1407,8 +1378,29 @@ function EventWizardInner({
       );
     }
 
-    // Find step config
-    const stepConfig = EVENT_WIZARD_STEPS.find(s => s.id === currentStep);
+    const group = getEventGroup(currentStep);
+    if (!group) return null;
+    return (
+      <div className="space-y-8 divide-y divide-border [&>*+*]:pt-8">
+        {group.stepIds.map((id) => <div key={id}>{renderSection(id)}</div>)}
+        {group.extra.length > 0 && (
+          <details key={group.id} className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-full border border-border bg-white px-5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+              {/* Плюс поворачивается в крестик, когда раздел открыт. */}
+              <PlusIcon aria-hidden className="size-5 text-primary transition-transform group-open:rotate-45" />
+              Дополнительно
+            </summary>
+            <div className="mt-4 space-y-8">
+              {group.extra.map((id) => <div key={id}>{renderSection(id)}</div>)}
+            </div>
+          </details>
+        )}
+      </div>
+    );
+  };
+
+  const renderSection = (stepId: number) => {
+    const stepConfig = EVENT_WIZARD_STEPS.find(s => s.id === stepId);
     if (!stepConfig) return null;
 
     // Render step component from config
@@ -1513,17 +1505,18 @@ function EventWizardInner({
 
   const progressSteps = useMemo(
     () => [
-      ...EVENT_WIZARD_STEPS.map((s) => ({
-        id: s.id,
-        label: s.shortLabel ?? s.title,
-        isComplete: s.isComplete
-          ? (s.id === 5
+      ...EVENT_WIZARD_GROUPS.map((group) => ({
+        id: group.id,
+        label: group.shortLabel,
+        isComplete:
+          visitedSteps.has(group.id) &&
+          eventGroupStepIds(group.id).every((id) => {
+            const step = EVENT_WIZARD_STEPS.find((item) => item.id === id);
+            // Расписание может приходить из источника — его знает только проверка.
+            return id === 5
               ? validateStep(5, formData, validationContext).isComplete
-              : s.isComplete(formData)) && visitedSteps.has(s.id)
-          : false,
-        isOptional: s.isOptional ?? false,
-        // Фактическая заполненность (для презентации степпера), отдельно от isComplete.
-        hasContent: s.hasContent ? s.hasContent(formData) : undefined,
+              : (step?.isComplete?.(formData) ?? false);
+          }),
       })),
       { id: TOTAL_STEPS, label: "Проверка", isComplete: false },
     ],
@@ -1563,7 +1556,7 @@ function EventWizardInner({
         : undefined;
 
   return (
-    <FormWizardShell>
+    <FormWizardShell surface={surface}>
       <FormWizardHeader
         title={displayTitle}
         subtitle={businessFormCopy.stepSubtitle(
@@ -1571,7 +1564,7 @@ function EventWizardInner({
           TOTAL_STEPS,
           currentStep === TOTAL_STEPS
             ? businessFormCopy.reviewStepShortTitle
-            : getStepLabel(currentStep)
+            : (getEventGroup(currentStep)?.title ?? "")
         )}
         trailing={lastSaved ? businessFormCopy.savedAt(lastSaved) : undefined}
       >
@@ -1620,36 +1613,15 @@ function EventWizardInner({
         state={successState}
       />
 
-      <AlertDialog open={leaveDialogOpen} onOpenChange={onLeaveDialogOpenChange}>
-        <AlertDialogContent mobileSheet={false}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Уйти из редактора?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Событие не опубликовано. Сохранить черновик на сервере или выйти без сохранения изменений?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="flex-col gap-2 sm:flex-row sm:justify-end">
-            <AlertDialogCancel type="button" disabled={leaveDialogBusy}>
-              Отмена
-            </AlertDialogCancel>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={leaveDialogBusy}
-              onClick={handleLeaveDiscard}
-            >
-              Не сохранять
-            </Button>
-            <Button variant="business"
-              type="button"
-              disabled={leaveDialogBusy}
-              onClick={() => void handleLeaveSaveDraft()}
-            >
-              {leaveDialogBusy ? "Сохранение..." : "Сохранить черновик"}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <LeaveEditorDialog
+        open={leaveDialogOpen}
+        onOpenChange={onLeaveDialogOpenChange}
+        title="Уйти из редактора?"
+        description="Событие не опубликовано. Сохранить черновик на сервере или выйти без сохранения изменений?"
+        busy={leaveDialogBusy}
+        onSaveDraft={() => void handleLeaveSaveDraft()}
+        onLeave={handleLeaveDiscard}
+      />
     </FormWizardShell>
   );
 }

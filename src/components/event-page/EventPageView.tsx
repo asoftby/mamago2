@@ -4,6 +4,8 @@ import "@/styles/event-page.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRegisterHeaderSaveAction, useSetPublicationIntent } from "@/contexts/PublicationIntentContext";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
+import { DiscussionsSection } from "@/features/discussions/DiscussionsSection";
+import { DISCUSSIONS_ENABLED } from "@/features/discussions/enabled";
 import { getAgeYearsFromBirthDate, matchesSelectedPersonaAudience } from "@/lib/discovery/audienceEligibility";
 import { formatCompactPrice } from "@/components/shared/PublicationPriceDisplay";
 import { childNameDative } from "@/lib/family/fitBadgeLabel";
@@ -33,11 +35,9 @@ import { EventDecisionPanel, EventHeading, formatSessionShort } from "./EventDec
 import { EventStickyActionBar } from "./EventStickyActionBar";
 import {
   bookingForSession,
-  bookingStateShortText,
-  bookingStateText,
-  MY_BOOKINGS_HREF,
   pickDisplayedBooking,
   type OwnEventBooking,
+  toBookedState,
 } from "@/lib/event/ownEventBooking";
 import { EventSimpleBookingModal } from "./EventSimpleBookingModal";
 import { SimilarEventsList } from "./SimilarEventsList";
@@ -127,17 +127,7 @@ export function EventPageView({
     () => (isAuthenticated ? pickDisplayedBooking(ownBookings, new Date()) : null),
     [isAuthenticated, ownBookings],
   );
-  const bookedState = useMemo(
-    () =>
-      displayedBooking
-        ? {
-            text: bookingStateText(displayedBooking),
-            shortText: bookingStateShortText(displayedBooking),
-            href: MY_BOOKINGS_HREF,
-          }
-        : null,
-    [displayedBooking],
-  );
+  const bookedState = useMemo(() => (displayedBooking ? toBookedState(displayedBooking) : null), [displayedBooking]);
   const getSessionBooking = useCallback(
     (sessionId: string) => (isAuthenticated ? bookingForSession(ownBookings, sessionId) : null),
     [isAuthenticated, ownBookings],
@@ -541,6 +531,14 @@ export function EventPageView({
 
             {publicReviews}
 
+            {DISCUSSIONS_ENABLED ? (
+              <DiscussionsSection
+                embedded
+                guest={!isAuthenticated}
+                place={{ name: data.title, caption: data.venue?.name ?? data.categoryLabel ?? null, rating: null }}
+              />
+            ) : null}
+
             <FaqSection items={data.faqItems} className="!border-t-0" />
 
             <SimilarEventsList
@@ -594,6 +592,7 @@ export function EventPageView({
           eventTitle={data.title}
           eventImageUrl={data.media?.posterUrl}
           eventVenue={data.venue?.name}
+          eventAddress={data.venue?.address}
           eventCategory={data.categoryLabel}
           priceLabel={data.priceLabel}
           booking={data.cta.simpleBooking}

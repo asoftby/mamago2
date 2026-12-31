@@ -1,9 +1,8 @@
+import { EVENT_WIZARD_STEPS } from "@/components/business/wizard/event/eventWizardSteps.config";
 import {
-  EVENT_WIZARD_STEPS,
-  TOTAL_CONTENT_STEPS,
-} from "@/components/business/wizard/event/eventWizardSteps.config";
-
-const TOTAL_INCLUDING_REVIEW = TOTAL_CONTENT_STEPS + 1;
+  eventGroupOfStep,
+  TOTAL_EVENT_WIZARD_STEPS as TOTAL_INCLUDING_REVIEW,
+} from "@/components/business/wizard/event/groups";
 
 /**
  * Число (1…N) или ключ шага (`basics`, `media`, `review` …) из query `?step=`.
@@ -17,13 +16,9 @@ export function parseEventEditorStepQuery(q: string | null): number | null {
   }
   const lower = trimmed.toLowerCase();
   const found = EVENT_WIZARD_STEPS.find((s) => s.key === lower);
-  if (found) return found.id;
+  if (found) return eventGroupOfStep(found.id);
   if (lower === "review" || lower === "check" || lower === "final") {
     return TOTAL_INCLUDING_REVIEW;
   }
   return null;
-}
-
-export function totalEventWizardStepsIncludingReview(): number {
-  return TOTAL_INCLUDING_REVIEW;
 }

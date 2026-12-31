@@ -18,7 +18,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { CalendarRange, ChevronDown, Plus, Trash2 } from "lucide-react";
+import { CalendarRange, ChevronDown, Plus, Trash2 } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { CampSessionEntry, CampSessionKind, OfferFormData } from "../types";
 import {
@@ -76,7 +76,7 @@ export function Step4CampSchedule({ data, onChange, isEditable, v2 = false }: St
   return (
     <div className="space-y-8">
       <div className="space-y-1">
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">
+        <h2 className="t-section text-foreground">
           Смены лагеря
         </h2>
         <p className="text-sm text-muted-foreground leading-relaxed">
@@ -669,10 +669,10 @@ export function Step4CampSchedule({ data, onChange, isEditable, v2 = false }: St
           <div className="space-y-2">
             <WizardRichTextField
               label="Расписание дня"
-              helperText="Опционально: общий распорядок, если он одинаковый для всех смен."
+              helperText="Каждый пункт с новой строки, например: 08:00 Подъём. Если распорядок одинаковый для всех смен."
               value={data.campDaySchedule}
               onChange={(value) => onChange({ campDaySchedule: value })}
-              placeholder="Опционально: общий распорядок, если он одинаковый для всех смен"
+              placeholder="08:00 Подъём"
               disabled={!isEditable}
               minHeight={140}
             />

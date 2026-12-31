@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, X } from "@/components/icons/solar";
 
 const STEPS = [
   {
@@ -194,7 +194,7 @@ export function BusinessOnboardingTour({
       role="dialog"
       aria-label="Знакомство с бизнес-кабинетом mamaGo"
       aria-modal="false"
-      className="fixed bottom-4 right-4 z-[110] w-[calc(100%-2rem)] max-w-[440px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[22px] border border-[#ECE6DD] bg-white p-5 shadow-2xl sm:bottom-7 sm:right-7"
+      className="fixed bottom-[calc(var(--biz-bar,0px)+1rem)] right-4 z-[110] w-[calc(100%-2rem)] max-w-[440px] max-h-[calc(100dvh-var(--biz-bar,0px)-2rem)] overflow-y-auto rounded-[22px] border border-[#ECE6DD] bg-white p-5 shadow-2xl sm:bottom-7 sm:right-7"
     >
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs font-semibold uppercase tracking-wider text-[#6F675F]">
@@ -204,7 +204,7 @@ export function BusinessOnboardingTour({
           <X className="h-4 w-4" />
         </button>
       </div>
-      <h3 className="mt-3 text-lg font-semibold text-[#141210]">{STEPS[index].title}</h3>
+      <h3 className="t-card mt-3 text-[#141210]">{STEPS[index].title}</h3>
       <p className="mt-2 text-sm leading-relaxed text-[#5C544B]">{STEPS[index].description}</p>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         <button type="button" onClick={() => finish("tour_skip")} className="text-sm text-[#6F675F] hover:text-[#141210]">

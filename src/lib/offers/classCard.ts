@@ -8,6 +8,7 @@ import {
   classPriceFrom, classTariffLabel, formatClassAges, formatClassDays, formatExperience, isFreeTrial, pluralRu, tariffPriceNumber,
 } from "./classDisplay";
 import type { ClassTariffKind } from "./offerClassSchedule";
+import type { ClassSlot } from "./classUpcoming";
 
 export type ClassLessonFormat = "OFFLINE" | "ONLINE" | "HYBRID";
 const FORMAT_LABELS: Record<ClassLessonFormat, string> = { OFFLINE: "Офлайн", ONLINE: "Онлайн", HYBRID: "Офлайн и онлайн" };
@@ -40,6 +41,10 @@ export interface ClassCardGroup {
   teachers: ClassCardTeacher[];
   tariffs: ClassCardTariff[];
   priceFrom: string;
+  ageGroups: string[];
+  durationMin: number | null;
+  /** Ближайшие занятия; пусто, если расписания нет. */
+  upcoming: ClassSlot[];
   /** Группа только для взрослых: ребёнка в заявке не спрашиваем. */
   adultOnly: boolean;
 }
@@ -61,6 +66,8 @@ export interface ClassCard {
   description: string;
   groups: ClassCardGroup[];
   priceFrom: string;
+  /** One-time activity has published sessions, including elapsed/cancelled ones. */
+  hasPublishedSchedule?: boolean;
   action: ClassCardAction;
   externalUrl: string | null;
   /** Есть только у опубликованного занятия с отзывами. */
@@ -91,6 +98,7 @@ export interface ClassCardSource {
     durationMin: number | null;
     capacity: number | null;
     period: { from: string | null; to: string | null } | null;
+    upcoming?: ClassSlot[];
     tariffs: ReadonlyArray<{
       id: string; kind?: ClassTariffKind | null; title: string; price: string;
       periodDays?: number | null; visitsCount?: number | null;
@@ -98,6 +106,9 @@ export interface ClassCardSource {
   }>;
   /** Подписи ближайших дат разового занятия. */
   dates: readonly string[];
+  /** Те же даты разового занятия для выбора в заявке. */
+  upcoming?: ClassSlot[];
+  hasPublishedSchedule?: boolean;
   /** Цена разового занятия, если она не лежит в тарифах группы. */
   singlePrice: string;
   teachers: ReadonlyArray<{
@@ -178,6 +189,9 @@ export function buildClassCard(source: ClassCardSource): ClassCard {
         freeTrial: isFreeTrial(tariff),
       })),
       priceFrom: classPriceFrom(priced),
+      ageGroups: [...group.ageGroups],
+      durationMin: group.durationMin,
+      upcoming: group.upcoming ?? [],
       adultOnly: group.ageGroups.length > 0 && group.ageGroups.every((age) => age === ADULT_AGE_GROUP),
     };
   });
@@ -197,6 +211,9 @@ export function buildClassCard(source: ClassCardSource): ClassCard {
       teachers: teachers.map(toTeacher),
       tariffs: [],
       priceFrom: source.singlePrice,
+      ageGroups: [...ages],
+      durationMin: null,
+      upcoming: source.upcoming ?? [],
       adultOnly: ages.length > 0 && ages.every((age) => age === ADULT_AGE_GROUP),
     });
   }
@@ -217,6 +234,7 @@ export function buildClassCard(source: ClassCardSource): ClassCard {
     description: source.description.trim(),
     groups,
     priceFrom: single ? source.singlePrice : classPriceFrom(allTariffs),
+    ...(single ? { hasPublishedSchedule: source.hasPublishedSchedule ?? Boolean(source.upcoming?.length) } : {}),
     action: source.action,
     externalUrl: source.externalUrl,
   };

@@ -19,20 +19,22 @@ type Props = PublicOfferHeroProps & {
   onItemCta: (itemId: string) => void;
   /** Группы занятия; вместо общего блока расписания. */
   classGroupsSlot?: ReactNode;
+  /** Цены групп уже показаны в `classGroupsSlot`: общий прайс не повторяем. */
+  classPricesShown?: boolean;
   /** «Где» and reviews, supplied by the page so they sit in the reading column. */
   afterAbout?: ReactNode;
 };
 
 /** Adapts existing presentation data only. No booking, save or CTA policy lives here. */
 export function PublicOfferContent(props: Props) {
-  const { data, onShiftCta, onSaveShift, onItemCta, classGroupsSlot } = props;
+  const { data, onShiftCta, onSaveShift, onItemCta, classGroupsSlot, classPricesShown = false } = props;
   const description =
     data.about?.filter(isRichTextMeaningful).join("\n") ||
     data.description ||
     "";
   const priceData = parsePriceData(data.pricing.rawPriceItems);
   const showTariffs = publicOfferShowsPaidPrices(data.pricing);
-  const priceItems = !showTariffs
+  const priceItems = !showTariffs || classPricesShown
     ? []
     : priceData.items.length
       ? priceData.items
@@ -66,7 +68,7 @@ export function PublicOfferContent(props: Props) {
       )}
       {classGroupsSlot}
       {isRichTextMeaningful(description) && (
-        <EventBlock title="О предложении">
+        <EventBlock title={classGroupsSlot ? "Что будет" : "О предложении"}>
           <EventRichDescription htmlContent={description} collapsedHeight={264} appearance="plain" />
         </EventBlock>
       )}
@@ -132,7 +134,7 @@ export function PublicOfferContent(props: Props) {
       isRichTextMeaningful(priceDetails) ||
       priceData.note.trim() ||
       (showTariffs && data.pricing.discounts?.length) ? (
-        <EventBlock title="Сколько стоит">
+        <EventBlock title={classPricesShown ? "Условия оплаты" : "Сколько стоит"}>
           <PriceListBlock items={priceItems} note={priceData.note} showHeader={false} />
           {isRichTextMeaningful(priceDetails) && <RichContentRenderer html={priceDetails} />}
           {showTariffs &&

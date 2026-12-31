@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode } from "react";
-import { AlertCircle, CheckCircle2, Info, Loader2, SearchX } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info, Loader2, SearchX } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 

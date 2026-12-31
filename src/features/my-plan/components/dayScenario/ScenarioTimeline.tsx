@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment } from "react";
-import { ArrowLeftRight, Car, ChevronRight, Footprints, Lock, X } from "lucide-react";
+import { ArrowLeftRight, Car, ChevronRight, Footprints, Lock, X } from "@/components/icons/solar";
 import { PLAN_FOCUS } from "../v3/planChipStyles";
 import { formatTime, itemNotes, legLabel, metaLine, type DraftItem } from "../../lib/dayScenarioUi/model";
 

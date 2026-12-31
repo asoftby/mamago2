@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Loader2, X, CheckCircle2 } from "lucide-react";
+import { Loader2, X, CheckCircle2 } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { EventLocationSearchInput } from "./EventLocationSearchInput";
 import { EventLocationMapModal } from "./EventLocationMapModal";

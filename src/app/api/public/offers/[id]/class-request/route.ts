@@ -11,6 +11,8 @@ const requestSchema = z.object({
   childId: z.string().trim().min(1).max(128).optional(),
   childName: z.string().trim().max(80).optional(),
   childAge: z.number().int().min(0).max(18).optional(),
+  requestedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  requestedTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   customerName: z.string().trim().min(1).max(150),
   customerPhone: z.string().trim().min(7).max(20),
   customerEmail: z.string().trim().email().max(200).optional(),

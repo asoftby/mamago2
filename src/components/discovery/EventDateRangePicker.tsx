@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays } from "@/components/icons/solar";
 import { Calendar } from "@/components/ui/calendar";
 import { Chip } from "@/components/ui/Chip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";

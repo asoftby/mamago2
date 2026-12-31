@@ -64,7 +64,7 @@ export async function GET(request: Request) {
         OR: [{ isActive: true, startsAt: { not: null }, endsAt: { not: null } },
           ...(selectedOccasionId ? [{ id: selectedOccasionId }] : [])],
       },
-      select: { id: true, name: true, startsAt: true, endsAt: true, isActive: true },
+      select: { id: true, name: true, slug: true, startsAt: true, endsAt: true, isActive: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
   ]);
@@ -85,7 +85,7 @@ export async function GET(request: Request) {
       slug: c.slug,
     })),
     occasions: occasions.map((occasion) => ({
-      id: occasion.id, label: occasion.name, isActive: occasion.isActive,
+      id: occasion.id, slug: occasion.slug, label: occasion.name, isActive: occasion.isActive,
       startsAt: occasion.startsAt?.toISOString() ?? null,
       endsAt: occasion.endsAt?.toISOString() ?? null,
     })),

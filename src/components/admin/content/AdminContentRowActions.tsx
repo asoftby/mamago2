@@ -11,7 +11,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Trash2,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import {
@@ -340,7 +340,7 @@ export function AdminContentRowActions({
                               )}
                               : {item.count}
                             </span>
-                            <span className="text-[10px] uppercase tracking-wide text-amber-700">
+                            <span className="text-xs uppercase tracking-wide text-amber-700">
                               блокирует удаление
                             </span>
                           </li>

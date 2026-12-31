@@ -42,7 +42,7 @@ export function CityHomeGeneralEvents({
       <div key={activity.id} className={HOME_CARD_SHELL}>
         <AnalyticsCardViewTracker entityType="EVENT" entityId={activity.id} vertical="CITY" citySlug={citySlug}
           threshold={0.5} dwellMs={1000} meta={{ section: "afisha", exposureId: activity.exposureId ?? null }}>
-          <EventCard {...activityMockToEventCard(activity, citySlug)} cta={null} coverRatio="1/1"
+          <EventCard {...activityMockToEventCard(activity, citySlug)} cta={null}
             imageSizes={HOME_CARD_IMAGE_SIZES} imagePriority={index < 2} />
         </AnalyticsCardViewTracker>
       </div>

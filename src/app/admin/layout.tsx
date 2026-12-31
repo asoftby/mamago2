@@ -1,13 +1,14 @@
 import { ProfileUserProvider } from "@/components/account/ProfileUserContext";
+import { AdminCrumbs } from "@/components/admin/AdminCrumbs";
 import type { Metadata } from "next";
 import React from "react";
+import { AdminBottomNav } from "@/components/admin/AdminBottomNav";
 import { AdminHeader } from "@/components/admin/AdminHeader";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getModerationNavCounts } from "@/lib/admin/getModerationNavCounts";
 import { getB2bPendingVerificationCount } from "@/lib/admin/getB2bPendingVerificationCount";
 import { getImportPendingReviewCount } from "@/lib/admin/getImportPendingReviewCount";
-import { getReviewsPendingCount } from "@/lib/admin/getReviewsPendingCount";
 import type { ModerationNavCounts } from "@/lib/admin/moderationSidebarConfig";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -76,18 +77,16 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   let moderationCounts: ModerationNavCounts = EMPTY_MODERATION_COUNTS;
   let b2bPendingVerificationCount = 0;
   let importPendingReviewCount = 0;
-  let reviewsPendingCount = 0;
   let buildInfo = getBuildInfo();
   try {
-    const [counts0, counts1, counts2, counts3, currentReleaseVersion] = await Promise.all([
+    const [counts0, counts1, counts2, currentReleaseVersion] = await Promise.all([
       getModerationNavCounts(),
       getB2bPendingVerificationCount(),
       getImportPendingReviewCount(),
-      getReviewsPendingCount(),
       getCurrentAppVersion(),
     ]);
-    [moderationCounts, b2bPendingVerificationCount, importPendingReviewCount, reviewsPendingCount] =
-      [counts0, counts1, counts2, counts3];
+    [moderationCounts, b2bPendingVerificationCount, importPendingReviewCount] =
+      [counts0, counts1, counts2];
     buildInfo = { ...buildInfo, currentReleaseVersion };
   } catch (e) {
     console.error("admin layout: counts failed:", e);
@@ -96,18 +95,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <BackofficeProviders>
       <NotificationSurfaceBootstrap surface="admin" />
-      <div className="min-h-screen bg-gray-50 font-sans antialiased">
+      <div data-admin-cabinet className="biz-cabinet min-h-screen bg-white font-sans antialiased max-lg:has-[[data-biz-bottom-bar]]:[--biz-bar:calc(65px+max(0.5rem,env(safe-area-inset-bottom)))]">
         {/* Global Header */}
         <AdminHeader
           userEmail={user.email || undefined}
-          role={user.role}
           userDisplayName={user.displayName}
           hasApprovedBusinessProfile={hasApprovedBusinessProfile}
-          moderationCounts={moderationCounts}
-          b2bPendingVerificationCount={b2bPendingVerificationCount}
-          importPendingReviewCount={importPendingReviewCount}
-          reviewsPendingCount={reviewsPendingCount}
-          buildInfo={buildInfo}
         />
 
         {/* Two-column layout: Sidebar + Content */}
@@ -119,22 +112,29 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               moderationCounts={moderationCounts}
               b2bPendingVerificationCount={b2bPendingVerificationCount}
               importPendingReviewCount={importPendingReviewCount}
-              reviewsPendingCount={reviewsPendingCount}
               buildInfo={buildInfo}
             />
           </div>
 
           {/* Right Content Area — min-w-0 чтобы flex не раздувал ширину по таблице; скролл остаётся внутри страниц */}
           <main className="min-w-0 flex-1 w-full lg:w-auto">
-            <div className="mx-auto w-full min-w-0 max-w-[1400px]">
+            <div className="mx-auto w-full min-w-0 max-w-[1400px] pb-[var(--biz-bar,0px)]">
               <ProfileUserProvider
                 user={{ id: user.id, email: user.email ?? "", role: user.role, displayName: user.displayName, hasApprovedBusinessProfile }}
               >
+                <AdminCrumbs />
                 {children}
               </ProfileUserProvider>
             </div>
           </main>
         </div>
+
+        <AdminBottomNav
+          role={user.role}
+          moderationCounts={moderationCounts}
+          b2bPendingVerificationCount={b2bPendingVerificationCount}
+          importPendingReviewCount={importPendingReviewCount}
+        />
       </div>
     </BackofficeProviders>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Upload, X, Loader2 } from "lucide-react";
+import { Upload, X, Loader2 } from "@/components/icons/solar";
 import { useImageUpload, type UploadedImage } from "@/hooks/useImageUpload";
 import { toast } from "@/lib/toast";
 import {

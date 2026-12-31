@@ -6,7 +6,7 @@ import { PageType, PageStatus, PageVisibility } from "@prisma/client";
 import { toast } from "sonner";
 import { generateSlugFromTitle } from "@/lib/pages/validation";
 import { getPagePublicPath, getPagePublicUrl } from "@/lib/pagePublicUrl";
-import { Save, Eye, Archive, X } from "lucide-react";
+import { Save, Eye, Archive, X } from "@/components/icons/solar";
 
 type PageFormProps = {
   mode: "create" | "edit";
@@ -144,7 +144,7 @@ export function PageForm({ mode, pageId, initialData }: PageFormProps) {
       <div className="lg:col-span-2 space-y-6">
         {/* Basic Info */}
         <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
-          <h2 className="text-lg font-semibold text-gray-900">Основное</h2>
+          <h2 className="t-section text-gray-900">Основное</h2>
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -230,7 +230,7 @@ export function PageForm({ mode, pageId, initialData }: PageFormProps) {
 
         {/* Content */}
         <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
-          <h2 className="text-lg font-semibold text-gray-900">Контент</h2>
+          <h2 className="t-section text-gray-900">Контент</h2>
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Текст страницы</label>
@@ -249,7 +249,7 @@ export function PageForm({ mode, pageId, initialData }: PageFormProps) {
 
         {/* SEO */}
         <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
-          <h2 className="text-lg font-semibold text-gray-900">SEO</h2>
+          <h2 className="t-section text-gray-900">SEO</h2>
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">SEO Title</label>
@@ -290,7 +290,7 @@ export function PageForm({ mode, pageId, initialData }: PageFormProps) {
       <div className="space-y-6">
         {/* Actions */}
         <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-3">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Действия</h2>
+          <h2 className="t-section text-gray-900 mb-4">Действия</h2>
 
           <button
             onClick={() => handleSubmit(false)}
@@ -347,7 +347,7 @@ export function PageForm({ mode, pageId, initialData }: PageFormProps) {
         {/* Info */}
         {mode === "edit" && initialData && (
           <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-3">
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Информация</h2>
+            <h2 className="t-section text-gray-900 mb-4">Информация</h2>
 
             <div>
               <p className="text-xs text-gray-500">Статус</p>

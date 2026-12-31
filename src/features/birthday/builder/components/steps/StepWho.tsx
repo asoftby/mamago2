@@ -5,6 +5,7 @@ import type { BirthdayBuilderWithGate } from "../../hooks/useBirthdayBuilderWith
 import type { BirthdayAgeSignalsState } from "../../hooks/useBirthdayAgeSignals";
 import type { BirthdayGuestsGroup } from "../../../types/birthday";
 import { PartyForChildSection } from "../PartyForChildSection";
+import { PARTY_THEME_LABELS } from "../../lib/themeInterestMatch";
 
 const GUESTS_OPTIONS: { value: BirthdayGuestsGroup; label: string }[] = [
   { value: "up5", label: "до 5" },
@@ -36,7 +37,7 @@ interface Props {
 
 export function StepWho({ builder, ageSignals }: Props) {
   const { state, setBasics } = builder;
-  const { guestsGroup } = state.quiz;
+  const { guestsGroup, theme } = state.quiz;
 
   return (
     <div>
@@ -56,6 +57,17 @@ export function StepWho({ builder, ageSignals }: Props) {
               onClick={() => setBasics({ guestsGroup: guestOption.value })}
             >
               {guestOption.label} детей
+            </Chip>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ marginTop: 28 }}>
+        <span className={STEP_SECTION_TITLE}>Тематика</span>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {PARTY_THEME_LABELS.map(([value, label]) => (
+            <Chip key={value} active={theme === value} onClick={() => setBasics({ theme: value, themeSelectionSource: "manual" })}>
+              {label}
             </Chip>
           ))}
         </div>

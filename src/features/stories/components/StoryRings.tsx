@@ -103,7 +103,7 @@ export function StoryRings({ stories }: StoryRingsProps) {
             {firstStoryTitle ? (
               <div className="space-y-1">
                 <p className="text-base font-normal text-white">{NEXT_STORY_LEAD}</p>
-                <h2 className="text-2xl font-semibold tracking-[-0.015em]">{firstStoryTitle}</h2>
+                <h2 className="t-window">{firstStoryTitle}</h2>
               </div>
             ) : null}
           </div>
@@ -113,7 +113,7 @@ export function StoryRings({ stories }: StoryRingsProps) {
         <div role="dialog" aria-modal="true" aria-label={isFinalStory ? "Все истории просмотрены" : "Следующая тема"} className="fixed inset-0 z-[110] flex flex-col items-center justify-center bg-black/85 px-6 text-center text-white">
           {isFinalStory ? (
             <>
-              <h2 className="text-2xl font-semibold tracking-[-0.015em]">{ALL_STORIES_SEEN_TITLE}</h2>
+              <h2 className="t-window">{ALL_STORIES_SEEN_TITLE}</h2>
               <button type="button" onClick={close} className="absolute bottom-[max(32px,env(safe-area-inset-bottom))] left-6 right-6 mx-auto min-h-12 max-w-sm rounded-full bg-white px-5 font-semibold text-[#141210]">Закрыть</button>
             </>
           ) : (
@@ -121,7 +121,7 @@ export function StoryRings({ stories }: StoryRingsProps) {
               <p className="text-sm text-white/60">Вы просмотрели {storySeenLabel(activeStory)}</p>
               <div className="space-y-1">
                 <p className="text-base font-normal text-white">{NEXT_STORY_LEAD}</p>
-                <h2 className="text-2xl font-semibold tracking-[-0.015em]">{storyNextLabel(nextStory)}</h2>
+                <h2 className="t-window">{storyNextLabel(nextStory)}</h2>
               </div>
             </div>
           )}

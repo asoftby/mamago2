@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, Building2, CreditCard, Mail, User } from "lucide-react";
+import { X, Building2, CreditCard, Mail, User } from "@/components/icons/solar";
 import type { BillingProfile, BillingProfileFormData } from "@/types/billing";
 import { toast } from "sonner";
 
@@ -55,15 +55,15 @@ export function RequisitesEditModal({
 
   return (
     <div 
-      className="biz-sheet fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
+      className="biz-sheet fixed inset-0 z-50 flex items-end justify-center bg-black/50 lg:items-center lg:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="requisites-modal-title"
     >
-      <div className="bg-white rounded-[22px] shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-[22px] shadow-2xl max-w-2xl w-full max-lg:!max-w-none max-lg:!rounded-b-none max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="sticky top-0 bg-white border-b border-[#ECE6DD] px-6 py-4 flex items-center justify-between">
-          <h2 id="requisites-modal-title" className="text-xl font-bold text-[#141210]">
+          <h2 id="requisites-modal-title" className="t-window text-[#141210]">
             {profile ? "Редактировать реквизиты" : "Заполнить реквизиты"}
           </h2>
           <button
@@ -81,7 +81,7 @@ export function RequisitesEditModal({
           <div>
             <div className="flex items-center gap-2 mb-4">
               <Building2 className="w-5 h-5 text-[#3A342E]" />
-              <h3 className="text-base font-semibold text-[#141210]">
+              <h3 className="t-card text-[#141210]">
                 Компания
               </h3>
             </div>
@@ -134,7 +134,7 @@ export function RequisitesEditModal({
           <div>
             <div className="flex items-center gap-2 mb-4">
               <CreditCard className="w-5 h-5 text-[#3A342E]" />
-              <h3 className="text-base font-semibold text-[#141210]">
+              <h3 className="t-card text-[#141210]">
                 Банковские реквизиты
               </h3>
             </div>
@@ -185,7 +185,7 @@ export function RequisitesEditModal({
           <div>
             <div className="flex items-center gap-2 mb-4">
               <Mail className="w-5 h-5 text-[#3A342E]" />
-              <h3 className="text-base font-semibold text-[#141210]">
+              <h3 className="t-card text-[#141210]">
                 Контакт для документов
               </h3>
             </div>
@@ -236,7 +236,7 @@ export function RequisitesEditModal({
           <div>
             <div className="flex items-center gap-2 mb-4">
               <User className="w-5 h-5 text-[#3A342E]" />
-              <h3 className="text-base font-semibold text-[#141210]">
+              <h3 className="t-card text-[#141210]">
                 Подписант
               </h3>
             </div>

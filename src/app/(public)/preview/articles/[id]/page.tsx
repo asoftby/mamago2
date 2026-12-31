@@ -8,7 +8,7 @@ import { ArticleMvpView } from "@/components/article/mvp/ArticleMvpView";
 import { BreakingNewsView } from "@/components/article/mvp/BreakingNewsView";
 import { ArticlePreviewBar } from "@/components/article/mvp/ArticlePreviewBar";
 import { Button } from "@/components/ui/button";
-import { PencilLine } from "lucide-react";
+import { PencilLine } from "@/components/icons/solar";
 
 export const metadata: Metadata = {
   title: "Предпросмотр статьи",
@@ -47,7 +47,7 @@ export default async function ArticlePreviewPage({
         <Button
           asChild
           size="sm"
-          className="fixed bottom-4 right-4 z-50 h-11 rounded-full bg-amber-800 px-5 text-white shadow-lg shadow-amber-900/20 hover:bg-amber-900"
+          className="fixed bottom-4 right-4 z-50 h-11 rounded-full bg-[#6F675F] px-5 text-white shadow-none hover:bg-[#433E39]"
         >
           <Link href={editHref}>
             <PencilLine className="mr-2 h-4 w-4" aria-hidden />

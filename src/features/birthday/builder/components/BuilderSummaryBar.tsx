@@ -2,17 +2,7 @@
 
 import { BelarusianRubleIcon } from "@/components/icons/BelarusianRubleIcon";
 import type { BirthdayBuilderState, BuilderStep } from "../types/builder";
-
-const MONTHS_RU = [
-  "январь","февраль","март","апрель","май","июнь",
-  "июль","август","сентябрь","октябрь","ноябрь","декабрь",
-];
-
-function fmtDate(key: string | null): string | null {
-  if (!key) return null;
-  const [, m, d] = key.split("-").map(Number);
-  return `${d} ${MONTHS_RU[m]?.slice(0, 3)}`;
-}
+import { formatPartyDates } from "../lib/partyDate";
 
 const GUESTS_LABELS: Record<string, string> = {
   up5: "до 5",
@@ -79,9 +69,7 @@ export function BuilderSummaryBar({
 
   const showBack = currentStep !== "when";
 
-  const dateText = dateRangeFrom
-    ? `${fmtDate(dateRangeFrom)}${dateRangeTo ? ` — ${fmtDate(dateRangeTo)}` : ""}`
-    : null;
+  const dateText = formatPartyDates(dateRangeFrom, dateRangeTo);
 
   const parts: string[] = [];
   if (partyForChild) parts.push(`${partyForChild.name}`);
@@ -158,7 +146,7 @@ export function BuilderSummaryBar({
                   fontWeight: overBudget ? 700 : 500,
                 }}
               >
-                {priceIsFrom ? "От " : ""}{Math.round(totalPrice)} <BelarusianRubleIcon />{unknownCount > 0 ? ` + ${unknownCount} по запросу` : ""}{overBudget ? " · превышен бюджет" : ""}
+                {priceIsFrom ? "от " : ""}{Math.round(totalPrice)} <BelarusianRubleIcon size="text" />{unknownCount > 0 ? ` + ${unknownCount} по запросу` : ""}{overBudget ? " · превышен бюджет" : ""}
               </span>
             </span>
           )}

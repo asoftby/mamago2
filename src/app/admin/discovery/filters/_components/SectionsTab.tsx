@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
-import { ChevronUp, ChevronDown, Trash2 } from "lucide-react";
+import { ChevronUp, ChevronDown, Trash2 } from "@/components/icons/solar";
 import {
   DiscoveryTaxonomyTable,
   DiscoveryEmptyState,
@@ -190,7 +190,7 @@ export function SectionsTab() {
       {/* Table */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-gray-900">
+          <h3 className="t-card text-gray-900">
             Фильтры раздела:{" "}
             <span className="font-normal text-gray-600">{currentLabel}</span>
           </h3>

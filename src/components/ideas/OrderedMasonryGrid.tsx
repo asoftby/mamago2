@@ -49,15 +49,15 @@ function readPersistedLayout(key: string, columns: number): MasonryLayout | null
   try {
     const raw = window.sessionStorage.getItem(key);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { columns?: unknown; columnKeys?: unknown };
-    if (parsed.columns !== columns || !Array.isArray(parsed.columnKeys)) return null;
+    const parsed = JSON.parse(raw) as { columns?: unknown; columnKeys?: unknown; order?: unknown };
+    if (parsed.columns !== columns || !Array.isArray(parsed.columnKeys) || !Array.isArray(parsed.order)) return null;
     const columnKeys = (parsed.columnKeys as unknown[]).map((keys) =>
       Array.isArray(keys) ? keys.filter((k): k is string => typeof k === "string") : [],
     );
     if (columnKeys.length !== columns) return null;
     const assignment = new Map<string, number>();
     columnKeys.forEach((keys, column) => keys.forEach((k) => assignment.set(k, column)));
-    return { columns, assignment, columnKeys };
+    return { columns, assignment, columnKeys, order: (parsed.order as unknown[]).filter((k): k is string => typeof k === "string") };
   } catch {
     return null;
   }
@@ -65,7 +65,7 @@ function readPersistedLayout(key: string, columns: number): MasonryLayout | null
 
 function writePersistedLayout(key: string, layout: MasonryLayout) {
   try {
-    window.sessionStorage.setItem(key, JSON.stringify({ columns: layout.columns, columnKeys: layout.columnKeys }));
+    window.sessionStorage.setItem(key, JSON.stringify({ columns: layout.columns, columnKeys: layout.columnKeys, order: layout.order }));
   } catch {
     // Storage may be unavailable (private mode); layout still works.
   }
@@ -134,15 +134,13 @@ export function OrderedMasonryGrid({
         !stored &&
         sameColumns &&
         inputs.length === current.assignment.size &&
-        inputs.every((input) => current.assignment.has(input.key));
+        inputs.every((input, index) => current.order[index] === input.key);
       if (unchanged) return current;
-      const keys = new Set(inputs.map((input) => input.key));
-      const removed = [...current.assignment.keys()].some((key) => !keys.has(key));
       const width = containerRef.current?.getBoundingClientRect().width || SSR_CONTAINER_WIDTH_PX;
       return layoutMasonry(
         inputs.map((input) => ({ ...input, textHeight: textHeightRef.current })),
         { ...config, columnWidth: masonryColumnWidth(width, config) },
-        stored ?? (sameColumns && !removed ? current : null),
+        stored ?? current,
       );
     });
   }, [config, inputs, hydrated, persistKey]);

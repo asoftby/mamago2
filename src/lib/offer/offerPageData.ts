@@ -1,4 +1,6 @@
 import prisma from "@/lib/prisma";
+import { partyOfferFacts } from "@/lib/offer/partyOfferFacts";
+import { parseCampDaySchedule } from "@/lib/offer/campDaySchedule";
 import { formatPartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import { isPartyCategoryFieldsEnabled } from "@/lib/offers/partyCategoryFields";
 import type { Prisma } from "@prisma/client";
@@ -37,7 +39,7 @@ interface GetOfferPageDataParams {
 }
 
 const offerPageInclude = {
-  offerBooking: { select: { externalKind: true, externalUrl: true } },
+  offerBooking: { select: { externalKind: true, externalUrl: true, leadTimeHours: true, maxExtensionHours: true, extensionHourPriceByn: true } },
   openingHours: { include: { rules: { include: { intervals: true } }, exceptions: true } },
   place: {
     include: {
@@ -280,14 +282,16 @@ async function buildOfferPageDataFromOffer(
       orderBy: [{ position: "asc" }, { id: "asc" }],
       select: packageAddonSelect,
       take: 60,
-    }).then((rows) => ({
-      included: projectPackageIncludedItems(rows, offer.details),
-      addons: projectPackageAddons(offer.id, offer.currency, rows, offer.details).packageAddons
-        .map((addon) => ({
-          id: addon.id, title: addon.title,
-          priceDeltaLabel: packageAddonDeltaLabel(addon.priceDeltaByn, addon.maxQuantity),
+    }).then((rows) => {
+      const catalogue = projectPackageAddons(offer.id, offer.currency, rows, offer.details);
+      return {
+        included: projectPackageIncludedItems(rows, offer.details),
+        revision: catalogue.packageAddonRevision,
+        addons: catalogue.packageAddons.map((addon) => ({
+          ...addon, priceDeltaLabel: packageAddonDeltaLabel(addon.priceDeltaByn, addon.maxQuantity),
         })),
-    }))
+      };
+    })
     : undefined;
 
   const selectedCampCharacteristics =
@@ -386,6 +390,8 @@ async function buildOfferPageDataFromOffer(
       : offer.campProgramType || (offer.kind === "SERVICE" ? "Групповые занятия" : "Услуга") },
   ];
   
+  if (partyProductType) metaGrid.push(...partyOfferFacts(offer));
+
   // Add duration if available
   if (offer.campSessionDuration) {
     metaGrid.push({ id: "duration", label: "Длительность", value: offer.campSessionDuration });
@@ -516,6 +522,12 @@ async function buildOfferPageDataFromOffer(
     openingHours,
     partyBuilderHref: partyOrderHref,
     ...(partyServiceDetails.length > 0 ? { partyServiceDetails } : {}),
+    // Только названные поля: в details есть и служебные.
+    ...(partyProductType && offer.details ? { partyTexts: Object.fromEntries(
+      (["program", "included", "note", "prepaymentTerms", "cancellationTerms"] as const)
+        .map((key) => [key, (offer.details as Record<string, unknown>)[key]])
+        .filter(([, value]) => typeof value === "string"),
+    ) as OfferPageData["partyTexts"] } : {}),
     ...(packageComposition && (packageComposition.included.length || packageComposition.addons.length)
       ? { packageComposition } : {}),
     hasPrimaryAction: partyOrderHref ? true : offer.bookingMode !== "NONE" &&
@@ -555,6 +567,8 @@ async function buildOfferPageDataFromOffer(
       type: offerType === "CAMP" ? "shifts" : "classes",
       items: scheduleItems,
     } : undefined,
+
+    daySchedule: offerType === "CAMP" ? parseCampDaySchedule(offer.campDaySchedule) : undefined,
 
     accommodation: offerType === "CAMP" ? {
       provided: !!offer.accommodationProvided,

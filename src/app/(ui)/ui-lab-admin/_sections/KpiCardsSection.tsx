@@ -1,6 +1,6 @@
 import { SectionWrapper } from "../_components/SectionWrapper";
 import { PatternBlock } from "../_components/PatternBlock";
-import { DollarSign, Users, AlertTriangle, TrendingUp } from "lucide-react";
+import { DollarSign, Users, AlertTriangle, TrendingUp } from "@/components/icons/solar";
 
 export function KpiCardsSection() {
   return (

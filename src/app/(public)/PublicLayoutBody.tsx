@@ -149,9 +149,9 @@ export function PublicLayoutBody({ children, legalLinks }: {
         </div>
       )}
 
-      {/* When the plan pill is mounted, beta tip rides in MobilePlanBottomStack (shared scroll). */}
+      {/* With the bottom bar mounted, the beta tip rides in MobilePlanBottomStack (shared scroll). */}
       {!hideBottomBar && !hasMobilePlanWidget ? (
-        <BetaTipMobile dockAbovePlan={false} />
+        <BetaTipMobile aboveBar={false} />
       ) : null}
     </>
   );

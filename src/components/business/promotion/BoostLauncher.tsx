@@ -30,8 +30,8 @@ const days = (n: number) => (n === 1 ? "1 день" : n < 5 ? `${n} дня` : `$
 const keyOf = (item: BoostTarget) => `${item.publicationType}:${item.id}`;
 const nextFreeLabel = (iso: string) =>
   new Intl.DateTimeFormat("ru-BY", { timeZone: "Europe/Minsk", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
-const SOFT = "flex h-12 w-full items-center justify-center rounded-full bg-[#F6F1E9] text-[16px] font-semibold text-[#141210] disabled:opacity-50";
-const PRIMARY = "flex h-12 w-full items-center justify-center rounded-full bg-brand text-[16px] font-semibold text-white disabled:opacity-50";
+const SOFT = "flex h-12 w-full items-center justify-center rounded-full bg-[#F6F1E9] text-base font-semibold text-[#141210] disabled:opacity-50";
+const PRIMARY = "flex h-12 w-full items-center justify-center rounded-full bg-brand text-base font-semibold text-white disabled:opacity-50";
 
 export function BoostLauncher({
   target,
@@ -96,7 +96,7 @@ export function BoostPanel({ target, onBought }: { target?: BoostTarget; onBough
     ? data.publications.filter((item) => keyOf(item) === keyOf(target))
     : data.publications.filter((item) => !item.endsAt || keyOf(item) === picked);
   const publication = list.find((item) => keyOf(item) === picked) ?? list[0];
-  const message = (text: string) => <p className="px-2 py-8 text-center text-[16px] text-[#141210]">{text}</p>;
+  const message = (text: string) => <p className="px-2 py-8 text-center text-base text-[#141210]">{text}</p>;
 
   if (!publication) return message("Нет активных публикаций для продвижения");
   const active = publication.endsAt;
@@ -199,10 +199,10 @@ export function BoostPanel({ target, onBought }: { target?: BoostTarget; onBough
       {data.free.available ? (
         <div className="space-y-2">
           <button type="button" disabled={pending} onClick={boostFree} className={paid ? SOFT : PRIMARY}>Поднять бесплатно на 24 часа</button>
-          <p className="text-center text-[13px] text-[#6F675F]">В своей области, раз в сутки, без списания с баланса</p>
+          <p className="text-center text-sm text-[#6F675F]">В своей области, раз в сутки, без списания с баланса</p>
         </div>
       ) : data.free.nextAt ? (
-        <p className="text-center text-[13px] text-[#6F675F]">Следующее бесплатное поднятие: {nextFreeLabel(data.free.nextAt)}</p>
+        <p className="text-center text-sm text-[#6F675F]">Следующее бесплатное поднятие: {nextFreeLabel(data.free.nextAt)}</p>
       ) : null}
 
       {paid ? <>
@@ -216,14 +216,14 @@ export function BoostPanel({ target, onBought }: { target?: BoostTarget; onBough
             onClick={() => change(() => setOptionId(item.id))}
             className={cn("rounded-[18px] border-2 py-3 text-center", item.id === option!.id ? "border-brand bg-white" : "border-transparent bg-[#F6F1E9]")}
           >
-            <span className="block text-[13px] text-[#6F675F]">{days(item.durationDays)}</span>
-            <span className="block text-[18px] font-semibold text-[#141210]"><Price value={boostPrice(item.price, regions)} /></span>
+            <span className="block text-sm text-[#6F675F]">{days(item.durationDays)}</span>
+            <span className="block text-lg font-semibold text-[#141210]"><Price value={boostPrice(item.price, regions)} /></span>
           </button>
         ))}
       </div>
 
       <div role="group" aria-label="Где показывать">
-        <p className="mb-2 px-1 text-[15px] font-semibold text-[#141210]">Где показывать</p>
+        <p className="mb-2 px-1 text-sm font-semibold text-[#141210]">Где показывать</p>
         <div className="flex flex-wrap gap-2">
           {[{ id: ALL, label: "Вся Беларусь" }, ...data.regions].map((item) => {
             const on = regions.includes(item.id);
@@ -234,7 +234,7 @@ export function BoostPanel({ target, onBought }: { target?: BoostTarget; onBough
                 type="button"
                 aria-pressed={on}
                 onClick={() => change(() => setChosen(item.id === ALL ? [ALL] : on ? rest : [...rest, item.id]))}
-                className={cn("h-10 rounded-full border-2 px-4 text-[14px] font-medium text-[#141210]", on ? "border-brand bg-white" : "border-transparent bg-[#F6F1E9]")}
+                className={cn("h-10 rounded-full border-2 px-4 text-sm font-medium text-[#141210]", on ? "border-brand bg-white" : "border-transparent bg-[#F6F1E9]")}
               >
                 {item.label}
               </button>
@@ -243,7 +243,7 @@ export function BoostPanel({ target, onBought }: { target?: BoostTarget; onBough
         </div>
       </div>
 
-      <p className="text-center text-[13px] text-[#6F675F]">На рекламном балансе <Price value={data.balance} iconSize="storyPrice" /></p>
+      <p className="text-center text-sm text-[#6F675F]">На рекламном балансе <Price value={data.balance} iconSize="storyPrice" /></p>
 
       {!regions.length ? (
         <button type="button" disabled className={PRIMARY}>Выберите, где показывать</button>

@@ -25,6 +25,7 @@ test("selected age chip has its own clear button and resets family and URL toget
   assert.match(source, /family\?\.setSelectedPersonaIds\(\[\]\)/);
   assert.match(source, /actions\.setDraft\(\{ age: \[\], profile: null, adultOnly: false \}\)/);
   assert.match(source, /applied\.profile/);
+  assert.match(source, /applied=\{applied\}/, "возраст выбранных членов семьи отмечен в фильтре");
 });
 
 test("desktop custom-date chip clears without opening its picker", () => {
@@ -84,7 +85,7 @@ test("mobile who/age uses the same bottom-sheet model as date interval", () => {
   assert.match(who, /<Sheet open=\{open\} onOpenChange=\{setOpen\}>/);
   assert.match(who, /<SheetTrigger asChild>/);
   assert.match(who, /<SheetContent side="bottom"/);
-  assert.match(who, /<SheetTitle>Для кого<\/SheetTitle>/);
+  assert.match(who, /<SheetTitle>Возраст<\/SheetTitle>/);
   assert.match(who, /<MobileOverlayResetAction disabled=\{!hasWhoFilter\}/);
   assert.match(who, /onClick=\{\(\) => clearWho\(false\)\}/);
   assert.match(who, /onClick=\{\(\) => setOpen\(false\)\}/);
@@ -107,8 +108,9 @@ test("mobile selected chips expose independent clear actions", () => {
 test("free mode and absent family children always expose manual ages including #nokids", () => {
   const who = file("./DiscoveryWhoFilter.tsx");
   const ages = readFileSync(new URL("../../features/filters/age/ageGroups.ts", import.meta.url), "utf8");
-  assert.match(who, /availableAgeValues=\{selected\.length \? facets\?\.ages \?\? null : null\}/);
-  assert.match(who, /whoFreeMode=\{selected\.length === 0\}/);
+  // Фильтр — только возраст: все варианты сразу, без имён; своих выбирают кругами.
+  assert.doesNotMatch(who, /availableAgeValues|onToggleChild|onToggleAdult|onSelectEveryone/);
+  assert.match(who, /if \(fromFamily\) family\?\.setSelectedPersonaIds\(\[\]\)/);
   assert.match(ages, /label: "#nokids"[\s\S]*?value: "18\+"/);
   const manualAge = { ...defaultFilters, age: ["18+"], profile: null };
   const params = serializeAppliedToSearchParams(new URLSearchParams(), manualAge);

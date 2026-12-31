@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import { ChannelChips } from "@/components/settings/ChannelChips";
 import { toast } from "@/lib/toast";
 import type { NotificationChannel, NotificationType } from "@prisma/client";
@@ -364,7 +364,7 @@ export function NotificationPreferencesClient({
 
           return (
             <section key={definition.notificationType} className="py-4 first:pt-2">
-              <h2 className="!m-0 !text-[16px] font-semibold text-[#141210]">{definition.title}</h2>
+              <h2 className="t-section !m-0 text-[#141210]">{definition.title}</h2>
               <p className="mt-0.5 text-[14px] leading-5 text-[#8a8179]">{definition.description}</p>
               <ChannelChips
                 label={definition.title}

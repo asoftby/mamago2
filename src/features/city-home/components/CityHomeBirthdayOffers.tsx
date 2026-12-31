@@ -8,10 +8,13 @@ import { rankHomeByAudience, homeAudienceSections } from "@/features/city-home/l
 import { HomeSectionQuickChips } from "@/features/city-home/components/HomeSectionQuickChips";
 import { selectHomeBirthdayOffers } from "@/features/city-home/lib/homeBirthdayPreview";
 import { OfferCard } from "@/components/offers/OfferCard";
-import { EVENT_CARD_SHELL } from "@/components/events";
+import { HOME_CARD_IMAGE_SIZES, HOME_CARD_SHELL } from "@/components/events";
 import { CityHomeSection } from "./CityHomeSection";
 import { HorizontalCardRow } from "./HorizontalCardRow";
-import { CityHomeAllLink, HomeCarouselHeading } from "./SectionHeader";
+import { forWhomTitle } from "../lib/whereTitle";
+import { getCityLocativePhrase } from "@/lib/city/cityDisplayNames";
+import { HomeHeading } from "./HomeHeading";
+import { SectionArrowLink } from "./SectionArrowLink";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
 import { formatPublicCardPrice } from "@/domain/pricing/publicCardPrice";
 import { formatCardAge } from "@/lib/discovery/formatCardAge";
@@ -43,13 +46,15 @@ export function CityHomeBirthdayOffers({ offers }: { offers: BirthdayCatalogItem
   }, [offers, family?.personas, family?.selectedPersonaIds, applied.age]);
   const preview = [...sections.primary, ...sections.alternatives];
   if (offers.length === 0 || preview.length === 0) return null;
+  const title = forWhomTitle("Праздники", family?.personas ?? [], family?.selectedPersonaIds ?? [], getCityLocativePhrase(citySlug))
+    ?? `Предложения для праздника ${getCityLocativePhrase(citySlug)}`;
   const categories = [...new Set(offers.flatMap(offer => offer.category ? [offer.category] : []))];
 
   return (
-    <CityHomeSection title="Предложения для праздника" hideHeader>
+    <CityHomeSection title={title} hideHeader>
       <HorizontalCardRow
-        headerTitle={<HomeCarouselHeading title="Предложения для праздника" />}
-        navLeading={<CityHomeAllLink href={appendCityQuery(`/${citySlug}/birthday`)} label="[все предложения]" />}
+        headerTitle={<HomeHeading>{title}</HomeHeading>}
+        navLeading={<SectionArrowLink href={appendCityQuery(`/${citySlug}/birthday`)} label="Все предложения" />}
         underHeader={<HomeSectionQuickChips label="Категории праздника" chips={categories.map(category => ({
           label: CATEGORY_LABELS[category],
           href: `/${citySlug}/birthday?category=${category}`,
@@ -57,13 +62,14 @@ export function CityHomeBirthdayOffers({ offers }: { offers: BirthdayCatalogItem
       >
         {preview.map((offer) => (
           <Fragment key={offer.id}>
-          <div className={EVENT_CARD_SHELL}>
+          <div className={HOME_CARD_SHELL}>
             <OfferCard
               id={offer.id}
               title={offer.title}
               href={getOfferPublicPath({ slug: offer.slug ?? offer.id }, citySlug)}
               imageUrl={offer.coverImage ?? undefined}
-              categoryLabel={offer.productType === "PARTY_PACKAGE" ? "Праздник под ключ" : offer.category ? CATEGORY_LABELS[offer.category] : "Для праздника"}
+              coverRatio="1/1"
+              imageSizes={HOME_CARD_IMAGE_SIZES}
               dateLabel={formatCardAge(offer.ageMinMonths != null ? Math.floor(offer.ageMinMonths / 12) : null, offer.ageMaxMonths != null ? Math.ceil(offer.ageMaxMonths / 12) : null)}
               priceLabel={formatPublicCardPrice({ priceMode: offer.priceMode as Parameters<typeof formatPublicCardPrice>[0]["priceMode"], priceFrom: offer.priceFrom, priceTo: null, currency: offer.currency }) ?? undefined}
               saveSource="city-home-birthday"

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Building2, Edit3 } from "lucide-react";
+import { Building2, Edit3 } from "@/components/icons/solar";
 import type { BusinessProfile } from "./types";
 
 interface OrganizerBusinessCardProps {

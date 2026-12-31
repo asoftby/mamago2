@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Clock3, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, Clock3, Plus, Trash2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -81,7 +81,7 @@ export function CtaCalendarEditor({
       <div className="space-y-1">
         <h3
           id="cta-calendar-title"
-          className="text-base font-semibold text-foreground"
+          className="t-card text-foreground"
         >
           Настроить календарь
         </h3>

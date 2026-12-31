@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp } from "@/components/icons/solar";
 import { ConversationHeader } from "@/components/direct/ConversationHeader";
 import styles from "@/components/direct/direct.module.css";
 
@@ -63,7 +63,7 @@ export function BookingChatComposer({
       <Link href="/me/direct" className="inline-flex min-h-11 items-center text-sm text-neutral-600 hover:text-neutral-900 lg:hidden">
         ← Мои сообщения
       </Link>
-      <h1 className="mb-6 mt-3 text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl lg:hidden">Переписка</h1>
+      <h1 className="t-page mb-6 mt-3 text-neutral-950 lg:hidden">Переписка</h1>
       <div className={styles.page}>
         <div className={`${styles.threadWrap} ${styles.threadWrapPersonal}`}>
           <ConversationHeader counterpartyName={businessName} counterpartyLogoUrl={null} occasionCount={1} />

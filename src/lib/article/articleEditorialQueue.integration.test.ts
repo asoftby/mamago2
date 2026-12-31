@@ -13,30 +13,24 @@ const save = (fields: object) => articleSaveInputFromPutBody(ArticleAdminPutBody
   ...fields,
 }));
 
-test("evergreen confirmation and stale references survive a real save and list", async () => {
+test("occasion changes and stale references survive a real save and list", async () => {
   const suffix = randomUUID().slice(0, 8);
   const ids: string[] = [];
   let occasionId: string | null = null;
   let categoryId: string | null = null;
   try {
-    const created = await createArticleFromSaveInput(save({ occasionId: null, evergreenConfirmed: true }));
+    const created = await createArticleFromSaveInput(save({ occasionId: null }));
     ids.push(created.id);
-    assert.equal(created.evergreenConfirmed, true);
-    // A client that does not know the field must not drop the decision.
-    assert.equal((await saveArticleDraft(created.id, save({ occasionId: null }))).evergreenConfirmed, true);
-    assert.equal((await saveArticleDraft(created.id, save({}))).evergreenConfirmed, true);
-    assert.equal((await saveArticleDraft(created.id, save({ evergreenConfirmed: false }))).evergreenConfirmed, false);
-    assert.equal((await saveArticleDraft(created.id, save({ evergreenConfirmed: true }))).evergreenConfirmed, true);
 
     const occasion = await prisma.occasion.create({ data: {
       name: `Test ${suffix}`, slug: `test-${suffix}`, type: "HOLIDAY", isActive: true,
       startsAt: new Date("2026-01-01T00:00:00Z"), endsAt: new Date("2026-01-31T00:00:00Z"),
     } });
     occasionId = occasion.id;
-    const seasonal = await saveArticleDraft(created.id, save({ occasionId, seasonReviewStartsAt: occasion.startsAt!.toISOString(), evergreenConfirmed: true }));
-    assert.equal(seasonal.evergreenConfirmed, false, "an occasion always replaces the evergreen decision");
-    assert.equal((await saveArticleDraft(created.id, save({ occasionId: null, evergreenConfirmed: true }))).evergreenConfirmed, true);
-    assert.equal((await saveArticleDraft(created.id, save({ occasionId: null, evergreenConfirmed: false }))).evergreenConfirmed, false);
+    const seasonal = await saveArticleDraft(created.id, save({ occasionId, seasonReviewStartsAt: occasion.startsAt!.toISOString() }));
+    assert.equal(seasonal.occasionId, occasion.id);
+    // Снятый повод снова делает статью постоянной.
+    assert.equal((await saveArticleDraft(created.id, save({ occasionId: null }))).occasionId, null);
 
     const category = await prisma.eventCategory.create({ data: { nameRu: `Test ${suffix}`, nameEn: `Test ${suffix}`, slug: `test-${suffix}`, publicationType: "ARTICLE" } });
     categoryId = category.id;
@@ -55,7 +49,7 @@ test("evergreen confirmation and stale references survive a real save and list",
     } });
     const row = (await listArticlesForPublicationsIndex()).find((item) => item.id === created.id);
     assert.deepEqual(row?.staleReferences, [archived.title]);
-    assert.equal(row?.editorialSeasonStatus, "UNCLASSIFIED");
+    assert.equal(row?.editorialSeasonStatus, "EVERGREEN");
   } finally {
     await prisma.article.deleteMany({ where: { id: { in: ids } } });
     if (categoryId) await prisma.eventCategory.delete({ where: { id: categoryId } });

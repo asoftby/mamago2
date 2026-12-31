@@ -103,6 +103,7 @@ export type ArticlePlaceListItem = {
   meta: string | null;
   priceLabel: string | null;
   tag?: string | null;
+  imageUrl?: string | null;
 };
 
 /**
@@ -170,6 +171,11 @@ const PARTY_PRODUCT_TYPES: OfferProductType[] = ["PARTY_SERVICE", "PARTY_PACKAGE
  * it's the `ArticlePlaceEmbed` component's job to hide empty tabs/chips and
  * the whole tabs/nav row when there is nothing to expand into.
  */
+function readableCategory(value: string | null | undefined): string | null {
+  const label = value?.trim();
+  return label && /[а-яё]/i.test(label) ? label : null;
+}
+
 export async function getArticlePlaceEmbedData(placeId: string): Promise<ResolvedPlaceEmbedCard | null> {
   const place = await prisma.place.findFirst({
     where: { AND: [{ id: placeId }, getPublicPublishedPlaceWhere()] },
@@ -232,6 +238,7 @@ export async function getArticlePlaceEmbedData(placeId: string): Promise<Resolve
         id: true,
         slug: true,
         title: true,
+        coverImage: true,
         description: true,
         priceCaption: true,
         priceFrom: true,
@@ -292,11 +299,11 @@ export async function getArticlePlaceEmbedData(placeId: string): Promise<Resolve
 
   const visit: ArticlePlaceListItem[] = offers
     .filter((o) => o.productType === "PLACE_VISIT")
-    .map((o) => offerToListItem(o, citySlug));
+    .map((o) => ({ ...offerToListItem(o, citySlug), imageUrl: o.coverImage }));
 
   const party: ArticlePlaceListItem[] = offers
     .filter((o) => o.productType != null && PARTY_PRODUCT_TYPES.includes(o.productType))
-    .map((o) => offerToListItem(o, citySlug));
+    .map((o) => ({ ...offerToListItem(o, citySlug), imageUrl: o.coverImage }));
 
   const promo: ArticlePlaceListItem[] = offers
     .map((o) => {
@@ -319,6 +326,7 @@ export async function getArticlePlaceEmbedData(placeId: string): Promise<Resolve
           ? `до ${o.promoUntil.toLocaleDateString("ru-RU", { timeZone: DEFAULT_TZ })}`
           : null,
         priceLabel: primaryDiscount?.rate ?? null,
+        imageUrl: o.coverImage,
       };
       return item;
     })
@@ -330,7 +338,8 @@ export async function getArticlePlaceEmbedData(placeId: string): Promise<Resolve
     slug: place.slug ?? place.id,
     href,
     title: place.title,
-    categoryLabel: place.primaryCategory?.nameRu?.trim() || place.category?.trim() || null,
+    // Коды вида PARK / park (старое поле category) читателю не показываем: только русские названия.
+    categoryLabel: readableCategory(place.primaryCategory?.nameRu) ?? readableCategory(place.category),
     logoUrl: logoUrl ?? null,
     coverImageUrl: galleryImages[0]?.url ?? null,
     coverImageCount: galleryImages.length,

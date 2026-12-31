@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, CheckCircle, ExternalLink, RefreshCw } from "lucide-react";
+import { AlertCircle, CheckCircle, ExternalLink, RefreshCw } from "@/components/icons/solar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

@@ -6,7 +6,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import { QuoteBlock } from "@/lib/article/quoteBlockExtension";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bold, Code, Italic, Link2, List, ListOrdered, Quote, Redo, Undo } from "lucide-react";
+import { Bold, Code, Italic, Link2, List, ListOrdered, Quote, Redo, Undo } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { ARTICLE_DEK_CLASSNAME } from "@/components/article/ArticleHeader";
@@ -358,7 +358,7 @@ export function ArticleBlockRichEditor({
                       Снять ссылку
                     </Button>
                   </div>
-                  <p className="text-[11px] text-muted-foreground leading-snug">
+                  <p className="text-xs text-muted-foreground leading-snug">
                     Оставьте поле пустым и нажмите «Готово», чтобы снять ссылку с выделения.
                   </p>
                 </div>
@@ -419,13 +419,13 @@ export function ArticleBlockRichEditor({
           variant === "intro"
             ? cn(
                 ARTICLE_DEK_CLASSNAME,
-                "[&_.ProseMirror]:!text-[22px] [&_.ProseMirror]:!leading-relaxed [&_.ProseMirror]:font-serif [&_.ProseMirror]:text-muted-foreground",
+                "[&_.ProseMirror]:!t-page [&_.ProseMirror]:!leading-relaxed [&_.ProseMirror]:font-serif [&_.ProseMirror]:text-muted-foreground",
               )
             : "prose prose-sm text-sm",
           minHeightClass,
           proseMirrorMin,
           "[&_.ProseMirror]:outline-none",
-          "[&_code]:font-mono [&_code]:text-[13px] [&_code]:text-muted-foreground",
+          "[&_code]:font-mono [&_code]:text-sm [&_code]:text-muted-foreground",
           "[&_.ProseMirror_p.is-editor-empty:first-child::before]:content-[attr(data-placeholder)]",
           "[&_.ProseMirror_p.is-editor-empty:first-child::before]:text-muted-foreground",
           "[&_.ProseMirror_p.is-editor-empty:first-child::before]:float-left",

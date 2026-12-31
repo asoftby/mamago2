@@ -472,7 +472,7 @@ function EventNormalizedBlock({ nd, qualityScore }: { nd: NormalizedEventImport;
                 <span key={c} className="rounded bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs text-amber-800">{c}</span>
               ))}
             </div>
-            <p className="mt-1 text-[11px] text-gray-400">
+            <p className="mt-1 text-xs text-gray-400">
               Не сопоставляются с категорией автоматически — площадки вперемешку с реальными сигналами
               (например «Театр кукол», «Детям»). Используйте вручную при выборе категории/жанра.
             </p>
@@ -547,7 +547,7 @@ function EventCatalogBlock({ nd }: { nd: NormalizedEventImport }) {
         value={nd.otherCategoryCandidates && nd.otherCategoryCandidates.length > 0 ? (
           <div>
             <span>{nd.otherCategoryCandidates.join(", ")}</span>
-            <p className="mt-1 text-[11px] text-gray-400">
+            <p className="mt-1 text-xs text-gray-400">
               Не сопоставляются с категорией автоматически — площадки вперемешку с реальными сигналами
               (например «Театр кукол», «Детям»). Используйте вручную при выборе категории/жанра.
             </p>
@@ -838,12 +838,10 @@ export default async function ReviewDetailPage({
   );
 
   return (
-    <div className="p-6 max-w-5xl space-y-5">
+    <div className="p-4 sm:p-6 max-w-5xl space-y-5">
       {/* Breadcrumb */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2 text-sm text-gray-500">
-          <Link href="/admin/import/review" className="hover:text-gray-700">← Ревью</Link>
-          <span>/</span>
           <span className="text-gray-900 font-medium truncate max-w-xs">
             {nd?.title ?? rec.externalId ?? id}
           </span>

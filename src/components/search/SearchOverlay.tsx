@@ -135,10 +135,10 @@ export function SearchOverlay({
         showCloseButton={false}
         aria-describedby={undefined}
         overlayClassName="z-[200] bg-black/40 backdrop-blur-md"
-        className="z-[200] h-[92dvh] gap-0 rounded-t-3xl border-t-0 bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl sm:bottom-auto sm:top-[10vh] sm:mx-auto sm:h-auto sm:max-h-[80vh] sm:max-w-[640px] sm:rounded-3xl sm:pt-5 sm:data-[state=closed]:fade-out-0 sm:data-[state=closed]:slide-out-to-bottom-8 sm:data-[state=open]:fade-in-0 sm:data-[state=open]:slide-in-from-bottom-8"
+        className="z-[200] h-[92dvh] gap-0 rounded-t-3xl border-t-0 bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl lg:bottom-auto lg:top-[10vh] lg:mx-auto lg:h-auto lg:max-h-[80vh] lg:max-w-[640px] lg:rounded-3xl lg:pt-5 lg:data-[state=closed]:fade-out-0 lg:data-[state=closed]:slide-out-to-bottom-8 lg:data-[state=open]:fade-in-0 lg:data-[state=open]:slide-in-from-bottom-8"
       >
         <SheetTitle className="sr-only">Поиск</SheetTitle>
-        <div aria-hidden className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-[rgba(20,18,16,0.18)] sm:hidden" />
+        <div aria-hidden className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-[rgba(20,18,16,0.18)] lg:hidden" />
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <SearchInput

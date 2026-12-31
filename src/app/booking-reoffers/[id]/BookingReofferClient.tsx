@@ -64,12 +64,12 @@ export function BookingReofferClient({ id }: { id: string }) {
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-5 py-12">
-      <h1 className="text-2xl font-bold">Освободилось место</h1>
+      <h1 className="t-page">Освободилось место</h1>
       {loading ? <p className="mt-4 text-stone-600">Загружаем предложение…</p> : null}
       {error ? <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-800">{error}</p> : null}
       {offer ? (
         <section className="mt-6 space-y-4 rounded-2xl border border-stone-200 bg-white p-5">
-          <h2 className="text-xl font-semibold">{offer.publicationTitle}</h2>
+          <h2 className="t-section">{offer.publicationTitle}</h2>
           {offer.requestedDate ? (
             <p className="text-stone-600">
               {new Date(offer.requestedDate).toLocaleDateString("ru-BY")}

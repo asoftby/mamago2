@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Grid3x3 } from "lucide-react";
+import { Grid3x3 } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { PlaceGalleryLightbox } from "./PlaceGalleryLightbox";
 

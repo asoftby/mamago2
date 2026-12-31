@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Search, Wallet } from "lucide-react";
+import { X, Search, Wallet } from "@/components/icons/solar";
 import { BYN_SYMBOL, formatPrice } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 
@@ -124,7 +124,7 @@ export function FirstTopUpModal({ onClose, onSuccess }: Props) {
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
           <div className="flex items-center gap-2">
             <Wallet className="w-5 h-5 text-[#EF8759]" />
-            <h2 className="text-xl font-bold text-gray-900">Пополнить баланс</h2>
+            <h2 className="t-section text-gray-900">Пополнить баланс</h2>
           </div>
           <button
             onClick={onClose}

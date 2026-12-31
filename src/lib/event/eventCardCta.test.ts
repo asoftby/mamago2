@@ -81,7 +81,7 @@ assert.match(read("../../components/events/EventCardBookingLauncher.tsx"), /\/ap
 // The card CTA sits on the cover (bottom-right), outside the card link, once.
 const card = read("../../components/events/EventCard.tsx");
 assert.equal(card.match(/<EventCardCtaButton/g)?.length, 1);
-assert.match(card, /<\/Link>[\s\S]*?style=\{\{ aspectRatio \}\}[\s\S]*?<EventCardCtaButton[^>]*variant="cover"/);
+assert.match(card, /<\/Link>[\s\S]*?style=\{\{ aspectRatio: coverRatio \}\}[\s\S]*?<EventCardCtaButton[^>]*variant="cover"/);
 assert.match(button, /cover:.*bg-white\/90 text-neutral-900/);
 assert.match(button, /backdrop-blur-xl backdrop-saturate-150/);
 assert.match(button, /inline:.*bg-primary text-primary-foreground/);

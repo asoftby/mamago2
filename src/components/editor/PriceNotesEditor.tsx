@@ -17,7 +17,7 @@ import {
   Redo,
   Table as TableIcon,
   Undo,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import {
   PRICE_NOTES_FINE_PRINT_CLASS,

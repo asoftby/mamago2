@@ -2,7 +2,7 @@
 
 import { PackageComponentsEditor } from "../components/PackageComponentsEditor";
 import { useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -93,7 +93,7 @@ export function Step2Placements({
   return (
     <div className="space-y-6">
       <div className="space-y-1">
-        <h2 className="text-xl font-semibold text-foreground">{isService ? "Об услуге" : "О празднике"}</h2>
+        <h2 className="t-section text-foreground">{isService ? "Об услуге" : "О празднике"}</h2>
         <p className="text-sm text-muted-foreground">Укажите основные условия. Остальное — по желанию.</p>
       </div>
 
@@ -109,6 +109,7 @@ export function Step2Placements({
                 type="button"
                 disabled={!isEditable}
                 aria-pressed={data.partyCategory === option.value}
+                data-chip={data.partyCategory === option.value ? "on" : "off"}
                 onClick={() => onChange({ partyCategory: option.value })}
                 className={cn(
                   "min-h-11 rounded-xl border px-3 py-2 text-left text-sm transition-colors",
@@ -133,6 +134,7 @@ export function Step2Placements({
               key={option.value}
               type="button"
               aria-pressed={birthday.locationType === option.value}
+              data-chip={birthday.locationType === option.value ? "on" : "off"}
               disabled={!isEditable}
               onClick={() => updateBirthdayDetails({ locationType: option.value })}
               className={cn(
@@ -190,7 +192,7 @@ export function Step2Placements({
 
       {v2 && isService && data.partyCategory && isPartyCategoryFieldsEnabled() && getPartyCategoryFieldDefs(data.partyCategory, birthday.categoryFields ?? {}).length > 0 && (
         <section className="space-y-3" aria-label="Особенности услуги">
-          <h3 className="text-base font-semibold text-foreground">Подробнее об услуге</h3>
+          <h3 className="t-card text-foreground">Подробнее об услуге</h3>
           <p className="text-sm text-muted-foreground">Необязательно. Эти пункты родитель увидит на странице предложения.</p>
           <PartyCategoryDetailsFields
             category={data.partyCategory}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 
 export type ImportMediaRow = { url: string; label: string };
 
@@ -46,7 +46,7 @@ export function ImportEventMediaIngest({ rows }: { rows: ImportMediaRow[] }) {
           />
           <div className="min-w-0 flex-1 space-y-2">
             <div className="text-xs font-medium text-gray-700">{row.label}</div>
-            <p className="text-[11px] text-gray-500 break-all">{row.url}</p>
+            <p className="text-xs text-gray-500 break-all">{row.url}</p>
             {mediaIdByUrl[row.url] ? (
               <p className="text-xs text-green-700 font-mono">mediaId: {mediaIdByUrl[row.url]}</p>
             ) : (

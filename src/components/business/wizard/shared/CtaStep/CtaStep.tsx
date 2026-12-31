@@ -8,7 +8,7 @@ import {
   Info,
   ListChecks,
   Phone,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { StableCardSelector, StableCardSelectorSmall } from "@/components/ui/stable-card-selector";
@@ -61,7 +61,7 @@ export function CtaStep({
         <div className="space-y-1">
           <h2
             id="cta-main-action-title"
-            className="text-xl font-semibold text-foreground"
+            className="t-section text-foreground"
           >
             Что сможет сделать пользователь?
           </h2>
@@ -108,7 +108,7 @@ export function CtaStep({
                   <div className="space-y-1">
                     <h3
                       id="cta-request-mode-title"
-                      className="text-base font-semibold text-foreground"
+                      className="t-card text-foreground"
                     >
                       Как проходит запись?
                     </h3>
@@ -166,7 +166,7 @@ export function CtaStep({
                   <div className="space-y-1">
                     <h3
                       id="cta-external-settings-title"
-                      className="text-base font-semibold text-foreground"
+                      className="t-card text-foreground"
                     >
                       Как это работает?
                     </h3>
@@ -229,7 +229,7 @@ export function CtaStep({
 
       <section className="space-y-4" aria-labelledby="cta-fallback-title">
         <div className="space-y-1">
-          <h2 id="cta-fallback-title" className="text-xl font-semibold text-foreground">
+          <h2 id="cta-fallback-title" className="t-section text-foreground">
             Другой способ связи
           </h2>
           <p className="text-sm text-muted-foreground">

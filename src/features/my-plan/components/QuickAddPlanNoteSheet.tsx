@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CalendarDays, ChevronRight, Clock3, Plus, Search, UserRound, X } from "lucide-react";
+import { Bell, CalendarDays, ChevronRight, Clock3, Plus, Search, UserRound, X } from "@/components/icons/solar";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
 import { toast } from "@/lib/toast";
@@ -168,7 +168,7 @@ export function QuickAddPlanNoteSheet({
         <div className="mx-auto mt-2 h-1 w-12 rounded-full bg-border-strong" />
         <SheetHeader className="flex-row items-center justify-between px-5 py-3 text-left">
           <div>
-            <SheetTitle className="text-[26px] font-semibold tracking-[-.03em] text-text-main">
+            <SheetTitle className="t-window text-text-main">
               Добавить в план
             </SheetTitle>
             <SheetDescription className="sr-only">Добавить заметку в семейный план</SheetDescription>

@@ -1,10 +1,11 @@
+import { AdminStats } from "@/components/admin/AdminStats";
 import { Suspense } from "react";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
 import { getAdminMediaList } from "@/server/services/media/media-query.service";
 import { getMediaStats } from "@/server/services/media/media.service";
-import { Image as ImageIcon, AlertCircle, Archive, Trash2, HardDrive } from "lucide-react";
+
 import { AdminMediaUploader } from "@/components/admin/media/AdminMediaUploader";
 import { AdminMediaTableClient } from "@/components/admin/media/AdminMediaTableClient";
 import { MediaStatusFilter } from "@/components/admin/media/MediaStatusFilter";
@@ -58,8 +59,7 @@ export default async function AdminMediaPage({
     <div className="p-4 sm:p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Медиатека</h1>
-          <p className="text-sm text-gray-600 mt-1">Все медиафайлы платформы</p>
+          <h1 className="t-page text-gray-900">Медиатека</h1>
         </div>
       </div>
 
@@ -98,56 +98,14 @@ export default async function AdminMediaPage({
         </div>
       </form>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <HardDrive className="w-4 h-4 text-gray-600" />
-            <p className="text-sm text-gray-600">Всего</p>
-          </div>
-          <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
-        </div>
-
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <ImageIcon className="w-4 h-4 text-green-600" />
-            <p className="text-sm text-gray-600">Активные</p>
-          </div>
-          <p className="text-2xl font-bold text-gray-900">{stats.byStatus.active}</p>
-        </div>
-
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <AlertCircle className="w-4 h-4 text-gray-600" />
-            <p className="text-sm text-gray-600">Неиспользуемые</p>
-          </div>
-          <p className="text-2xl font-bold text-gray-900">{stats.byStatus.orphaned}</p>
-        </div>
-
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Archive className="w-4 h-4 text-blue-600" />
-            <p className="text-sm text-gray-600">Архив</p>
-          </div>
-          <p className="text-2xl font-bold text-gray-900">{stats.byStatus.archived}</p>
-        </div>
-
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Trash2 className="w-4 h-4 text-red-600" />
-            <p className="text-sm text-gray-600">Удаленные</p>
-          </div>
-          <p className="text-2xl font-bold text-gray-900">{stats.byStatus.deleted}</p>
-        </div>
-
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <AlertCircle className="w-4 h-4 text-orange-600" />
-            <p className="text-sm text-gray-600">Заблокированные</p>
-          </div>
-          <p className="text-2xl font-bold text-gray-900">{stats.byStatus.blocked}</p>
-        </div>
-      </div>
+      <AdminStats items={[
+        { label: "Всего", value: stats.total },
+        { label: "Активные", value: stats.byStatus.active },
+        { label: "Неиспользуемые", value: stats.byStatus.orphaned },
+        { label: "Архив", value: stats.byStatus.archived },
+        { label: "Удаленные", value: stats.byStatus.deleted },
+        { label: "Заблокированные", value: stats.byStatus.blocked },
+      ]} />
 
       {/* Upload Section */}
       <AdminMediaUploader />

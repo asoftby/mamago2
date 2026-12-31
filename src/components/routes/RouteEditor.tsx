@@ -22,7 +22,7 @@ import {
   Lock,
   Link2,
   Wallet,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { useWizardDraft } from "@/hooks/useWizardDraft";
 import { useUnsavedChangesNavigationGuard } from "@/hooks/use-unsaved-changes-navigation-guard";
@@ -227,7 +227,7 @@ function Step1({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-neutral-900">
+        <h2 className="t-section text-neutral-900">
           Основная информация
         </h2>
         <p className="text-sm text-neutral-500 mt-1">
@@ -653,7 +653,7 @@ function Step2({
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-bold text-neutral-900">Точки маршрута</h2>
+        <h2 className="t-section text-neutral-900">Точки маршрута</h2>
         <p className="text-sm text-neutral-500 mt-1">
           Минимум 2 точки · комментарий обязателен
           {derivedCity && (
@@ -732,7 +732,7 @@ function Step3({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-neutral-900">
+        <h2 className="t-section text-neutral-900">
           Готово к публикации
         </h2>
         <p className="text-sm text-neutral-500 mt-1">
@@ -1030,7 +1030,7 @@ export function RouteEditor({
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="flex-1">
-            <h1 className="text-lg font-bold text-neutral-900">
+            <h1 className="t-page text-neutral-900">
               {headingLabel}
             </h1>
             <p className="text-xs text-neutral-400">Шаг {step} из 3</p>

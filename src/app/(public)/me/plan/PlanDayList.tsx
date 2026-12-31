@@ -1,5 +1,6 @@
 "use client";
 
+import { PLAN_EMPTY_TEXT } from "@/features/my-plan/lib/planStatus";
 import React, { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import type { SerializedPlanItem } from "./PlanPageClient";
@@ -104,7 +105,7 @@ export function PlanDayList({ headingMenu, footer, date, items, focusItemId, par
           ))}
         </div>
       ) : (
-        <p role="status" className="m-0 text-[17px] leading-relaxed text-[#5C544B]">
+        <p role="status" className={PLAN_EMPTY_TEXT}>
           На {date === today ? "сегодня" : date === addDays(today, 1) ? "завтра" : "этот день"} планов нет.
         </p>
       )}

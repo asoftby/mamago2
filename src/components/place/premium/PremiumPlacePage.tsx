@@ -7,7 +7,7 @@ import { PlaceEventsCarousel } from "./PlaceEventsCarousel";
 import { PlaceOffersCarousel } from "./PlaceOffersCarousel";
 import { PlaceAllReviews } from "./PlaceAllReviews";
 import { motion } from "framer-motion";
-import { Phone } from "lucide-react";
+import { Phone } from "@/components/icons/solar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NormalizedPlacePhone } from "@/lib/place/placePhones";
 import { PlacePhoneActionButton } from "@/components/place/PlacePhoneActions";

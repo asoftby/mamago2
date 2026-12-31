@@ -5,7 +5,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
-import { Link2, Send, Share2, Check } from "lucide-react";
+import { Link2, Send, Share2, Check } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import type { PublicRouteCardModel } from "@/components/routes/types";
 

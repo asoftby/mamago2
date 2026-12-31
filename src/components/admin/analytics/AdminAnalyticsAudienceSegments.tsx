@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown } from "@/components/icons/solar";
 import type { AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewTypes";
 import type { AnalyticsSegmentRow } from "@/lib/analytics/analyticsSegmentsTypes";
 import { segmentTitle } from "@/lib/analytics/segmentCatalog";
@@ -239,7 +239,7 @@ export function AdminAnalyticsAudienceSegments({
                   >
                     {segmentTitle(row.key)}
                   </Link>
-                  <div className="mt-0.5 font-mono text-[10px] font-normal text-gray-400">
+                  <div className="mt-0.5 font-mono text-xs font-normal text-gray-400">
                     {row.key}
                   </div>
                 </td>

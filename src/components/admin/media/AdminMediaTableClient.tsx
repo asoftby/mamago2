@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatDistance } from "date-fns";
 import { ru } from "date-fns/locale";
-import { Image as ImageIcon, Loader2 } from "lucide-react";
+import { Image as ImageIcon, Loader2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import type { MediaAssetKind, MediaAssetStatus, MediaEntityType } from "@prisma/client";
 import { Checkbox } from "@/components/ui/checkbox";

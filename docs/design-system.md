@@ -131,6 +131,8 @@ This matrix describes current code, not an approved replacement for all button h
 - Distinguish empty, placeholder, default, focus, selected, disabled, loading, invalid and success states.
 - Preserve dates, prices, touch behaviors and existing business rules during visual migrations.
 
+- Forms inside a modal/sheet use the `soft-form` class (`src/app/globals.css`): cream 56px fields and cream pill secondary buttons without border or shadow. Primary action: full-width pill in the footer. Do not restyle fields one by one.
+
 ## Inventory and visual review
 
 Run read-only audit:

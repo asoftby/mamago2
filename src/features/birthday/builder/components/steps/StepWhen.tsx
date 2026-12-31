@@ -3,25 +3,21 @@
 import { StepHeading, stepChipClass } from "../StepHeading";
 import type { BirthdayBuilderWithGate } from "../../hooks/useBirthdayBuilderWithGate";
 import { RangeCalendar } from "../RangeCalendar";
-import { minskCalendarToday } from "../../lib/partyDate";
+import { formatPartyDates, minskCalendarToday } from "../../lib/partyDate";
 
-const MONTHS_RU = [
-  "январь","февраль","март","апрель","май","июнь",
-  "июль","август","сентябрь","октябрь","ноябрь","декабрь",
-];
+const START_TIMES = ["10:00", "12:00", "14:00", "16:00", "18:00"];
 
-function fmtShort(key: string | null): string | null {
-  if (!key) return null;
-  const [, m, d] = key.split("-").map(Number);
-  return `${d} ${MONTHS_RU[m]?.slice(0, 3)}`;
-}
+/** Окончание по умолчанию: начало плюс длительность праздника; точное время уточняется в заявке. */
+const endOf = (start: string, hours: number) =>
+  `${String(Math.min(23, Number(start.slice(0, 2)) + hours)).padStart(2, "0")}:${start.slice(3)}`;
 
 interface Props {
   builder: BirthdayBuilderWithGate;
 }
 
 export function StepWhen({ builder }: Props) {
-  const { state, setBasics } = builder;
+  const { state, setBasics, setPartyPlanning } = builder;
+  const { timeStart, selectedVenueBookingDurationHours: hours } = state.partyPlanning;
   const from = state.quiz.dateRangeFrom;
   const to = state.quiz.dateRangeTo;
 
@@ -44,17 +40,9 @@ export function StepWhen({ builder }: Props) {
 
   return (
     <div>
-      <StepHeading title="Когда планируете праздник?" lead="Выберите дату или диапазон. Точное время уточним при оформлении, а свободно ли оно — подтвердит исполнитель." />
+      <StepHeading title="Когда празднуем?" lead="Выберите день или несколько подряд. Свободно ли это время, подтвердит исполнитель." />
 
       <div className="mt-6 flex max-w-[560px] flex-col gap-4">
-        <p role="status" className="m-0 rounded-[20px] bg-[#F6F1E9] px-[18px] py-3.5 text-[15px] text-[#141210]">
-          {from && !to
-            ? "Теперь выберите дату окончания диапазона"
-            : from && to
-              ? `Выбрано: ${fmtShort(from)} — ${fmtShort(to)}`
-              : "Нажмите дату начала, затем дату окончания."}
-        </p>
-
         <div>
           <button type="button" aria-pressed={isWeekendQuick} onClick={() => setRange({ from: wkFrom, to: wkTo })} className={stepChipClass(isWeekendQuick)}>
             Ближайшие выходные
@@ -62,6 +50,23 @@ export function StepWhen({ builder }: Props) {
         </div>
 
         <RangeCalendar range={range} setRange={setRange} />
+        {from && (
+          <p role="status" className="m-0 text-sm text-[#6F675F]">
+            {to && to !== from ? `Выбрано: ${formatPartyDates(from, to)}` : `Выбрано: ${formatPartyDates(from)}. Нажмите ещё день, чтобы взять период.`}
+          </p>
+        )}
+
+        <div role="group" aria-label="Во сколько начать">
+          <h2 className="mb-3 t-section text-[#141210]">Во сколько начать</h2>
+          <div className="flex gap-2 overflow-x-auto">
+            {[...START_TIMES, null].map((time) => (
+              <button key={time ?? "any"} type="button" aria-pressed={timeStart === time} className={`shrink-0 ${stepChipClass(timeStart === time)}`}
+                onClick={() => setPartyPlanning({ timeStart: time, timeEnd: time && endOf(time, hours) })}>
+                {time ?? "Неважно"}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

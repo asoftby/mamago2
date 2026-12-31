@@ -1,8 +1,9 @@
 "use client";
 
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import { Fragment, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { CalendarDays, Clock } from "lucide-react";
+import { CalendarDays, Clock } from "@/components/icons/solar";
 import { useMemo } from "react";
 import type { OfferScheduleItem, ShiftCtaContext } from "@/lib/offer/offerPageTypes";
 import { SessionCard } from "@/components/shared/SessionCard";
@@ -58,7 +59,7 @@ export function OfferSchedule({
             </span>
             <span className="flex-1 h-px bg-gray-100 max-w-[180px]" />
           </div>
-          <h2 className="tracking-[-0.02em] leading-tight text-gray-900" style={{ fontFamily: "var(--font-sans)", fontWeight: 600, fontSize: 30 }}>
+          <h2 className={BLOCK_HEADING}>
             {type === "shifts" ? "Выбери своё лето" : "Выберите подходящую группу"}
           </h2>
         </div>

@@ -18,6 +18,8 @@ export type ResolvedEventCardVenue = {
 export type ResolvedEventCardData = {
   /** «сб, 7 ноя. 2026» — ближайший сеанс; пусто, если даты нет. */
   dateLabel: string;
+  /** ISO ближайшего сеанса — для короткой даты и «в план». */
+  startsAt?: string | null;
   /** «11:30» — время начала ближайшего сеанса. */
   timeLabel: string | null;
   categoryLabel: string | null;
@@ -132,6 +134,7 @@ export function buildEventCardData(a: EventCardSource): ResolvedEventCardData {
   const [dateLabel = "", timeLabel = ""] = a.nextOccurrenceAt ? formatRuSessionHero(a.nextOccurrenceAt.toISOString()).split(" · ") : [];
   return {
     dateLabel,
+    startsAt: a.nextOccurrenceAt?.toISOString() ?? null,
     timeLabel: timeLabel || null,
     categoryLabel: a.eventCategory?.nameRu?.trim() || null,
     ageLabel: a.agePolicy === "ADULT_ONLY"

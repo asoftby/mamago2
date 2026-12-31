@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Zap } from "lucide-react";
+import { Zap } from "@/components/icons/solar";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { statisticsRows } from "@/lib/business/statisticsRows";
@@ -47,7 +47,7 @@ function comparisonRows(period: PromotionPeriod) {
 function Change({ before, during }: { before: number; during: number }) {
   const change = before > 0 ? Math.round(((during - before) / before) * 100) : 0;
   if (change === 0) return null;
-  return <span className={"block text-[13px] font-normal " + (change > 0 ? "text-[#1E7A46]" : "text-[#9B1C31]")}>{change > 0 ? "+" : ""}{change}%</span>;
+  return <span className={"block text-sm font-normal " + (change > 0 ? "text-[#1E7A46]" : "text-[#9B1C31]")}>{change > 0 ? "+" : ""}{change}%</span>;
 }
 
 const COLUMNS = "grid grid-cols-[minmax(0,1fr)_3.5rem_5rem] items-center gap-3";
@@ -72,12 +72,12 @@ function PeriodCard({
               {index === 0 ? "Последнее продвижение" : `Продвижение ${index + 1}`}
             </h4>
             {period.isActive ? (
-              <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-950">
+              <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-950">
                 <Zap className="mr-1 h-3 w-3 fill-amber-400 text-amber-500 motion-safe:animate-[pulse_1.8s_ease-in-out_infinite] motion-reduce:animate-none" />
                 Активно
               </span>
             ) : (
-              <span className="inline-flex rounded-full border border-[#ECE6DD] bg-[#FBF8F4] px-2.5 py-1 text-[11px] font-medium text-[#5C544B]">
+              <span className="inline-flex rounded-full border border-[#ECE6DD] bg-[#FBF8F4] px-2.5 py-1 text-xs font-medium text-[#5C544B]">
                 Завершено
               </span>
             )}
@@ -96,8 +96,8 @@ function PeriodCard({
         ) : null}
       </div>
 
-      <table className="mt-3 block text-[15px] text-[#141210]">
-        <thead className="block text-[13px] text-[#6F675F]">
+      <table className="mt-3 block text-sm text-[#141210]">
+        <thead className="block text-sm text-[#6F675F]">
           <tr className={COLUMNS}>
             <th className="font-normal"><span className="sr-only">Показатель</span></th>
             <th className="text-right font-normal">До</th>
@@ -109,12 +109,12 @@ function PeriodCard({
             <tr key={label} className={COLUMNS + " py-3"}>
               <th scope="row" className="text-left font-normal">{label}</th>
               <td className="text-right tabular-nums text-[#6F675F]">{formatNumber(before)}</td>
-              <td className="text-right text-[20px] font-semibold tabular-nums">{formatNumber(during)}<Change before={before} during={during} /></td>
+              <td className="text-right text-lg font-semibold tabular-nums">{formatNumber(during)}<Change before={before} during={during} /></td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="mt-1 text-[13px] text-[#6F675F]">«До» — такой же по длине период перед продвижением.</p>
+      <p className="mt-1 text-sm text-[#6F675F]">«До» — такой же по длине период перед продвижением.</p>
     </article>
   );
 }

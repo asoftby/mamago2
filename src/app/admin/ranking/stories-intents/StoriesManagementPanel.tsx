@@ -74,9 +74,9 @@ export async function StoriesManagementPanel({ searchParams }: Props) {
   const inactive = items.filter((item) => !isShown(item));
   const fmt = (value: Date | null) => value?.toLocaleString("ru-RU", { timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) ?? "—";
 
-  return <div className="space-y-6">
+  return <div className="min-w-0 space-y-6 [&>*]:min-w-0">
     <header className="space-y-3">
-      <div><h2 className="text-xl font-semibold">Фактический состав Stories</h2><p className="text-sm text-gray-500">Здесь управляется фактический состав и порядок Stories на главной. События могут добавляться автоматически, а активности из Offers — только вручную.</p></div>
+      <div><h2 className="t-section">Состав историй</h2><p className="text-sm text-[#6F675F]">События добавляются автоматически, предложения — вручную.</p></div>
       <form className="flex flex-wrap items-end gap-2">
         <label className="text-sm">Город<select name="cityId" defaultValue={cityId} className="mt-1 block rounded-lg border p-2">{cities.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select></label>
         <input name="date" type="hidden" value={date} />
@@ -87,11 +87,11 @@ export async function StoriesManagementPanel({ searchParams }: Props) {
       <AdminStoryDateScale selectedDate={date} counts={dateCounts} />
     </header>
 
-    <section className="space-y-3"><h2 className="text-lg font-semibold">Фактический canonical rail</h2><p className="text-sm text-gray-500">Этот состав собран тем же Stories 2.0 pipeline, который использует главная.</p>
-      {actualCollections.length === 0 ? <div className="rounded-xl border border-dashed p-6 text-gray-500">Новый rail пуст.</div> : <div className="grid gap-3 md:grid-cols-2">{actualCollections.map((collection) => <article key={collection.id} className="rounded-xl border bg-white p-3"><div className="font-semibold">{collection.title} · {collection.items.length}</div><ol className="mt-2 space-y-2 text-sm">{collection.items.map((item) => <li key={item.id} className="flex items-center justify-between gap-2"><span><span className="font-mono text-xs text-gray-400">{item.id}</span> · {item.title}</span><form action={editCanonicalStoryAction} className="flex shrink-0 gap-1"><input type="hidden" name="stableId" value={item.id}/><input type="hidden" name="cityId" value={cityId}/><input type="hidden" name="date" value={date}/><button name="action" value="up" className="rounded border px-2">↑</button><button name="action" value="down" className="rounded border px-2">↓</button><button name="action" value="pin" className="rounded border px-2">Закрепить</button><button name="action" value="exclude" className="rounded border px-2 text-red-600">Исключить</button></form></li>)}</ol></article>)}</div>}
+    <section className="space-y-3"><h2 className="t-section">Что видно на главной</h2>
+      {actualCollections.length === 0 ? <div className="rounded-xl border border-dashed p-6 text-gray-500">Пока пусто</div> : <div className="grid gap-3 md:grid-cols-2">{actualCollections.map((collection) => <article key={collection.id} className="rounded-xl border bg-white p-3"><div className="font-semibold">{collection.title} · {collection.items.length}</div><ol className="mt-2 space-y-2 text-sm">{collection.items.map((item) => <li key={item.id} className="flex items-center justify-between gap-2"><span><span className="font-mono text-xs text-gray-400">{item.id}</span> · {item.title}</span><form action={editCanonicalStoryAction} className="flex shrink-0 gap-1"><input type="hidden" name="stableId" value={item.id}/><input type="hidden" name="cityId" value={cityId}/><input type="hidden" name="date" value={date}/><button name="action" value="up" className="rounded border px-2">↑</button><button name="action" value="down" className="rounded border px-2">↓</button><button name="action" value="pin" className="rounded border px-2">Закрепить</button><button name="action" value="exclude" className="rounded border px-2 text-red-600">Исключить</button></form></li>)}</ol></article>)}</div>}
     </section>
 
-    <section className="space-y-3"><h2 className="text-lg font-semibold">Редакторские placements</h2>
+    <section className="space-y-3"><h2 className="t-section">Добавленные на дату</h2>
       {shown.length === 0 ? <div className="rounded-xl border border-dashed p-6 text-gray-500">На эту дату в Stories ничего не показывается. Выберите другую дату на шкале или добавьте активность из кандидатов.</div> :
         <div className="grid gap-3">{shown.map((item, index) => <article key={item.id} className="flex gap-3 rounded-xl border bg-white p-3">
           <div className="h-20 w-16 shrink-0 overflow-hidden rounded-lg bg-gray-100">{item.coverUrlSnapshot ? <img src={item.coverUrlSnapshot} alt="" className="h-full w-full object-cover" /> : null}</div>
@@ -104,11 +104,11 @@ export async function StoriesManagementPanel({ searchParams }: Props) {
         </article>)}</div>}
     </section>
 
-    <section className="space-y-3"><h2 className="text-lg font-semibold">Кандидаты для ручного добавления</h2><p className="text-sm text-gray-500">Поиск ограничен выбранными городом, датой и первыми 50 occurrence. Offer автоматически не включаются.</p>
+    <section className="space-y-3"><h2 className="t-section">Кандидаты для ручного добавления</h2><p className="text-sm text-gray-500">Поиск ограничен выбранными городом, датой и первыми 50 occurrence. Offer автоматически не включаются.</p>
       {candidates.length === 0 ? <div className="rounded-xl border border-dashed p-5 text-gray-500">Кандидатов нет.</div> : <div className="grid gap-2">{candidates.map((session) => <article key={session.id} className="flex items-center justify-between gap-3 rounded-xl border bg-white p-3"><div><div className="font-medium">{session.offer.title}</div><div className="text-sm text-gray-500">{session.offer.place?.title ?? "Место не назначено"} · {fmt(session.startAt)}</div><div className="text-xs text-amber-700">Только вручную · источник Offer</div></div><form action={addOfferOccurrenceAction}><input type="hidden" name="cityId" value={cityId}/><input type="hidden" name="date" value={date}/><input type="hidden" name="sessionId" value={session.id}/><button className="rounded-lg bg-emerald-600 px-3 py-2 text-sm text-white">Добавить в Stories</button></form></article>)}</div>}
     </section>
 
-    <section className="space-y-3"><h2 className="text-lg font-semibold">Исключены и неактивны</h2>{inactive.length === 0 ? <p className="text-sm text-gray-500">Нет элементов.</p> : <div className="grid gap-2">{inactive.map((item) => <article key={item.id} className="flex items-center justify-between rounded-xl border bg-gray-50 p-3"><div><div className="font-medium">{item.titleSnapshot}</div><div className="text-sm text-gray-500">{item.inactiveReason ?? "Исключено вручную"}</div></div>{item.sourceType === "EVENT" ? <form action={editStoryItemAction}><input type="hidden" name="id" value={item.id}/><button name="action" value="auto" className="rounded border px-3 py-2 text-sm">Вернуть в AUTO</button></form> : null}</article>)}</div>}</section>
+    <section className="space-y-3"><h2 className="t-section">Исключены и неактивны</h2>{inactive.length === 0 ? <p className="text-sm text-gray-500">Нет элементов.</p> : <div className="grid gap-2">{inactive.map((item) => <article key={item.id} className="flex items-center justify-between rounded-xl border bg-gray-50 p-3"><div><div className="font-medium">{item.titleSnapshot}</div><div className="text-sm text-gray-500">{item.inactiveReason ?? "Исключено вручную"}</div></div>{item.sourceType === "EVENT" ? <form action={editStoryItemAction}><input type="hidden" name="id" value={item.id}/><button name="action" value="auto" className="rounded border px-3 py-2 text-sm">Вернуть в AUTO</button></form> : null}</article>)}</div>}</section>
 
   </div>;
 }

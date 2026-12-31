@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
-import { FileText } from "lucide-react";
+import { FileText } from "@/components/icons/solar";
 import { AdminPagesClient } from "./AdminPagesClient";
 
 // Force dynamic rendering
@@ -19,10 +19,7 @@ export default async function AdminPagesPage() {
     <div className="p-4 sm:p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Страницы</h1>
-          <p className="text-sm text-gray-600 mt-1">
-            Юридические, маркетинговые и системные страницы сайта
-          </p>
+          <h1 className="t-page text-gray-900">Страницы</h1>
         </div>
       </div>
 

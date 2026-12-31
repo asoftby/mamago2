@@ -1,5 +1,8 @@
 "use client";
 
+import { PLAN_EMPTY_TEXT } from "@/features/my-plan/lib/planStatus";
+import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
+import { cn } from "@/lib/utils";
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -60,7 +63,7 @@ export function GuestPlan() {
     <div className="min-h-screen bg-white">
       <Container className="pb-10 pt-2 max-lg:px-6 lg:pt-4">
         <div className="flex max-w-[716px] flex-col gap-4">
-          <h1 className="m-0 mb-2 text-[32px] font-semibold leading-tight tracking-[-0.03em] text-[#141210] lg:mb-0 lg:text-[26px]">Мой план</h1>
+          <h1 className={cn(SECTION_TITLE_CLASS, "mb-2 lg:mb-0")}>Мой план</h1>
 
           {items && items.length > 0 ? (
             <div className="flex items-center justify-between gap-3 rounded-[18px] bg-[#F6F1E9] py-2 pl-4 pr-2">
@@ -91,7 +94,7 @@ export function GuestPlan() {
             </div>
           ) : (
             <>
-              <PlanCalendar value={selectedDate} onChange={setSelectedDate} variant="page" dayMarkers={markers} />
+              <PlanCalendar value={selectedDate} onChange={setSelectedDate} dayMarkers={markers} />
               {[selectedDate, ...new Set(items.map((item) => item.date).filter((date) => date > selectedDate))].map((date) => (
                 <GuestDay key={date} date={date} items={items.filter((item) => item.date === date)} />
               ))}
@@ -108,7 +111,7 @@ function GuestDay({ date, items }: { date: string; items: SerializedPlanItem[] }
   return (
     <section>
       <DayHeading date={date} />
-      {items.length === 0 ? <p className="m-0 text-[17px] text-[#5C544B]">На этот день планов нет.</p> : null}
+      {items.length === 0 ? <p className={PLAN_EMPTY_TEXT}>На этот день планов нет.</p> : null}
       {items.map((item, index) => {
         const activity = item.activity!;
         const time = item.startsAt ? new Date(item.startsAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : null;

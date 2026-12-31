@@ -1,6 +1,6 @@
 "use client";
 
-import { Users } from "lucide-react";
+import { Users } from "@/components/icons/solar";
 
 interface EventAudienceProps {
   items: string[];

@@ -7,13 +7,13 @@ import {
   MapPin,
   PartyPopper,
   Check,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { OfferCategoryPicker } from "../components/OfferCategoryPicker";
 import { ClassSectionFields } from "../components/class/ClassSectionFields";
 import { starterClassGroup, withClassGroups } from "../classOfferForm";
 import { offerIsClass } from "@/lib/offers/offerClassSchedule";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/icons/solar";
 import type { OfferFormData, OfferProductType } from "../types";
 import {
   OFFER_CREATION_CATEGORIES,
@@ -115,7 +115,7 @@ export function Step1Type({ data, onChange, isEditable, showCategories = false }
   return (
     <div className="space-y-6">
       <div className="space-y-1">
-        <h2 className="text-xl font-semibold text-foreground">
+        <h2 className="t-section text-foreground">
           Что вы хотите предложить семьям?
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -169,7 +169,7 @@ export function Step1Type({ data, onChange, isEditable, showCategories = false }
           aria-label={activeCategory.question}
         >
           <div className="space-y-1">
-            <h3 className="text-base font-semibold text-foreground">
+            <h3 className="t-card text-foreground">
               {activeCategory.question}
             </h3>
             <p className="text-sm text-muted-foreground">

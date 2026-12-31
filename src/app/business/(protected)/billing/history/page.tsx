@@ -1,5 +1,6 @@
 "use client";
 
+import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { useEffect, useState } from "react";
 import {
   formatDateTime,
@@ -107,25 +108,25 @@ export default function BillingTransactionsPage() {
     <div>
       <BusinessSectionHeader title="История операций" />
       {isLoading ? (
-        <p className="py-6 text-[14px] text-[#8a8179]">Загружаем…</p>
+        <p className="py-6 text-sm text-[#8a8179]">Загружаем…</p>
       ) : loadError ? (
-        <p role="alert" className="py-6 text-[14px] text-[#9B1C31]">{loadError}</p>
+        <p role="alert" className="py-6 text-sm text-[#9B1C31]">{loadError}</p>
       ) : transactions.length === 0 ? (
-        <p className="py-10 text-center text-[15px] text-[#8a8179]">Операций пока нет.</p>
+        <p className="py-10 text-center text-sm text-[#8a8179]">Операций пока нет.</p>
       ) : (
         <ul className="mt-2 divide-y divide-[#EFE9DF]">
           {transactions.map((transaction) => (
             <li key={transaction.id} className="flex items-start justify-between gap-3 py-3">
               <div className="min-w-0">
-                <p className="text-[16px] font-semibold text-[#141210]">{getTransactionTypeLabel(transaction.type)}</p>
-                <p className="break-words text-[13px] text-[#6F675F]">{transaction.description}</p>
-                <p className="text-[13px] text-[#8a8179]">
+                <p className="text-base font-semibold text-[#141210]">{getTransactionTypeLabel(transaction.type)}</p>
+                <p className="break-words text-sm text-[#6F675F]">{transaction.description}</p>
+                <p className="text-sm text-[#8a8179]">
                   {formatDateTime(transaction.date)}
                   {transaction.status === "completed" ? null : <span className="text-[#C2410C]"> · {getTransactionStatusLabel(transaction.status)}</span>}
                 </p>
               </div>
-              <p className={cn("shrink-0 text-[16px] font-semibold tabular-nums", transaction.amount > 0 ? "text-[#1E7A46]" : "text-[#141210]")}>
-                {transaction.amount > 0 ? "+" : "−"}{formatPrice(Math.abs(transaction.amount))}
+              <p className={cn("shrink-0 text-base font-semibold tabular-nums", transaction.amount > 0 ? "text-[#1E7A46]" : "text-[#141210]")}>
+                {transaction.amount > 0 ? "+" : "−"}{renderCurrencyText(formatPrice(Math.abs(transaction.amount), { hideZero: true }), { iconSize: "digit" })}
               </p>
             </li>
           ))}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { overlapsBookingWindow } from "./partyAvailabilityPreview.logic";
+import { nextPartyPreviewBatch, PARTY_PREVIEW_BATCH_SIZE, PARTY_PREVIEW_INTERVAL_MS } from "@/lib/birthday/partyAvailability";
 const route = readFileSync("src/app/api/public/party-availability/route.ts", "utf8");
 const service = readFileSync("src/server/birthday/partyAvailabilityPreview.service.ts", "utf8");
 for (const check of ["checkRateLimit", "finalConfirmationRequired: true", "private, no-store", "childrenCount", "adultsCount"]) {
@@ -23,4 +24,23 @@ assert.equal(overlapsBookingWindow({ blockStart: at(60), blockEnd: at(120) }, wi
 // Public preview must not expose free rooms owned by a different business.
 assert.match(service, /place:\s*\{ select: \{ ownerBusinessId: true \} \}/);
 assert.match(service, /bookingUnit:\s*\{ businessId \}/);
+// The route keeps the same privileged-IP rate limit and returns either the compatibility shape or a bounded batch.
+assert.match(route, /max\(batch \? PARTY_PREVIEW_BATCH_SIZE : 1\)/);
+assert.match(route, /previewPartyOffersAvailability/);
+assert.match(service, /where: \{ OR: conditions \}/);
+assert.match(service, /offerId: offer\.id, bookingUnit: \{ businessId \}/);
+assert.equal((service.match(/prisma\.offer\.findMany\(/g) ?? []).length, 1);
+assert.equal((service.match(/prisma\.bookingUnitOffer\.findMany\(/g) ?? []).length, 1);
+const seen = new Set(["0", "1"]);
+const visibleIds = Array.from({ length: 500 }, (_, index) => String(index));
+const first = nextPartyPreviewBatch(visibleIds, seen);
+assert.equal(first.length, PARTY_PREVIEW_BATCH_SIZE);
+assert.deepEqual(first, visibleIds.slice(2, 2 + PARTY_PREVIEW_BATCH_SIZE));
+assert.deepEqual(nextPartyPreviewBatch(["3", "3", "0"], seen), ["3"]);
+assert.ok(PARTY_PREVIEW_INTERVAL_MS >= 3_000);
+const hook = readFileSync("src/features/birthday/builder/hooks/useOfferAvailability.ts", "utf8");
+assert.match(hook, /IntersectionObserver/);
+assert.match(hook, /nextPartyPreviewBatch\(visible, completed\)/);
+assert.match(hook, /controller\.abort\(\)/);
+assert.match(hook, /params\.append\("offerIds", id\)/);
 console.log("partyAvailabilityPreview.test.ts: OK");

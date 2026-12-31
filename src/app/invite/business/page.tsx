@@ -4,7 +4,7 @@ import {
   Mail,
   TriangleAlert,
   XCircle,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { getCurrentUser } from "@/lib/auth/server";
 import { BusinessInviteStatusCard } from "@/components/business/team/BusinessInviteStatusCard";
 import { getCurrentRequestRoutingContext } from "@/lib/routing/requestContext";

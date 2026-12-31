@@ -1,9 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDown, X, Check } from "lucide-react";
+import { ChevronDown, X, Check } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { CreateOptionButton } from "@/components/ui/create-option-button";
 import {
   Popover,
   PopoverPanelContent,
@@ -36,6 +38,9 @@ interface CardMultiSelectProps {
   closeOnApply?: boolean; // New: close dropdown after Apply (default true for manual)
   /** Список с галочками или masonry-чипы (возраст), как в ChipsRow */
   optionsLayout?: "list" | "masonry";
+  doneLabel?: string;
+  /** Разрешает создавать вариант прямо из поиска в окне выбора. */
+  onCreate?: (title: string) => Promise<boolean>;
 }
 
 export function CardMultiSelect({
@@ -54,8 +59,11 @@ export function CardMultiSelect({
   applyMode = "instant",
   closeOnApply = true,
   optionsLayout = "list",
+  doneLabel,
+  onCreate,
 }: CardMultiSelectProps) {
   const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState("");
   const [isClient, setIsClient] = React.useState(false);
   const hydrated = useHydrated();
   const isMobileQuery = useIsMobile();
@@ -201,7 +209,7 @@ export function CardMultiSelect({
                 )}
                 <span
                   className={cn(
-                    "text-sm truncate",
+                    "text-base truncate",
                     !valueLabel && "text-muted-foreground"
                   )}
                 >
@@ -242,6 +250,8 @@ export function CardMultiSelect({
           onSelect={toggle}
           onClear={() => onChange([])}
           isMulti={true}
+          doneLabel={doneLabel}
+          onCreate={onCreate}
           maxSelected={maxSelected}
           placeholderSearch="Поиск..."
           showSearch={optionsLayout !== "masonry"}
@@ -300,7 +310,7 @@ export function CardMultiSelect({
                         itemDisabled && "opacity-50 cursor-not-allowed"
                       )}
                     >
-                      <span className="text-sm">{option.label}</span>
+                      <span className="text-base">{option.label}</span>
                       {selected && (
                         <Check className="h-4 w-4 text-primary shrink-0" />
                       )}
@@ -335,8 +345,14 @@ export function CardMultiSelect({
               />
             </div>
           ) : (
-          <div className="flex flex-col gap-1 p-1">
-            {options.map((option) => {
+          <div className="flex max-h-[60vh] flex-col gap-1 overflow-y-auto p-1">
+            {onCreate ? (
+              <>
+                <Input aria-label="Найти или создать" placeholder="Поиск..." maxLength={80} value={query} onChange={(e) => setQuery(e.target.value)} />
+                <CreateOptionButton query={query} options={options} onCreate={onCreate} onCreated={() => setQuery("")} />
+              </>
+            ) : null}
+            {options.filter((option) => !onCreate || option.label.toLocaleLowerCase("ru").includes(query.trim().toLocaleLowerCase("ru"))).map((option) => {
               const selected = isSelected(option.value);
               const itemDisabled = !selected && isMaxReached;
 
@@ -353,7 +369,7 @@ export function CardMultiSelect({
                     itemDisabled && "opacity-50 cursor-not-allowed"
                   )}
                 >
-                  <span className="text-sm">{option.label}</span>
+                  <span className="text-base">{option.label}</span>
                   {selected && (
                     <Check className="h-4 w-4 text-primary shrink-0" />
                   )}

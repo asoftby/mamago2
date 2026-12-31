@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Check } from "lucide-react";
+import { Check } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { Option, FilterMode } from "../types";
 import { ScrollArea } from "@/components/ui/scroll-area";

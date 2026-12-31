@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { MediaCover } from "@/components/ui/media-cover";
-import { Check, Plus, RefreshCw, Sparkles, X } from "lucide-react";
+import { Check, Plus, RefreshCw, Sparkles, X } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import { resolveActivityParticipationCta } from "@/lib/plan/resolveActivityParticipationCta";

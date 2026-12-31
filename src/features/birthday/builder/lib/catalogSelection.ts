@@ -144,7 +144,7 @@ export function catalogPriceLabel(offer: Pick<BirthdayCatalogItem, "priceFrom" |
   if (offer.priceMode === "FREE") return "Бесплатно";
   if (offer.priceFrom == null || offer.priceMode === "ON_REQUEST") return "Цена по запросу";
   const amount = offer.priceFrom.toLocaleString("ru-RU") + " " + offer.currency;
-  return offer.priceMode === "EXACT" ? amount : "От " + amount;
+  return offer.priceMode === "EXACT" ? amount : "от " + amount;
 }
 
 /** Selected add-ons that are still allowed for the current base; the rest must leave the saved selection. */

@@ -2,7 +2,7 @@
 
 import { BusinessContentList } from "@/components/business/shared/BusinessContentList";
 import { OfferCardHorizontal } from "@/components/business/offers/OfferCardHorizontal";
-import { Tag } from "lucide-react";
+import { Tag } from "@/components/icons/solar";
 import { OfferStatus, OfferKind } from "@prisma/client";
 import { BUSINESS_OFFERS_ENABLED } from "@/lib/business/publicationAvailability";
 

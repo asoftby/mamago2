@@ -9,7 +9,7 @@
 .page {
   --font-display: var(--font-pt-serif), Georgia, serif;
   --font-body: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --font-mono: var(--font-sans);
   --bg: #f6f2ea;
   --paper: #faf7f1;
   --ink: #141210;

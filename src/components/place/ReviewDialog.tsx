@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 import { ReviewForm } from "./ReviewForm";
 import { useHydrated } from "@/hooks/use-hydrated";
 

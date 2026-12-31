@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, Loader2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { approveImportedEventRecordAndOpen } from "../../../actions";
 import { DeleteImportedRecordButton } from "./ReviewDetailActions";

@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -196,7 +196,7 @@ export function EntitySeoEditor({
     <div className="space-y-6">
       <header className="border-b border-gray-100 pb-6">
         <div className="flex flex-wrap items-start gap-3">
-          <h1 className="text-2xl font-bold leading-snug text-gray-900">{effectiveH1}</h1>
+          <h1 className="t-page leading-snug text-gray-900">{effectiveH1}</h1>
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
             <Badge variant={h1IsCustom ? "default" : "secondary"}>
               {h1IsCustom ? "Custom H1" : "Fallback from entity"}
@@ -361,7 +361,7 @@ export function EntitySeoEditor({
           <div className="text-sm font-semibold">Google snippet preview</div>
           <div className="rounded-lg border border-gray-200 p-4">
             <div className="mb-1 break-all text-xs text-gray-600">{effectiveUrl ?? "Публичный URL недоступен"}</div>
-            <div className="text-[15px] leading-snug text-blue-800">{previewTitle}</div>
+            <div className="text-sm leading-snug text-blue-800">{previewTitle}</div>
             <div className="mt-1 text-sm text-gray-700">{previewDescription}</div>
           </div>
 

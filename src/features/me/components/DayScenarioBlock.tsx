@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Sparkles, Plus, MapPin, Check, Trash2 } from "lucide-react";
+import { Sparkles, Plus, MapPin, Check, Trash2 } from "@/components/icons/solar";
 import { BodyMuted } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
 import { buildDayScenario, type ScenarioStep, type SlotResult } from "@/features/me/lib/dayScenario";

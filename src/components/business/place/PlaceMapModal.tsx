@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 import { GoogleMapsService } from "@/services/googleMaps";
 import { toast } from "@/lib/toast";
 

@@ -1,8 +1,8 @@
 import { MY_PLAN_REG_FOCUS_CHILD_SESSION_KEY } from "@/lib/family/postMyPlanRegistrationFocus";
 import { AUTH_STATE_CHANGED_EVENT } from "@/lib/auth/client";
+import { clearSelectedPersonas } from "@/lib/family/selectedPersonas";
 
 const ACCOUNT_MODE_KEY = "mamago.accountMode";
-const SELECTED_PERSONA_IDS_KEY = "mamago:selectedPersonaIds";
 const BUSINESS_ONBOARDING_DRAFT_PREFIX = "mg_business_onboarding_draft_v1";
 /** Birthday builder: guest draft, per-account drafts and review draft ids. */
 const BIRTHDAY_DRAFT_PREFIXES = ["mamago.birthdayBuilder.", "mamago:party-review:"];
@@ -12,7 +12,7 @@ export function clearLogoutClientStorage(): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(ACCOUNT_MODE_KEY);
-    window.localStorage.removeItem(SELECTED_PERSONA_IDS_KEY);
+    clearSelectedPersonas();
     window.sessionStorage.removeItem(MY_PLAN_REG_FOCUS_CHILD_SESSION_KEY);
 
     // Sweep business onboarding and birthday drafts (they may hold family data)

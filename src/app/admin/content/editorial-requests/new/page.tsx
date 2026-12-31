@@ -16,7 +16,6 @@ export default async function AdminNewEditorialRequestPage() {
     <div className="space-y-6 p-4 sm:p-6">
       <AdminPageHeader
         title="Новый Editorial Request"
-        subtitle="Phase 1: настраиваем критерии подбора и сохраняем preview без Telegram и биллинга."
         showBackButton
       />
 

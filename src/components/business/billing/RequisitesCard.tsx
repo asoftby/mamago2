@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, CreditCard, Mail, User, Edit2 } from "lucide-react";
+import { Building2, CreditCard, Mail, User, Edit2 } from "@/components/icons/solar";
 import type { BillingProfile } from "@/types/billing";
 import { getCompletenessLabel, getCompletenessColor } from "@/types/billing";
 
@@ -31,7 +31,7 @@ export function RequisitesCard({ profile, onEdit }: RequisitesCardProps) {
               <Building2 className="w-5 h-5 text-brand" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-[#141210]">
+              <h2 className="t-section text-[#141210]">
                 Реквизиты компании
               </h2>
               <div className="flex items-center gap-2 mt-1">
@@ -65,7 +65,7 @@ export function RequisitesCard({ profile, onEdit }: RequisitesCardProps) {
       <div className="bg-white rounded-[22px] border border-[#ECE6DD] p-6 shadow-sm">
         <div className="flex items-center gap-2 mb-4">
           <Building2 className="w-5 h-5 text-[#3A342E]" />
-          <h3 className="text-base font-semibold text-[#141210]">Компания</h3>
+          <h3 className="t-card text-[#141210]">Компания</h3>
         </div>
 
         <div className="space-y-3">
@@ -94,7 +94,7 @@ export function RequisitesCard({ profile, onEdit }: RequisitesCardProps) {
       <div className="bg-white rounded-[22px] border border-[#ECE6DD] p-6 shadow-sm">
         <div className="flex items-center gap-2 mb-4">
           <CreditCard className="w-5 h-5 text-[#3A342E]" />
-          <h3 className="text-base font-semibold text-[#141210]">
+          <h3 className="t-card text-[#141210]">
             Банковские реквизиты
           </h3>
         </div>
@@ -125,7 +125,7 @@ export function RequisitesCard({ profile, onEdit }: RequisitesCardProps) {
       <div className="bg-white rounded-[22px] border border-[#ECE6DD] p-6 shadow-sm">
         <div className="flex items-center gap-2 mb-4">
           <Mail className="w-5 h-5 text-[#3A342E]" />
-          <h3 className="text-base font-semibold text-[#141210]">
+          <h3 className="t-card text-[#141210]">
             Контакт для документов
           </h3>
         </div>
@@ -156,7 +156,7 @@ export function RequisitesCard({ profile, onEdit }: RequisitesCardProps) {
       <div className="bg-white rounded-[22px] border border-[#ECE6DD] p-6 shadow-sm">
         <div className="flex items-center gap-2 mb-4">
           <User className="w-5 h-5 text-[#3A342E]" />
-          <h3 className="text-base font-semibold text-[#141210]">Подписант</h3>
+          <h3 className="t-card text-[#141210]">Подписант</h3>
         </div>
 
         <div className="space-y-3">

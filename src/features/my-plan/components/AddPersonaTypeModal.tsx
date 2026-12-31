@@ -1,6 +1,6 @@
 "use client";
 
-import { Baby } from "lucide-react";
+import { Baby } from "@/components/icons/solar";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -31,7 +31,7 @@ export function AddPersonaTypeModal({
       {/* Header */}
       <div className="flex-shrink-0 border-b border-neutral-200 px-5 py-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold text-neutral-900">
+          <h2 className="t-window text-neutral-900">
             Кого добавить?
           </h2>
           <ModalCloseButton

@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import { Toaster } from "sonner";
 
 // Единый слой — сам toast без вложенных контейнеров

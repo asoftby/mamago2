@@ -2,7 +2,7 @@
 
 import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { useState, type ReactNode } from "react";
-import { Share2 } from "lucide-react";
+import { Share2 } from "@/components/icons/solar";
 import Link from "next/link";
 import { ShareModal } from "@/components/shared/ShareModal";
 
@@ -225,7 +225,7 @@ export function SidebarCardShare({
           gap: 6,
           alignItems: "center",
           cursor: "pointer",
-          fontFamily: "Menlo, monospace",
+          fontFamily: "var(--font-sans)",
           fontSize: 13,
           letterSpacing: ".02em",
         }}

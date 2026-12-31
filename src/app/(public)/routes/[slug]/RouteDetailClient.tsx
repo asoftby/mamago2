@@ -21,7 +21,8 @@ import {
   ChevronRight,
   Edit,
   CheckCircle2,
-} from "lucide-react";
+} from "@/components/icons/solar";
+import { useBackLink } from "@/components/ui/back-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -260,7 +261,7 @@ function StopCard({
                 {stop.title ?? stop.address}
               </p>
               {stop.title && stop.address && (
-                <p className="flex items-center gap-1 text-sm text-neutral-400 mt-0.5" style={{ fontFamily: "Menlo, monospace" }}>
+                <p className="flex items-center gap-1 text-sm text-neutral-400 mt-0.5" style={{ fontFamily: "var(--font-sans)" }}>
                   <MapPin className="w-3 h-3 shrink-0" />
                   {stop.address}
                 </p>
@@ -281,6 +282,7 @@ function StopCard({
 }
 
 export function RouteDetailClient({ route, canEdit }: Props) {
+  const goBack = useBackLink();
   const [shareOpen, setShareOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [inPlan, setInPlan] = useState(false);
@@ -397,9 +399,9 @@ export function RouteDetailClient({ route, canEdit }: Props) {
                   <div className="flex items-center gap-2 mt-0.5">
                     {travelMode === "walk" ? (
                       <>
-                        <span className="text-xs text-neutral-500" style={{ fontFamily: "Menlo, monospace" }}>🔥 {routeStats.calories} ккал</span>
+                        <span className="text-xs text-neutral-500" style={{ fontFamily: "var(--font-sans)" }}>🔥 {routeStats.calories} ккал</span>
                         <span className="text-xs text-neutral-300">·</span>
-                        <span className="text-xs text-neutral-500" style={{ fontFamily: "Menlo, monospace" }}>👣 {routeStats.steps.toLocaleString("ru-RU")} шагов</span>
+                        <span className="text-xs text-neutral-500" style={{ fontFamily: "var(--font-sans)" }}>👣 {routeStats.steps.toLocaleString("ru-RU")} шагов</span>
                       </>
                     ) : (
                       <span className="text-xs text-neutral-500">🚗 {routeStats.distance.toFixed(1)} км</span>
@@ -445,10 +447,11 @@ export function RouteDetailClient({ route, canEdit }: Props) {
             <div className="flex items-center justify-between h-12 pt-[20px]">
               <Link
                 href="/routes"
+                onClick={goBack}
                 className="hidden items-center gap-1.5 text-sm font-medium text-neutral-600 transition-colors hover:text-neutral-900 md:inline-flex"
               >
                 <ArrowLeft className="w-4 h-4" />
-                Маршруты
+                Назад
               </Link>
               <div className="flex items-center gap-2">
                 {route.isEditorial && (
@@ -514,7 +517,7 @@ export function RouteDetailClient({ route, canEdit }: Props) {
                     )}
                   >
                     <Footprints className="w-3.5 h-3.5" />
-                    <span style={{ fontFamily: "Menlo, monospace" }} className="uppercase">Пешком</span>
+                    <span style={{ fontFamily: "var(--font-sans)" }} className="uppercase">Пешком</span>
                   </button>
                   <button
                     type="button"
@@ -527,7 +530,7 @@ export function RouteDetailClient({ route, canEdit }: Props) {
                     )}
                   >
                     <Car className="w-3.5 h-3.5" />
-                    <span style={{ fontFamily: "Menlo, monospace" }} className="uppercase">На авто</span>
+                    <span style={{ fontFamily: "var(--font-sans)" }} className="uppercase">На авто</span>
                   </button>
                 </div>
 
@@ -555,16 +558,16 @@ export function RouteDetailClient({ route, canEdit }: Props) {
             <div className="absolute bottom-0 left-0 right-0 p-3">
               <div className="bg-white/95 backdrop-blur-md rounded-2xl px-4 py-3 shadow-lg border border-white/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <h1 className="text-base font-bold text-neutral-900 leading-snug">
+                  <h1 className="t-page text-neutral-900">
                     Маршрут «{route.title}»
                   </h1>
                   {routeStats.distance > 0 && (
                     <div className="flex items-center gap-3 mt-1.5">
                       {travelMode === "walk" ? (
                         <>
-                          <span className="text-xs text-neutral-600 font-medium" style={{ fontFamily: "Menlo, monospace" }}>🔥 {routeStats.calories} ккал</span>
+                          <span className="text-xs text-neutral-600 font-medium" style={{ fontFamily: "var(--font-sans)" }}>🔥 {routeStats.calories} ккал</span>
                           <span className="text-xs text-neutral-400">·</span>
-                          <span className="text-xs text-neutral-600 font-medium" style={{ fontFamily: "Menlo, monospace" }}>👣 {routeStats.steps.toLocaleString("ru-RU")} шагов</span>
+                          <span className="text-xs text-neutral-600 font-medium" style={{ fontFamily: "var(--font-sans)" }}>👣 {routeStats.steps.toLocaleString("ru-RU")} шагов</span>
                         </>
                       ) : (
                         <span className="text-xs text-neutral-600 font-medium">🚗 {routeStats.distance.toFixed(1)} км</span>
@@ -593,24 +596,24 @@ export function RouteDetailClient({ route, canEdit }: Props) {
                 <>
                   <div className="flex items-center gap-1">
                     <Users className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-                    <span className="text-xs font-medium text-neutral-700" style={{ fontFamily: "Menlo, monospace" }}>{ageLabel}</span>
+                    <span className="text-xs font-medium text-neutral-700" style={{ fontFamily: "var(--font-sans)" }}>{ageLabel}</span>
                   </div>
                   <span className="text-neutral-300">|</span>
                 </>
               )}
               <div className="flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-[#EF8759] shrink-0" />
-                <span className="text-xs font-medium text-neutral-700" style={{ fontFamily: "Menlo, monospace" }}>{route.stopsCount} точки</span>
+                <span className="text-xs font-medium text-neutral-700" style={{ fontFamily: "var(--font-sans)" }}>{route.stopsCount} точки</span>
               </div>
               <span className="text-neutral-300">|</span>
               <div className="flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                <span className="text-xs font-medium text-neutral-700" style={{ fontFamily: "Menlo, monospace" }}>{duration}</span>
+                <span className="text-xs font-medium text-neutral-700" style={{ fontFamily: "var(--font-sans)" }}>{duration}</span>
               </div>
               <span className="text-neutral-300">|</span>
               <div className="flex items-center gap-1">
                 <Wallet className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span className="text-xs font-medium text-neutral-700" style={{ fontFamily: "Menlo, monospace" }}>{route.budgetLabel}</span>
+                <span className="text-xs font-medium text-neutral-700" style={{ fontFamily: "var(--font-sans)" }}>{route.budgetLabel}</span>
               </div>
             </div>
           </div>
@@ -657,7 +660,7 @@ export function RouteDetailClient({ route, canEdit }: Props) {
                 {route.isEditorial ? "mamaGo" : (route.authorName ?? "Автор")}
               </p>
               {(route.updatedAt || route.createdAt) && (
-                <p className="text-xs text-neutral-400 mt-0.5" style={{ fontFamily: "Menlo, monospace" }}>
+                <p className="text-xs text-neutral-400 mt-0.5" style={{ fontFamily: "var(--font-sans)" }}>
                   {route.updatedAt ? "Обновлено" : "Создано"}{" "}
                   {format(parseISO(route.updatedAt || route.createdAt!), "d MMMM yyyy", { locale: ru })}
                 </p>

@@ -94,6 +94,10 @@ const nextConfig: NextConfig = {
   // Standalone output для Docker-сборки
   output: "standalone",
 
+  // Картинка окна входа: грузится один раз. Изменилась — поменяйте версию в имени файла.
+  async headers() {
+    return [{ source: "/auth/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] }];
+  },
   async redirects() {
     // permanent: true → Next.js responds with 308 (not 301). Deliberate:
     // Google treats 308 as a permanent redirect, click equity transfers.

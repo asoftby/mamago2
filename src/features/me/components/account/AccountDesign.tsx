@@ -10,7 +10,7 @@ import { AccountRow, ACCOUNT_ROW } from "@/components/account/AccountRow";
 import { ProfileLogout } from "@/components/account/ProfileLogout";
 import { PROFILE_GROUP, ProfileCabinets, profileCabinets } from "@/components/account/ProfileCabinets";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
-import { PERSONA_TINTS } from "@/features/city-home/lib/homeFamily";
+import { PERSONA_TINTS } from "@/components/family/PersonCircle";
 import { resolveHasBusinessProfile } from "@/lib/account/isBusinessAccountRole";
 import { useProfileDropdownHandlers } from "@/lib/account/useProfileDropdownHandlers";
 
@@ -110,7 +110,7 @@ function AccountActions() {
 
       {hasBusiness ? null : (
         <section aria-label="Для бизнеса" className={`rounded-3xl bg-[#E0F2FE] p-5 ${profileCabinets("public", user).length ? "mt-2" : "mt-4"}`}>
-          <h2 className="text-[18px] font-semibold text-[#141210]">Для бизнеса</h2>
+          <h2 className="t-section text-[#141210]">Для бизнеса</h2>
           {pending ? (
             <>
               <button type="button" onClick={handlers.onGoToBusinessAccount}

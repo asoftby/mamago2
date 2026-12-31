@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
+  DESKTOP_MEDIA,
   desktopDialogShellLarge,
   mobileSheetHeightContent,
   mobileSheetHeightFull,
@@ -25,8 +26,6 @@ import {
   mobileSheetShellBase,
   overlaySafeFooterPadding,
 } from "@/components/ui/overlay-layout";
-
-const DESKTOP_MEDIA = "(min-width: 768px)";
 
 export type ResponsiveOverlayHeightMode = "tall" | "full" | "content";
 
@@ -63,7 +62,7 @@ export type ResponsiveOverlayProps = {
 };
 
 /**
- * Единый адаптивный слой: desktop → Dialog, mobile (<768px) → bottom Sheet.
+ * Единый адаптивный слой: desktop → Dialog, мобильная вёрстка (<1024px) → bottom Sheet.
  * Используйте для новых модалок; постепенно заменяйте пары Dialog+Sheet вручную.
  */
 export function ResponsiveOverlay({
@@ -101,7 +100,7 @@ export function ResponsiveOverlay({
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-200/90 px-4 py-3 sm:px-5">
         <div className="min-w-0 flex-1 space-y-0.5">
           {title != null ? (
-            <h2 className="text-lg font-semibold leading-snug text-neutral-900">{title}</h2>
+            <h2 className="t-window text-[#141210]">{title}</h2>
           ) : null}
           {subtitle != null ? (
             // Announced by screen readers when the panel opens (Sheet uses the same Radix root).

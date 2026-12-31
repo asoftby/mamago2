@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminFilters } from "@/components/admin/AdminFilters";
+
 import {
   FilterSelect,
   type FilterSelectOption,
@@ -65,7 +67,8 @@ export function AdminAnalyticsFilters({
   };
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+    <AdminFilters>
+<div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
       <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
         <div className="w-full min-w-0 md:flex-1 md:min-w-[140px] lg:max-w-[180px]">
           <label className="mb-1 block text-sm font-medium text-gray-700">
@@ -137,5 +140,6 @@ export function AdminAnalyticsFilters({
         </div>
       </div>
     </div>
+</AdminFilters>
   );
 }

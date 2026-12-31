@@ -23,14 +23,24 @@ const ERRORS: Record<string, string> = {
 
 type Confirmation = { path: "pro-payment" | "pro-grant"; body: object; lines: string[]; success: string };
 
-export function AdminProControl({ businessId, term, plans }: { businessId: string; term: AdminProTerm; plans: AdminProPlan[] }) {
+export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid, embedded }: {
+  businessId: string;
+  term: AdminProTerm;
+  plans: AdminProPlan[];
+  /** Plan named by the invoice being paid. */
+  defaultPlanId?: string;
+  /** Called after a confirmed bank payment, not after a free grant. */
+  onPaid?: () => void;
+  /** Внутри модального окна: без своей рамки и заголовка. */
+  embedded?: boolean;
+}) {
   const router = useRouter();
   const [mode, setMode] = useState<"payment" | "grant" | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [pending, setPending] = useState(false);
   const [refreshing, startTransition] = useTransition();
   const [error, setError] = useState("");
-  const [planId, setPlanId] = useState(plans[0]?.id ?? "");
+  const [planId, setPlanId] = useState(defaultPlanId ?? plans[0]?.id ?? "");
   const [amount, setAmount] = useState("");
   const [documentNumber, setDocumentNumber] = useState("");
   const [documentDate, setDocumentDate] = useState("");
@@ -94,6 +104,7 @@ export function AdminProControl({ businessId, term, plans }: { businessId: strin
       }
       const until = formatAdminDateTime(result.paidUntil ?? result.until);
       toast.success(result.replay ? `Уже учтено ранее, период был до ${until}` : `${confirmation.success} ${until}`);
+      if (confirmation.path === "pro-payment") onPaid?.();
       grantRequest.current = null;
       setAmount("");
       setDocumentNumber("");
@@ -109,10 +120,10 @@ export function AdminProControl({ businessId, term, plans }: { businessId: strin
   }
 
   return (
-    <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-6" aria-labelledby="admin-pro-title">
+    <section className={embedded ? "space-y-4" : "space-y-4 rounded-lg border border-gray-200 bg-white p-6"} aria-label="Тариф PRO">
       <div>
-        <h2 id="admin-pro-title" className="text-lg font-semibold">Тариф PRO</h2>
-        <p className="mt-1 text-sm text-gray-600">
+        {embedded ? null : <h2 className="t-section mb-1">Тариф PRO</h2>}
+        <p className="text-sm text-gray-600">
           {term ? `${term.trial ? "Бесплатный доступ" : "Оплаченный доступ"} до ${formatAdminDateTime(term.until)}` : "Сейчас действует FREE."}
         </p>
       </div>
@@ -128,7 +139,7 @@ export function AdminProControl({ businessId, term, plans }: { businessId: strin
         </div>
       ) : confirmation ? (
         <div className="space-y-3 rounded-lg border p-4">
-          <h3 className="font-semibold">Проверьте данные</h3>
+          <h3 className="t-card">Проверьте данные</h3>
           <ul className="space-y-1 break-words text-sm">{confirmation.lines.map(line => <li key={line}>{line}</li>)}</ul>
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <div className="flex flex-wrap gap-2">

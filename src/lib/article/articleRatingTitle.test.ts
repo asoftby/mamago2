@@ -4,8 +4,8 @@ import { articleRatingTitle } from "./articleRatingTitle";
 
 test("collection gets its own question, everything else keeps the default", () => {
   assert.equal(articleRatingTitle("COLLECTION"), "Как вам подборка?");
-  assert.equal(articleRatingTitle("ARTICLE"), "Была полезна статья?");
-  assert.equal(articleRatingTitle("BREAKING_NEWS"), "Была полезна статья?");
-  assert.equal(articleRatingTitle(undefined), "Была полезна статья?");
-  assert.equal(articleRatingTitle(null), "Была полезна статья?");
+  assert.equal(articleRatingTitle("ARTICLE"), "Полезно?");
+  assert.equal(articleRatingTitle("BREAKING_NEWS"), "Полезно?");
+  assert.equal(articleRatingTitle(undefined), "Полезно?");
+  assert.equal(articleRatingTitle(null), "Полезно?");
 });

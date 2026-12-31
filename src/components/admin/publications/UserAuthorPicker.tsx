@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Search, UserRound, X } from "lucide-react";
+import { Loader2, Search, UserRound, X } from "@/components/icons/solar";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { cn } from "@/lib/utils";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -122,13 +123,7 @@ function SelectedAuthorCard({
 
 // ─── Search dropdown ──────────────────────────────────────────────────────────
 
-function SearchDropdown({
-  onSelect,
-  onClose,
-}: {
-  onSelect: (user: AuthorUser) => void;
-  onClose: () => void;
-}) {
+function AuthorSearch({ onSelect }: { onSelect: (user: AuthorUser) => void }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AuthorUser[]>([]);
   const [loading, setLoading] = useState(false);
@@ -156,32 +151,23 @@ function SearchDropdown({
     };
   }, [query]);
 
-  // Close on Escape
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   return (
-    <div className="rounded-lg border border-border bg-background shadow-md">
+    <div>
       {/* Search input */}
-      <div className="flex items-center gap-2 border-b px-3 py-2">
+      <div className="flex items-center gap-2 rounded-full border border-border px-4">
         <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <Input
           ref={inputRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Имя или e-mail…"
-          className="h-7 border-0 p-0 text-sm shadow-none focus-visible:ring-0"
+          className="h-12 border-0 p-0 text-base shadow-none focus-visible:ring-0"
         />
         {loading && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden />}
       </div>
 
       {/* Results list */}
-      <ul className="max-h-56 overflow-y-auto py-1" role="listbox">
+      <ul className="py-2" role="listbox">
         {results.length === 0 && !loading && (
           <li className="px-3 py-6 text-center text-xs text-muted-foreground">
             {query ? "Не найдено" : "Начните вводить имя или e-mail"}
@@ -192,7 +178,7 @@ function SearchDropdown({
             <button
               type="button"
               onClick={() => onSelect(u)}
-              className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-accent"
+              className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-accent"
             >
               <Avatar user={u} size="sm" />
               <span className="min-w-0 flex-1">
@@ -203,20 +189,13 @@ function SearchDropdown({
                   <span className="block truncate text-xs text-muted-foreground">{u.email}</span>
                 )}
               </span>
-              <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+              <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                 {roleLabel(u.role)}
               </span>
             </button>
           </li>
         ))}
       </ul>
-
-      {/* Close footer */}
-      <div className="border-t px-3 py-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onClose} className="h-7 text-xs">
-          Отмена
-        </Button>
-      </div>
     </div>
   );
 }
@@ -226,7 +205,6 @@ function SearchDropdown({
 export function UserAuthorPicker({ value, onChange, error, disabled }: UserAuthorPickerProps) {
   const [selectedAuthor, setSelectedAuthor] = useState<AuthorUser | null>(null);
   const [picking, setPicking] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   // Load the saved author when the component mounts or value changes from outside.
   useEffect(() => {
@@ -253,18 +231,6 @@ export function UserAuthorPicker({ value, onChange, error, disabled }: UserAutho
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
-  // Close dropdown when clicking outside.
-  useEffect(() => {
-    if (!picking) return;
-    function onPointerDown(e: PointerEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setPicking(false);
-      }
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [picking]);
-
   function handleSelect(user: AuthorUser) {
     setSelectedAuthor(user);
     onChange(user.id);
@@ -277,18 +243,13 @@ export function UserAuthorPicker({ value, onChange, error, disabled }: UserAutho
   }
 
   return (
-    <div ref={containerRef} className="space-y-1.5">
-      {selectedAuthor && !picking ? (
+    <div className="space-y-1.5">
+      {selectedAuthor ? (
         <SelectedAuthorCard
           author={selectedAuthor}
           onReplace={() => setPicking(true)}
           onClear={handleClear}
           disabled={disabled}
-        />
-      ) : picking ? (
-        <SearchDropdown
-          onSelect={handleSelect}
-          onClose={() => setPicking(false)}
         />
       ) : (
         <Button
@@ -309,6 +270,9 @@ export function UserAuthorPicker({ value, onChange, error, disabled }: UserAutho
       {error && (
         <p className="text-xs text-red-600">{error}</p>
       )}
+      <ResponsiveOverlay open={picking} onOpenChange={setPicking} a11yTitle="Автор публикации" title="Автор публикации">
+        <AuthorSearch onSelect={handleSelect} />
+      </ResponsiveOverlay>
     </div>
   );
 }

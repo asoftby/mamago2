@@ -1,6 +1,6 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 type AccessMethodCardProps = {

@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ChevronDown, ChevronUp, Save, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Save, Trash2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { useAutoSlug } from "@/hooks/useAutoSlug";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -137,13 +137,7 @@ export default function EditSignalPage() {
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-4xl">
       <div>
-        <Link
-          href={LIST_HREF}
-          className="text-sm text-gray-600 hover:text-gray-900 underline-offset-4 hover:underline"
-        >
-          ← К списку сигналов
-        </Link>
-        <h1 className="text-2xl md:text-xl font-bold text-gray-900 mt-2">Редактирование сигнала</h1>
+        <h1 className="t-page text-gray-900 mt-2">Редактирование сигнала</h1>
         <p className="text-sm text-gray-600 mt-1 font-mono break-all">{signal.slug}</p>
       </div>
 
@@ -390,7 +384,7 @@ function SignalEditor({
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
-        <CardTitle className="text-base font-semibold font-mono text-gray-600 break-all">
+        <CardTitle className="t-card font-mono text-gray-600 break-all">
           {titleSlug.slug}
         </CardTitle>
         <div className="flex items-center gap-1 shrink-0">
@@ -531,7 +525,7 @@ function SignalEditor({
         <p className="text-xs text-gray-500">
           Опций: <span className="font-mono">{signal._count.options}</span>
           {isSystemSignal ? (
-            <span className="ml-3 rounded bg-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-700">
+            <span className="ml-3 rounded bg-gray-200 px-2 py-0.5 text-xs font-medium text-gray-700">
               System
             </span>
           ) : null}
@@ -543,7 +537,7 @@ function SignalEditor({
         </p>
 
         <div className="border border-gray-200 rounded-lg p-4 bg-gray-50 space-y-4">
-          <h3 className="text-sm font-semibold text-gray-700">Options</h3>
+          <h3 className="t-card text-gray-700">Options</h3>
 
           <div className="space-y-2">
             {options.map((opt) => (

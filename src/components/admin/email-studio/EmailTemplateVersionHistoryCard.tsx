@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -145,7 +145,7 @@ export function EmailTemplateVersionHistoryCard({
                       </div>
                     </div>
                     {isCurrentPublished ? (
-                      <div className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
+                      <div className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
                         Текущая
                       </div>
                     ) : null}

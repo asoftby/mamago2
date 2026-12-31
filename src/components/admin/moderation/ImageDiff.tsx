@@ -6,7 +6,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { ImageChange } from "@/lib/moderation/diffUtils";
 import { Badge } from "@/components/ui/badge";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 
 interface ImageDiffProps {
   changes: {
@@ -27,7 +27,7 @@ export function ImageDiff({ changes }: ImageDiffProps) {
 
   return (
     <div className="border border-gray-200 rounded-lg p-6 bg-white">
-      <h3 className="text-lg font-semibold text-gray-900 mb-4">Фотографии</h3>
+      <h3 className="t-card text-gray-900 mb-4">Фотографии</h3>
 
       {!hasChanges && (
         <p className="text-sm text-gray-600">Фотографии не изменились</p>

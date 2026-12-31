@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { PLAN_FOCUS } from "./planChipStyles";
 

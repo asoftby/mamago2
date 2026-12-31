@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Image as ImageIcon } from "lucide-react";
+import { FileText, Image as ImageIcon } from "@/components/icons/solar";
 import { formatBytes } from "@/lib/media/formatBytes";
 import { resolveDisplayFilename } from "@/lib/media/resolveDisplayFilename";
 import {

@@ -9,10 +9,7 @@ export default async function AdminOrdersPage() {
     <div className="p-4 sm:p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Заказы</h1>
-          <p className="text-sm text-gray-600 mt-1">
-            Read-only список всех заявок и броней по сервису
-          </p>
+          <h1 className="t-page text-gray-900">Заказы</h1>
         </div>
       </div>
 

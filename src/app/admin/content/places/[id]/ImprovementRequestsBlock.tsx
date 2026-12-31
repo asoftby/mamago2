@@ -8,7 +8,7 @@ export async function ImprovementRequestsBlock({ placeId }: { placeId: string })
 
   return (
     <div className="mt-8">
-      <h2 className="text-xl font-bold text-gray-900 mb-4">Запросы на доработку</h2>
+      <h2 className="t-section text-gray-900 mb-4">Запросы на доработку</h2>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>

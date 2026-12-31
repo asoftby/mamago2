@@ -134,14 +134,11 @@ export function GovernmentRequestsClient({
   }
 
   return (
-    <div className="space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="space-y-6 p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="text-xs text-gray-500">Безопасность</div>
-          <h1 className="text-2xl font-semibold text-gray-900">Запросы на предоставление данных</h1>
-          <p className="mt-1 max-w-3xl text-sm text-gray-600">
-            Закрытый реестр официальных обращений. Этот раздел не раскрывает и не экспортирует персональные данные.
-          </p>
+          <h1 className="t-page text-gray-900">Запросы на предоставление данных</h1>
         </div>
         <button type="button" onClick={() => { setCreating(!creating); setError(""); }} className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800">
           {creating ? "Скрыть форму" : "+ Зарегистрировать запрос"}
@@ -157,7 +154,7 @@ export function GovernmentRequestsClient({
 
       {creating && (
         <form onSubmit={submitCase} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-          <h2 className="font-semibold">Новый официальный запрос</h2>
+          <h2 className="t-section">Новый официальный запрос</h2>
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block text-sm font-medium">Наименование органа
               <input required name="authorityName" minLength={3} maxLength={180} className="mt-1 w-full rounded-lg border p-2" />
@@ -187,7 +184,7 @@ export function GovernmentRequestsClient({
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-          <h2 className="border-b px-5 py-4 font-semibold">Реестр обращений</h2>
+          <h2 className="t-section border-b px-5 py-4">Реестр обращений</h2>
           {cases.length === 0 ? (
             <p className="px-5 py-8 text-sm text-gray-500">Запросов на этой странице нет.</p>
           ) : (
@@ -200,7 +197,7 @@ export function GovernmentRequestsClient({
                     <span className="shrink-0 rounded-full bg-gray-100 px-2 py-1 text-xs">{STATUS_LABELS[item.status]}</span>
                   </div>
                   <div className="mt-1 text-xs text-gray-600">Вх. № {item.incomingNumber} · {dateLabel(item.receivedAt)}</div>
-                  <div className="mt-1 font-mono text-[11px] text-gray-400">ID: {item.id}</div>
+                  <div className="mt-1 font-mono text-xs text-gray-400">ID: {item.id}</div>
                 </button>
               ))}
             </div>
@@ -215,7 +212,7 @@ export function GovernmentRequestsClient({
         </section>
 
         <section className="rounded-xl border border-gray-200 bg-white p-5">
-          <h2 className="font-semibold">Карточка запроса</h2>
+          <h2 className="t-section">Карточка запроса</h2>
           {!selected && <p className="mt-5 text-sm text-gray-500">Выберите обращение для просмотра истории и статуса.</p>}
           {selected && !detail && <p className="mt-5 text-sm text-gray-500">Загрузка или запрос недоступен.</p>}
           {detail && (
@@ -251,7 +248,7 @@ export function GovernmentRequestsClient({
                 </div>
               )}
               <div className="border-t pt-4">
-                <h3 className="font-semibold">Журнал действий по запросу</h3>
+                <h3 className="t-card">Журнал действий по запросу</h3>
                 {history.length === 0 && <p className="mt-2 text-gray-500">Записей пока нет.</p>}
                 <ul className="mt-2 space-y-2">
                   {history.map((item) => (

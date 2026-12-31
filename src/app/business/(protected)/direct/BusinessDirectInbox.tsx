@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { MessageSquareText, Search } from "lucide-react";
+import { MessageSquareText, Search } from "@/components/icons/solar";
 import type { ConversationTab, UnifiedConversationListItem } from "@/server/services/direct/directConversation.service";
 import { UnreadBadge } from "@/components/direct/UnreadBadge";
 import { BUSINESS_DIRECT_HREF } from "@/lib/business/navigation";

@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Phone, Globe, Instagram, Edit } from "lucide-react";
+import { Building2, Phone, Globe, Instagram, Edit } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 
 interface BusinessOrganizerCardProps {

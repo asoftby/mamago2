@@ -1,7 +1,7 @@
 "use client";
 
 import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
-import { MapPin, Navigation } from "lucide-react";
+import { MapPin, Navigation } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import type { EventPageVenue } from "@/lib/event/eventPageTypes";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Car, Footprints, Plus, RefreshCw, Undo2 } from "lucide-react";
+import { Car, Footprints, Plus, RefreshCw, Undo2 } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { PlanScreenHeader } from "../v3/PlanScreenHeader";
 import {

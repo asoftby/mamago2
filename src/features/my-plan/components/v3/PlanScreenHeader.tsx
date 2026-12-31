@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ChevronLeft, X } from "lucide-react";
+import { ChevronLeft, X } from "@/components/icons/solar";
 import { PLAN_FOCUS } from "./planChipStyles";
 
 const ROUND_BUTTON =
@@ -37,7 +37,7 @@ export function PlanScreenHeader({
           <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden />
         </button>
         <p
-          style={{ fontFamily: "Menlo, ui-monospace, SFMono-Regular, Monaco, Consolas, monospace" }}
+          style={{ fontFamily: "var(--font-sans)" }}
           className={`m-0 min-w-0 flex-1 truncate text-[10px] font-medium uppercase leading-none tracking-[.14em] ${kickerTone === "primary" ? "text-primary" : "text-[var(--mp-ac-dark)]"}`}
         >
           {kicker}
@@ -55,7 +55,7 @@ export function PlanScreenHeader({
       </p>
       {meta ? (
         <p
-          style={{ fontFamily: "Menlo, ui-monospace, SFMono-Regular, Monaco, Consolas, monospace" }}
+          style={{ fontFamily: "var(--font-sans)" }}
           className="m-0 mb-[18px] text-[10px] font-medium uppercase tracking-[.1em] text-[var(--mp-tx2)]"
         >
           {meta}

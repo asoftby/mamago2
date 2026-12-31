@@ -59,7 +59,7 @@ export function SeoTopicsClient(props: Props) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-gray-900">Темы и тренды</h1>
+        <h1 className="t-page text-gray-900">Темы и тренды</h1>
         <p className="mt-1 text-sm text-gray-500">{props.marketLabel}</p>
         <p className="mt-2 text-xs text-gray-500">
           Источник: поиск внутри mamaGo · период: последние {props.windowDays} дней
@@ -79,11 +79,11 @@ export function SeoTopicsClient(props: Props) {
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
           <p className="text-xs uppercase tracking-wide text-gray-500">Растущих запросов</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{props.risingCount}</p>
+          <p className="mt-1 t-page font-semibold tabular-nums">{props.risingCount}</p>
         </div>
         <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
           <p className="text-xs uppercase tracking-wide text-gray-500">Высокий потенциал</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">
+          <p className="mt-1 t-page font-semibold tabular-nums">
             {props.highPotentialCount}
           </p>
         </div>

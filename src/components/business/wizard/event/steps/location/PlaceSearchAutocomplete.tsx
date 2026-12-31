@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Search, MapPin, Building2, Loader2, Plus } from "lucide-react";
+import { Search, MapPin, Building2, Loader2, Plus } from "@/components/icons/solar";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 

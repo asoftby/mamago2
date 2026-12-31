@@ -44,6 +44,7 @@ export function AuthRequiredModal({
     <AuthWindow open={isOpen} onOpenChange={(open) => !open && onClose()} title={getTitle()}>
       <AuthForm
         embedded
+        bleedCover
         hideCloseButton
         open={isOpen}
         onRequestClose={onClose}

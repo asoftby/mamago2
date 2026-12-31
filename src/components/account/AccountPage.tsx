@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 /**
  * Единый каркас страниц личного кабинета `/me/*` (эталон — «Моя семья»).
  * Только разметка: контейнер, кнопка назад, h1, вводный текст, действия.
- * Размер h1 на телефоне (34px) задаёт `.me-page h1` в globals.css.
+ * Размер h1 — общий `t-page`.
  */
 export type AccountPageProps = {
   title?: ReactNode;
@@ -43,11 +43,11 @@ export function AccountPage({
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
           {/* Стрелка назад всегда в одной строке с заголовком. */}
-          <div className={cn("min-w-0", backHref && "flex items-center gap-3 [&_h1]:!m-0 [&_h1]:min-w-0 [&_h1]:break-words [&_h1]:!text-[26px] sm:[&_h1]:!text-[34px]")}>
+          <div className={cn("min-w-0", backHref && "flex items-center gap-3 [&_h1]:!m-0 [&_h1]:min-w-0 [&_h1]:break-words")}>
             {backHref ? (
               <BackButton href={backHref} aria-label={accessibleBackLabel(backLabel)} className="h-11 w-11 border-0 bg-[#F6F1E9] text-[#141210] hover:bg-[#EFE9DF]" />
             ) : null}
-            {heading ?? <h1 className="text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl">{title}</h1>}
+            {heading ?? <h1 className="t-page text-neutral-950">{title}</h1>}
           </div>
           {lead ? <p className="mt-2 max-w-2xl text-neutral-600">{lead}</p> : null}
         </div>

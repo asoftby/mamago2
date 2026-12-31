@@ -21,7 +21,7 @@ export function DashboardResults({ data }: { data: DashboardResultsData }) {
 
   return (
     <section aria-labelledby="dashboard-results" className="space-y-3">
-      <h2 id="dashboard-results" className="text-[21px] font-semibold text-[#141210]">Результаты</h2>
+      <h2 id="dashboard-results" className="t-section text-[#141210]">Результаты</h2>
       <DashboardPeriodSwitcher
         value={data.period}
         customLabel={data.customLabel}
@@ -31,8 +31,8 @@ export function DashboardResults({ data }: { data: DashboardResultsData }) {
       <dl data-business-tour-target="leads" className="grid grid-cols-2 gap-2">
         {([["Заявки", data.requests], ["Переходы", data.clicks]] as const).map(([label, value]) => (
           <div key={label} className="rounded-[20px] bg-[#F6F1E9] px-4 py-3">
-            <dt className="text-[13px] text-[#6F675F]">{label}</dt>
-            <dd className="m-0 text-[22px] font-semibold tabular-nums text-[#141210]">{value}</dd>
+            <dt className="text-sm text-[#6F675F]">{label}</dt>
+            <dd className="m-0 t-page font-semibold tabular-nums text-[#141210]">{value}</dd>
           </div>
         ))}
       </dl>

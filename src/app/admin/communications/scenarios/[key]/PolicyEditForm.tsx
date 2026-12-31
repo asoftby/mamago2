@@ -161,7 +161,7 @@ export function PolicyEditForm({ policy }: { policy: NotificationPolicy }) {
           />
 
           <div className="rounded-2xl border border-stone-200 p-4">
-            <h3 className="mb-3 text-sm font-semibold text-stone-900">Allowed channels</h3>
+            <h3 className="t-card mb-3 text-stone-900">Allowed channels</h3>
             <div className="space-y-2">
               <ToggleRow id="allowedInApp" label="In-app" checked={form.allowedInApp} onChange={(v) => set("allowedInApp", v)} />
               <ToggleRow id="allowedEmail" label="Email" checked={form.allowedEmail} onChange={(v) => set("allowedEmail", v)} />
@@ -170,7 +170,7 @@ export function PolicyEditForm({ policy }: { policy: NotificationPolicy }) {
           </div>
 
           <div className="rounded-2xl border border-stone-200 p-4">
-            <h3 className="mb-3 text-sm font-semibold text-stone-900">Default channels</h3>
+            <h3 className="t-card mb-3 text-stone-900">Default channels</h3>
             <div className="space-y-2">
               <ToggleRow id="defaultInApp" label="In-app" checked={form.defaultInApp} onChange={(v) => set("defaultInApp", v)} />
               <ToggleRow id="defaultEmail" label="Email" checked={form.defaultEmail} onChange={(v) => set("defaultEmail", v)} />
@@ -213,7 +213,7 @@ export function PolicyEditForm({ policy }: { policy: NotificationPolicy }) {
           <div className="rounded-2xl border border-stone-200 p-4">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-semibold text-stone-900">Quiet hours</h3>
+                <h3 className="t-card text-stone-900">Quiet hours</h3>
                 <p className="mt-0.5 text-xs text-stone-500">
                   Ограничение отправок в ночные часы.{" "}
                   <span className="font-medium text-amber-700">Пока не влияет — enforcement в 2.4.</span>

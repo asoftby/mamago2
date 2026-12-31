@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { MessageSquarePlus, Quote, Star } from "lucide-react";
+import { MessageSquarePlus, Quote, Star } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { ReviewDialog } from "../ReviewDialog";
 import { useCommentGate } from "@/hooks/useCommentGate";

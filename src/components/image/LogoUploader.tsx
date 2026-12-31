@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { Upload, Camera } from "lucide-react";
+import { Upload, Camera } from "@/components/icons/solar";
 import { useImageUpload, type UploadedImage } from "@/hooks/useImageUpload";
 import { UPLOAD_IMAGE_ACCEPT } from "@/lib/uploads/uploadConfig";
 

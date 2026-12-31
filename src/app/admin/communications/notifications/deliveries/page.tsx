@@ -125,7 +125,6 @@ export default async function AdminNotificationDeliveriesPage({
     <div className="space-y-6 p-4 sm:p-6">
       <AdminPageHeader
         title="Notification Deliveries"
-        subtitle="Минимальная видимость по MVP уведомлениям: что отправилось, что не отправилось и почему."
         showBackButton
         backHref={adminPath("/communications")}
       />
@@ -278,7 +277,7 @@ export default async function AdminNotificationDeliveriesPage({
                             </div>
                             <div>
                               <div className="font-medium text-stone-800">Payload</div>
-                              <pre className="mt-1 overflow-x-auto rounded-xl bg-white p-3 text-[11px] leading-5 text-stone-700">
+                              <pre className="mt-1 overflow-x-auto rounded-xl bg-white p-3 text-xs leading-5 text-stone-700">
                                 {delivery.payloadJson
                                   ? JSON.stringify(delivery.payloadJson, null, 2)
                                   : "—"}

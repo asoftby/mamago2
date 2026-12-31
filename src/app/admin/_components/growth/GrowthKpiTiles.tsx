@@ -43,7 +43,7 @@ function Tile({
     >
       <div className="text-xs text-gray-500">{label}</div>
       <div className="flex items-end justify-between gap-2">
-        <span className={`text-2xl font-bold ${accent ? "text-indigo-900" : "text-gray-900"}`}>{value}</span>
+        <span className={`t-page font-bold ${accent ? "text-indigo-900" : "text-gray-900"}`}>{value}</span>
         {trend}
       </div>
       {delta && <div>{delta}</div>}

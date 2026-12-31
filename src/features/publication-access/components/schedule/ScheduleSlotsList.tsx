@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Users } from "lucide-react";
+import { Clock, Users } from "@/components/icons/solar";
 import type { ScheduleSlot } from "../../schedule/types";
 import { ScheduleSlotRow } from "./ScheduleSlotRow";
 

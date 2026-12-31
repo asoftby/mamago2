@@ -1,4 +1,4 @@
-import { Tag } from "lucide-react";
+import { Tag } from "@/components/icons/solar";
 import { ArticleEmbeddedCardShell } from "./ArticleEmbeddedCardShell";
 import { ARTICLE_CARD_PRIMARY_CTA } from "./articleCardCta";
 

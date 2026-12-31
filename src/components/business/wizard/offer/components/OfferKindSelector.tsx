@@ -47,7 +47,7 @@ export function OfferKindSelector({
   return (
     <div className="space-y-4">
       <div className="text-center mb-6">
-        <h2 className="text-2xl font-semibold mb-2">Что вы предлагаете?</h2>
+        <h2 className="t-section mb-2">Что вы предлагаете?</h2>
         <p className="text-muted-foreground">
           Выберите тип предложения для быстрого создания
         </p>
@@ -70,10 +70,10 @@ export function OfferKindSelector({
               )}
             >
               <div className="flex flex-col items-center text-center space-y-3">
-                <div className="text-5xl">{kind.icon}</div>
+                <div className="t-page">{kind.icon}</div>
                 
                 <div>
-                  <h3 className="font-semibold text-lg mb-1">{kind.label}</h3>
+                  <h3 className="t-card mb-1">{kind.label}</h3>
                   <p className="text-sm text-muted-foreground mb-2">
                     {kind.description}
                   </p>

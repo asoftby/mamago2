@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Star } from "lucide-react";
+import { Star } from "@/components/icons/solar";
 import type { BirthdayOffer } from "../../types/birthday";
 import { cn } from "@/lib/utils";
 import { OfferRecommendationBlock } from "../OfferRecommendationBlock";

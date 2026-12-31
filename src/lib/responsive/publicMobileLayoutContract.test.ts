@@ -20,6 +20,8 @@ function read(path: string): string {
 const publicLayout = read("src/app/(public)/PublicLayoutBody.tsx");
 const refinementModal = read("src/components/discovery/RefinementFiltersModal.tsx");
 const eventFilters = read("src/components/discovery/EventAdvancedFilters.tsx");
+const priceFilter = read("src/components/discovery/PriceFilter.tsx");
+const filterSheetParts = read("src/components/discovery/FilterSheetParts.tsx");
 const secondaryFilters = read("src/components/discovery/SecondaryFiltersForm.tsx");
 const myPlanHeader = read("src/features/my-plan/components/MyPlanHeader.tsx");
 const mobileMenuSheet = read("src/components/mobile/MobileMenuSheet.tsx");
@@ -79,17 +81,17 @@ assert.match(
 
 
 assert.match(
-  eventFilters,
+  priceFilter,
   /h-11 w-11[^"]*sm:h-9 sm:w-9/,
   "Price slider thumbs must expose 44px mobile touch targets",
 );
 assert.match(
-  eventFilters,
+  filterSheetParts,
   /fixed bottom-0 left-0 right-0[^"]*safe-area-inset-bottom[^"]*lg:sticky/,
   "Event filter actions must pin to the bottom of the mobile sheet and respect the safe area",
 );
 assert.match(
-  eventFilters,
+  filterSheetParts,
   /<MobileOverlayPrimaryAction className="h-14 min-w-0 rounded-full px-6 text-\[17px\] shadow-none lg:hidden"/,
   "Event filter mobile primary action must use the shared header-derived button",
 );
@@ -150,14 +152,9 @@ assert.ok(
   "Plan suggestions previous/next controls must both be 44px touch targets",
 );
 
-// Mobile header has a single search entry, with a search glyph inside the city chip.
+// Search lives in the bottom bar; the mobile header carries no search control.
 const mobileHeader = read("src/components/site/header/MobileHeader.tsx");
-const mobileSearchEntry = read("src/components/mobile/MobileSearchEntry.tsx");
-assert.doesNotMatch(mobileHeader, /dispatchOpenPublicSearch|aria-label="Поиск"/);
-assert.match(mobileHeader, /<MobileSearchEntry[\s\S]*?variant="chip"[\s\S]*?onSearchClick=\{\(\) => setIsSearchSheetOpen\(true\)\}/);
-assert.match(mobileSearchEntry, /<Search aria-hidden className="h-5 w-5 shrink-0 text-gray-400"/);
-assert.doesNotMatch(mobileSearchEntry, /ChevronDown/);
-assert.match(mobileSearchEntry, /aria-label="Поиск, город и спутники"/);
+assert.doesNotMatch(mobileHeader, /dispatchOpenPublicSearch|aria-label="Поиск"|MobileSearch/);
 
 const cityHome = read("src/features/city-home/pages/CityHomePage.tsx");
 assert.doesNotMatch(cityHome, /DiscoveryIntentTabs/);

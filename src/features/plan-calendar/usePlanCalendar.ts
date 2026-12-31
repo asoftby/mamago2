@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { addDays, startOfWeek, todayKey, weekDays, type DateKey } from "@/lib/date/dateKey";
+import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
+import { addDays, todayKey, type DateKey } from "@/lib/date/dateKey";
 
 type Options = {
   value: DateKey;
@@ -12,7 +12,7 @@ type Options = {
   onKeyboardMove?: () => void;
 };
 
-/** Selection/navigation state shared by all calendar modes. Selection itself is owned by the caller (`value`). */
+/** Selection/navigation state of the calendar. Selection itself is owned by the caller (`value`). */
 export function usePlanCalendar({ value, onChange, minDate, maxDate, onKeyboardMove }: Options) {
   const [today, setToday] = useState<DateKey>(() => todayKey());
 
@@ -43,14 +43,6 @@ export function usePlanCalendar({ value, onChange, minDate, maxDate, onKeyboardM
     [clamp, onChange, value],
   );
 
-  const weekStart = useMemo(() => startOfWeek(value), [value]);
-  const days = useMemo(() => weekDays(value), [value]);
-
-  /** Weekday is preserved: Thu stays Thu on the next week. */
-  const shiftWeek = useCallback((dir: 1 | -1) => select(addDays(value, dir * 7)), [select, value]);
-  const shiftDay = useCallback((dir: 1 | -1) => select(addDays(value, dir)), [select, value]);
-  const goToday = useCallback(() => select(today), [select, today]);
-
   const onKeyDown = useCallback(
     (e: KeyboardEvent) => {
       let next: DateKey | null = null;
@@ -67,17 +59,5 @@ export function usePlanCalendar({ value, onChange, minDate, maxDate, onKeyboardM
     [onKeyboardMove, select, today, value],
   );
 
-  return {
-    today,
-    weekStart,
-    days,
-    clamp,
-    select,
-    shiftWeek,
-    shiftDay,
-    goToday,
-    onKeyDown,
-    canShiftBack: !minDate || addDays(weekStart, -1) >= minDate,
-    canShiftForward: !maxDate || addDays(weekStart, 7) <= maxDate,
-  };
+  return { today, select, onKeyDown };
 }

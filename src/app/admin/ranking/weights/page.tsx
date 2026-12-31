@@ -38,12 +38,9 @@ export default function RankingWeightsPage() {
   useEffect(() => { load(); }, [load]);
 
   return (
-    <div className="p-6 max-w-2xl space-y-6">
+    <div className="p-4 sm:p-6 max-w-2xl space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-gray-900">Ranking Weights</h1>
-        <p className="text-sm text-gray-500 mt-1">
-          Веса факторов ранжирования.
-        </p>
+        <h1 className="t-page text-gray-900">Ranking Weights</h1>
       </div>
 
       <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-5 py-4 text-sm text-amber-900">

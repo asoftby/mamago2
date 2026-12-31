@@ -23,7 +23,7 @@ export function OfferSubtypeClarifier({group,data,onChange}:{
   onChange: (patch: (prev: OfferFormData) => Partial<OfferFormData>) => void;
 }) {
   return <section className="space-y-3 rounded-xl border p-4">
-    <h3 className="text-base font-semibold">{group === "classes" ? "Как проходят занятия?" : "Что именно предлагаете?"}</h3>
+    <h3 className="t-card">{group === "classes" ? "Как проходят занятия?" : "Что именно предлагаете?"}</h3>
     <p className="text-sm text-muted-foreground">Это можно изменить без повторного заполнения названия, описания и фотографий.</p>
     <div className="grid gap-2 sm:grid-cols-2">
       {choices[group].map(item=><button type="button" key={item.type}

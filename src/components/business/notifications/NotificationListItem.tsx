@@ -32,19 +32,22 @@ function isUnreadRow(notification: NotificationApiRow): boolean {
 
 /** Вид строки один на уведомления и сегодняшние дела из плана (по утверждённому макету). */
 export const NOTIFICATION_ROW = "px-6 py-3.5";
-export const NOTIFICATION_PILL = "min-h-11 rounded-full px-5 text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60";
+export const NOTIFICATION_PILL = "min-h-11 rounded-full px-5 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60";
+/** Метка над заголовком: та же у уведомлений и статусов записей. */
+export const ROW_EYEBROW = "w-fit rounded-full px-2.5 py-0.5 text-xs leading-snug";
 export const NOTIFICATION_TILE = "flex h-14 w-14 items-center justify-center rounded-[18px]";
 
-/** `dot` — цвет точки непрочитанного; без него строка прочитана. */
-export function NotificationRowContent({ tile, title, dot, children }: { tile: ReactNode; title: string; dot?: string; children: ReactNode }) {
+/** `dot` — цвет точки непрочитанного; без него строка прочитана. `eyebrow` — метка над заголовком. */
+export function NotificationRowContent({ tile, title, dot, eyebrow, children }: { tile: ReactNode; title: string; dot?: string; eyebrow?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex gap-3">
-      <span className={cn("mt-[7px] h-2.5 w-2.5 shrink-0 rounded-full", dot)}>
+      <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", eyebrow ? "mt-[6px]" : "mt-[4px]", dot)}>
         {dot ? <span className="sr-only">Не прочитано</span> : null}
       </span>
       <span className="relative h-14 w-14 shrink-0">{tile}</span>
       <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
-        <p className={cn("text-[19px] leading-[1.3] text-[#141210]", dot ? "font-semibold" : "font-normal")}>{title}</p>
+        {eyebrow}
+        <p className={cn("text-sm leading-[1.3] text-[#141210]", dot ? "font-semibold" : "font-normal")}>{title}</p>
         {children}
       </div>
     </div>
@@ -122,13 +125,13 @@ export function NotificationListItem({
       }
       title={notification.type === "WELCOME" ? displayWelcomeNotificationTitle(notification.title) : notification.title}
       dot={isUnread ? (business ? "bg-[#0369A1]" : "bg-brand") : undefined}
+      eyebrow={audience !== "USER" ? (
+        <p className={cn(ROW_EYEBROW, "font-normal", business ? "bg-[#E0F2FE] text-[#0369A1]" : "bg-[#E5E5E5] text-[#141210]")} data-notification-audience={audience}>{audienceLabel}</p>
+      ) : null}
     >
       <div className={cn(compact && "line-clamp-2")}>
         <NotificationMessageBody body={notification.body} type={notification.type} />
       </div>
-      {audience !== "USER" ? (
-        <p className="text-[14px] text-[#5C544B]" data-notification-audience={audience}>{audienceLabel}</p>
-      ) : null}
     </NotificationRowContent>
   );
 
@@ -162,7 +165,7 @@ export function NotificationListItem({
           <button type="button" className={cn(pill, "bg-[#F6F1E9] text-[#141210]")} disabled={savingAnswer} onClick={() => void answerQuestion("no")}>Пока нет</button>
         </div>
       ) : externalQuestion && finalAnswer ? (
-        <p className="mt-2 pl-[90px] text-[13px] text-[#6F675F]">
+        <p className="mt-2 pl-[90px] text-sm text-[#6F675F]">
           {finalAnswer === "yes" ? externalPromptCopy(externalKind as "ticket" | "registration").confirmed : finalAnswer === "no" ? "Пока нет" : "Вопрос больше не актуален"}
         </p>
       ) : null}

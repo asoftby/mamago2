@@ -21,7 +21,6 @@ const articleGallery = read("src/components/article/mvp/ArticleGallery.tsx");
 const storyModal = read("src/features/stories/components/StoryModal.tsx");
 const storyVisual = read("src/features/stories/components/StoryModalVisual.tsx");
 const breakingNews = read("src/features/stories/components/BreakingNewsModal.tsx");
-const articleOffer = read("src/components/article/blocks/ArticleOfferEmbed.tsx");
 
 assert.match(
   articleGallery,
@@ -79,24 +78,13 @@ assert.match(
 );
 assert.match(
   breakingNews,
-  /max-md:max-h-\[92dvh\]/,
+  /max-lg:max-h-\[92dvh\]/,
   "Breaking News sheet must use the dynamic viewport",
 );
 assert.match(
   breakingNews,
   /pb-\[env\(safe-area-inset-bottom\)\]/,
   "Breaking News list must clear the bottom safe area",
-);
-
-assert.match(
-  articleOffer,
-  /h-11 w-11[^"]*sm:h-9 sm:w-9/,
-  "Article offer save action must expose a 44px mobile target",
-);
-assert.match(
-  articleOffer,
-  /h-5 w-5 sm:h-4 sm:w-4/,
-  "Article offer save icon should scale with the mobile target",
 );
 
 console.log("publicOverlayMediaMobileContract.test.ts: OK");

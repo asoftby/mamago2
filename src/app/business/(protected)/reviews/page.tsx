@@ -44,7 +44,7 @@ const STATUSES = [
   { value: "hidden", label: "Скрыты" },
 ] as const;
 
-const ACTION = "inline-flex min-h-11 items-center rounded-full bg-[#F6F1E9] px-4 text-[14px] font-semibold text-[#141210] disabled:opacity-60";
+const ACTION = "inline-flex min-h-11 items-center rounded-full bg-[#F6F1E9] px-4 text-sm font-semibold text-[#141210] disabled:opacity-60";
 const date = (value: string) => new Date(value).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
 
 export default function BusinessReviewsPage() {
@@ -94,13 +94,13 @@ export default function BusinessReviewsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="space-y-4">
       <BusinessSectionHeader title="Отзывы" />
 
       {stats.total > 0 ? (
-        <p className="text-[15px] text-[#6F675F]">
-          <span className="text-[28px] font-bold text-[#141210]">{stats.averageRating.toFixed(1)}</span>
-          <span aria-hidden className="ml-1 text-[20px] text-[#F5B301]">★</span>
+        <p className="text-sm text-[#6F675F]">
+          <span className="t-page font-bold text-[#141210]">{stats.averageRating.toFixed(1)}</span>
+          <span aria-hidden className="ml-1 text-lg text-[#F5B301]">★</span>
           <span className="ml-3">Отзывов: {stats.total}</span>
         </p>
       ) : null}
@@ -109,7 +109,7 @@ export default function BusinessReviewsPage() {
         {FILTERS.map((option) => (
           <button key={option.value} type="button" aria-pressed={filter === option.value}
             onClick={() => { setReviews(null); setFilter(option.value); }}
-            className={cn("min-h-11 shrink-0 rounded-full px-4 text-[15px] font-semibold", filter === option.value ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#141210]")}>
+            className={cn("min-h-11 shrink-0 rounded-full px-4 text-sm font-semibold", filter === option.value ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#141210]")}>
             {option.label}
             {option.value === "false" && stats.withoutReply > 0 ? ` ${stats.withoutReply}` : ""}
           </button>
@@ -119,7 +119,7 @@ export default function BusinessReviewsPage() {
       <div className="flex flex-wrap gap-2">
         {([["Источник", SOURCES, source, setSource], ["Статус", STATUSES, status, setStatus]] as const).map(([label, options, value, change]) => (
           <Select key={label} value={value} onValueChange={(next) => { setReviews(null); change(next); }}>
-            <SelectTrigger aria-label={label} className="min-h-11 w-auto min-w-[160px] flex-1 rounded-full border-0 bg-[#F6F1E9] px-4 text-[15px] font-semibold text-[#141210] sm:flex-none"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label={label} className="min-h-11 w-auto min-w-[160px] flex-1 rounded-full border-0 bg-[#F6F1E9] px-4 text-sm font-semibold text-[#141210] sm:flex-none"><SelectValue /></SelectTrigger>
             <SelectContent>
               {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
             </SelectContent>
@@ -127,24 +127,24 @@ export default function BusinessReviewsPage() {
         ))}
       </div>
 
-      {failed ? <p role="alert" className="py-10 text-center text-[15px] text-[#9B1C31]">Не удалось загрузить отзывы. Обновите страницу.</p> : null}
-      {!failed && !reviews ? <p className="py-10 text-center text-[15px] text-[#8a8179]">Загружаем…</p> : null}
+      {failed ? <p role="alert" className="py-10 text-center text-sm text-[#9B1C31]">Не удалось загрузить отзывы. Обновите страницу.</p> : null}
+      {!failed && !reviews ? <p className="py-10 text-center text-sm text-[#8a8179]">Загружаем…</p> : null}
       {!failed && reviews?.length === 0 ? (
-        <p className="py-10 text-center text-[15px] text-[#8a8179]">
+        <p className="py-10 text-center text-sm text-[#8a8179]">
           {narrowed ? "По этим фильтрам отзывов нет." : filter === "all" ? "Отзывов пока нет. Они появятся здесь." : filter === "false" ? "На все отзывы отвечено." : "Ответов пока нет."}
         </p>
       ) : null}
 
-      <ul className="divide-y divide-[#EFE9DF]">
+      <ul className="grid gap-x-8 lg:grid-cols-2">
         {!failed && reviews?.map((review) => {
           const answerable = review.source === "MAMAGO" && review.status === "PUBLISHED";
           return (
-            <li key={review.id} className="space-y-2 py-4">
+            <li key={review.id} className="min-w-0 space-y-2 border-b border-[#EFE9DF] py-4">
               <div className="flex items-center justify-between gap-3">
-                <span className="truncate text-[16px] font-semibold text-[#141210]">{review.authorName}</span>
+                <span className="truncate text-base font-semibold text-[#141210]">{review.authorName}</span>
                 <ReviewStars rating={review.rating} />
               </div>
-              <p className="text-[13px] text-[#8a8179]">
+              <p className="text-sm text-[#8a8179]">
                 {review.target.href ? (
                   <Link href={review.target.href} target="_blank" className="underline-offset-2 hover:underline">{review.target.title}</Link>
                 ) : review.target.title}
@@ -153,16 +153,16 @@ export default function BusinessReviewsPage() {
                 {review.source === "GOOGLE" ? " · Google" : ""}
                 {review.status === "HIDDEN" ? " · Скрыт модератором" : review.status === "PENDING" ? " · На модерации" : ""}
               </p>
-              {review.text ? <p className="whitespace-pre-line text-[15px] leading-snug text-[#141210]">{review.text}</p> : null}
+              {review.text ? <p className="whitespace-pre-line text-sm leading-snug text-[#141210]">{review.text}</p> : null}
               {review.ownerReplyText ? (
                 <div className="rounded-[20px] bg-[#F6F1E9] p-4">
-                  <p className="text-[13px] font-semibold text-[#0369A1]">Ваш ответ</p>
-                  <p className="mt-1 whitespace-pre-line text-[15px] leading-snug text-[#141210]">{review.ownerReplyText}</p>
+                  <p className="text-sm font-semibold text-[#0369A1]">Ваш ответ</p>
+                  <p className="mt-1 whitespace-pre-line text-sm leading-snug text-[#141210]">{review.ownerReplyText}</p>
                 </div>
               ) : null}
               <div className="flex flex-wrap gap-2 pt-1">
                 {answerable && !review.ownerReplyText ? (
-                  <button type="button" onClick={() => setReplyReview(review)} className="inline-flex min-h-11 items-center rounded-full bg-[#0369A1] px-5 text-[14px] font-semibold text-white">Ответить</button>
+                  <button type="button" onClick={() => setReplyReview(review)} className="inline-flex min-h-11 items-center rounded-full bg-[#0369A1] px-5 text-sm font-semibold text-white">Ответить</button>
                 ) : null}
                 {answerable && review.ownerReplyText ? (
                   <>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, LucideIcon } from "lucide-react";
+import { ChevronDown, LucideIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 interface SidebarGroupProps {
@@ -109,7 +109,7 @@ export function SidebarGroup({
       <div
         className={cn(
           "overflow-hidden transition-all duration-200",
-          open ? "max-h-[500px] opacity-100 mt-1" : "max-h-0 opacity-0"
+          open ? "max-h-[1200px] opacity-100 mt-1" : "max-h-0 opacity-0"
         )}
       >
         <div className="flex flex-col gap-1 py-1">

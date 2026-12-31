@@ -152,9 +152,9 @@ export function ActivityTicketCard({ source, coverOnly = false }: { source: Acti
             ) : null}
             <span className="inline-flex items-end justify-center gap-[3px] whitespace-nowrap leading-none">
               <span className={
-                ticket.price.amount.length <= 2 ? "font-pt-serif text-[26px] font-normal tracking-tight" :
-                ticket.price.amount.length <= 4 ? "font-pt-serif text-[20px] font-normal tracking-tight" :
-                "font-pt-serif text-[14px] font-normal tracking-tight"
+                ticket.price.amount.length <= 2 ? "text-[26px] font-semibold tracking-tight" :
+                ticket.price.amount.length <= 4 ? "text-[20px] font-semibold tracking-tight" :
+                "text-[14px] font-semibold tracking-tight"
               }>{ticket.price.amount}</span>
               <span className="mb-[2px] text-[12px] leading-none">
                 <BelarusianRubleIcon size="default" />

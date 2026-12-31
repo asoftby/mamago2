@@ -1,3 +1,4 @@
+import { isContactCtaAction } from "@/lib/business/publicationMetricCounts";
 import {
   AnalyticsEntityType,
   PromotionActionType,
@@ -57,7 +58,7 @@ export function mapUserEventToPromotionAction(params: {
     return PromotionActionType.SEND_LEAD;
   }
 
-  if (targetAction === "plan" || targetAction === "ideas") {
+  if (!isContactCtaAction(targetAction)) {
     return null;
   }
 

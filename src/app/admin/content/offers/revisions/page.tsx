@@ -26,13 +26,10 @@ export default async function OfferRevisionsPage() {
   });
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 p-4 sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Правки опубликованных предложений</h1>
-          <p className="text-sm text-muted-foreground">
-            Текст, фото, категории и другие данные карточки, изменённые партнёром. Живая версия остаётся прежней до решения.
-          </p>
+          <h1 className="t-page">Правки опубликованных предложений</h1>
         </div>
         <Link href="/admin/content/offers" className="text-sm underline underline-offset-4">
           К предложениям

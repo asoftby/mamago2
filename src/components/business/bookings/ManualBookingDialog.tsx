@@ -264,7 +264,7 @@ export function ManualBookingDialog({ onClose, onCreated }: {
     >
       <form id="manual-booking" onSubmit={submit} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
         <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3">
-          <SegmentedControl aria-label="Что бронируем" className="[&_button]:px-0 [&_button]:text-[15px]" options={TYPES} value={type} onChange={(next) => {
+          <SegmentedControl aria-label="Что бронируем" className="[&_button]:px-0 [&_button]:text-sm" options={TYPES} value={type} onChange={(next) => {
             setType(next); setPublicationId(""); setSearch(""); setQuery(""); setError(""); resetPlace();
           }} />
           {searchable ? (
@@ -347,18 +347,18 @@ export function ManualBookingDialog({ onClose, onCreated }: {
                     value={placeTime} onChange={(event) => setPlaceTime(event.target.value)} /></label>
                 </div>
                 {bookingStatus === "CONFIRMED" ? (
-                  <label className="flex min-h-14 items-center gap-3 rounded-2xl bg-white px-4 py-3 text-[16px] text-[#141210]">
+                  <label className="flex min-h-14 items-center gap-3 rounded-2xl bg-white px-4 py-3 text-base text-[#141210]">
                     <input type="checkbox" className="h-5 w-5 shrink-0 accent-[#0369A1]"
                       checked={reservePlaceResource} onChange={(event) => setReservePlaceResource(event.target.checked)} />
                     Занять время исполнителя или зала
                   </label>
                 ) : null}
                 {!reservePlaceResource ? (
-                  <p className="text-[13px] text-[#6F675F]">Без этого запись появится в списке и календаре, но время останется свободным для других.</p>
+                  <p className="text-sm text-[#6F675F]">Без этого запись появится в списке и календаре, но время останется свободным для других.</p>
                 ) : placeResourceError ? <p role="alert" className="text-sm text-destructive">{placeResourceError}</p>
                 : !placeUnits ? <p role="status">Загружаем ресурсы…</p>
                 : placeUnits.length === 0 ? (
-                  <p role="alert" className="text-[13px] text-[#6F675F]">У этого места нет ресурсов. Создайте исполнителя или зал в разделе «Ресурсы и расписание».</p>
+                  <p role="alert" className="text-sm text-[#6F675F]">У этого места нет ресурсов. Создайте исполнителя или зал в разделе «Ресурсы и расписание».</p>
                 ) : (
                   <>
                     <label className={LABEL}>Исполнитель или зал
@@ -373,7 +373,7 @@ export function ManualBookingDialog({ onClose, onCreated }: {
                       </select>
                     </label> : null}
                     {selectedPlaceUnit && placeReservation ? (
-                      <p className="text-[13px] text-[#6F675F]">
+                      <p className="text-sm text-[#6F675F]">
                         {placeResourceReady
                           ? `Займём с ${dateTimeLabel(placeReservation.blockStart, selectedPlaceUnit.timezone)} до ${dateTimeLabel(placeReservation.blockEnd, selectedPlaceUnit.timezone)}, вместе с подготовкой и уборкой.`
                           : "Это время уже прошло. Выберите другое."}
@@ -392,13 +392,13 @@ export function ManualBookingDialog({ onClose, onCreated }: {
           <Input name="name" aria-label="Имя клиента" placeholder="Имя клиента" required minLength={2} maxLength={120} className={FIELD} />
           <PhoneInputByMask valueE164={phone} onChangeE164={setPhone} aria-label="Телефон" className={FIELD} />
           {([["Взрослые", adults, setAdults], ["Дети", children, setChildren]] as const).map(([label, value, set]) => (
-            <div key={label} className="flex h-14 items-center justify-between rounded-2xl bg-white pl-4 pr-2 text-[16px] text-[#141210]">
+            <div key={label} className="flex h-14 items-center justify-between rounded-2xl bg-white pl-4 pr-2 text-base text-[#141210]">
               {label}
               <RsStepper soft label={label} value={value} onChange={set} min={0} max={100} />
             </div>
           ))}
           <details>
-            <summary className="flex min-h-11 cursor-pointer items-center text-[15px] font-semibold text-[#0369A1]">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-[#0369A1]">
               Email и комментарий
             </summary>
             <div className="grid gap-3 pt-1">

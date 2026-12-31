@@ -1,10 +1,10 @@
 import "server-only";
 
-import type { Prisma, PlanInterval } from "@prisma/client";
+import { Prisma, type PlanInterval } from "@prisma/client";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { BILLING_CURRENCY } from "@/lib/billing/money";
 import { formatHHMM } from "@/lib/formatters/date";
-import { PRO_PRICING_CODES } from "./adminProPricing.service";
+import { planMonths, PRO_PLAN_CODES, proTerm } from "@/lib/billing/proTerms";
 
 type Tx = Prisma.TransactionClient;
 
@@ -19,9 +19,8 @@ export async function lockBusinessForAdmin(tx: Tx, businessId: string, actorId: 
   return rows.length > 0;
 }
 
-export function endOfPaidPeriod(start: Date, interval: PlanInterval): Date {
+export function endOfPaidPeriod(start: Date, monthOffset: number): Date {
   const [year, month, day] = getLocalDateKey(start).split("-").map(Number);
-  const monthOffset = interval === "YEAR" ? 12 : 1;
   const target = new Date(Date.UTC(year, month - 1 + monthOffset, 1));
   const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
   target.setUTCDate(Math.min(day, lastDay));
@@ -34,7 +33,7 @@ export function findActiveProTerm(tx: Pick<Tx, "subscription">, billingAccountId
     where: {
       billingAccountId, status: { in: ["ACTIVE", "TRIALING"] },
       currentPeriodStart: { lte: now }, currentPeriodEnd: { gt: now },
-      plan: { code: { in: [...PRO_PRICING_CODES] } },
+      plan: { code: { in: PRO_PLAN_CODES } },
     },
     orderBy: [{ currentPeriodEnd: "desc" }, { id: "asc" }],
     select: { id: true, planId: true, currentPeriodEnd: true, status: true },
@@ -60,7 +59,7 @@ type SettledPayment = {
 export async function settleProPayment(tx: Tx, input: SettledPayment) {
   const { active, plan, amount, now } = input;
   const paidFrom = active?.currentPeriodEnd ?? now;
-  const paidUntil = endOfPaidPeriod(paidFrom, plan.interval);
+  const paidUntil = endOfPaidPeriod(paidFrom, planMonths(plan.code, plan.interval));
   const subscription = active
     ? await tx.subscription.update({
         where: { id: active.id },
@@ -88,5 +87,25 @@ export async function settleProPayment(tx: Tx, input: SettledPayment) {
     },
     select: { id: true },
   });
+  const adBonus = proTerm(plan.code)?.adBonus;
+  if (adBonus) {
+    // A gift to spend on promotion: added to the advertising balance with its own ledger entry.
+    await tx.billingTransaction.create({
+      data: {
+        id: "bonus_" + input.transactionId, billingAccountId: input.billingAccountId,
+        parentTransactionId: input.transactionId, subscriptionId: subscription.id,
+        type: "BONUS_CREDIT", status: "SUCCEEDED", amount: new Prisma.Decimal(adBonus),
+        currency: BILLING_CURRENCY, affectsAdvertisingDeposit: true, occurredAt: now,
+        referenceType: "SUBSCRIPTION", referenceId: subscription.id,
+        description: "Бонус на продвижение за год mamaGo PRO",
+        metadata: { ...input.metadata, source: "ANNUAL_PRO_AD_BONUS" },
+      },
+      select: { id: true },
+    });
+    await tx.billingAccount.update({
+      where: { id: input.billingAccountId }, data: { depositBalance: { increment: new Prisma.Decimal(adBonus) } },
+      select: { id: true },
+    });
+  }
   return { subscriptionId: subscription.id, paidFrom, paidUntil };
 }

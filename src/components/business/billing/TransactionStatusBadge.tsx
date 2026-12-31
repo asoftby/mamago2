@@ -1,4 +1,4 @@
-import { CheckCircle, Clock, XCircle, RotateCcw } from "lucide-react";
+import { CheckCircle, Clock, XCircle, RotateCcw } from "@/components/icons/solar";
 import type { TransactionStatus } from "@/lib/business/billing";
 import { getTransactionStatusLabel } from "@/lib/business/billing";
 import { BusinessChip } from "@/components/business/ui/BusinessChip";

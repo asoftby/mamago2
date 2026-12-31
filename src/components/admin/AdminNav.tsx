@@ -56,6 +56,7 @@ const NAV_SECTIONS: NavSection[] = [
       { label: "Транзакции", href: adminPath("/billing/transactions") },
       { label: "Балансы", href: adminPath("/billing/businesses") },
       { label: "Тарификация", href: adminPath("/billing/plans") },
+      { label: "Наши реквизиты", href: adminPath("/billing/seller") },
     ],
   },
   {
@@ -77,7 +78,6 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: "Ранжирование",
     items: [
-      { label: "Истории", href: adminPath("/ranking/stories-intents") },
       { label: "Telegram", href: adminPath("/ranking/telegram") },
       { label: "Веса (только просмотр)", href: adminPath("/ranking/weights") },
       { label: "Продвижение (только просмотр)", href: adminPath("/ranking/boost") },

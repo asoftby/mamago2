@@ -77,7 +77,7 @@ export function SeoEntityDiagnosticsCard({
         <ul
           className={cn(
             "mt-1.5 list-disc space-y-0.5 pl-3.5 text-amber-950",
-            variant === "compact" ? "text-[11px]" : "text-xs",
+            variant === "compact" ? "text-xs" : "text-xs",
           )}
         >
           {issues.map((msg) => (
@@ -91,7 +91,7 @@ export function SeoEntityDiagnosticsCard({
         <p
           className={cn(
             "mt-1 text-emerald-800/90",
-            variant === "compact" ? "text-[11px]" : "text-xs",
+            variant === "compact" ? "text-xs" : "text-xs",
           )}
         >
           Конфликтов не видно.
@@ -101,11 +101,11 @@ export function SeoEntityDiagnosticsCard({
       <dl
         className={cn(
           "mt-2.5 space-y-2 text-gray-800",
-          variant === "compact" ? "text-[11px]" : "text-xs",
+          variant === "compact" ? "text-xs" : "text-xs",
         )}
       >
         <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-          <dt className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-gray-500">
+          <dt className="shrink-0 text-xs font-medium uppercase tracking-wide text-gray-500">
             Slug
           </dt>
           <dd className="min-w-0 break-all font-mono text-gray-900">
@@ -113,7 +113,7 @@ export function SeoEntityDiagnosticsCard({
           </dd>
         </div>
         <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-          <dt className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-gray-500">
+          <dt className="shrink-0 text-xs font-medium uppercase tracking-wide text-gray-500">
             Public URL
           </dt>
           <dd className="min-w-0 break-all font-mono text-gray-900">
@@ -121,7 +121,7 @@ export function SeoEntityDiagnosticsCard({
           </dd>
         </div>
         <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-          <dt className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-gray-500">
+          <dt className="shrink-0 text-xs font-medium uppercase tracking-wide text-gray-500">
             Canonical (effective)
           </dt>
           <dd className="min-w-0 break-all font-mono text-gray-900">
@@ -129,13 +129,13 @@ export function SeoEntityDiagnosticsCard({
           </dd>
         </div>
         <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-          <dt className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-gray-500">
+          <dt className="shrink-0 text-xs font-medium uppercase tracking-wide text-gray-500">
             Robots
           </dt>
           <dd className="font-mono text-gray-900">{formatRobotsDisplay(d.seoRobots)}</dd>
         </div>
         <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-          <dt className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-gray-500">
+          <dt className="shrink-0 text-xs font-medium uppercase tracking-wide text-gray-500">
             Статус
           </dt>
           <dd className="text-gray-900">{formatStatus(d.contentStatus)}</dd>

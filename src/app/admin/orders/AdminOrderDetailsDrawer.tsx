@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import {
   Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle,
 } from "@/components/ui/sheet";
+import { waitingNote } from "@/lib/booking/waitingNote";
 import { adminPath } from "@/lib/routing/surface";
 import type { getAdminOrderById } from "@/server/services/booking/adminOrders.service";
 
@@ -71,7 +72,7 @@ function dayLabel(value: string | null | undefined) {
 function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
-      <h3 className="font-semibold text-stone-950">{title}</h3>
+      <h3 className="t-card text-stone-950">{title}</h3>
       {children}
     </section>
   );
@@ -133,7 +134,7 @@ export function AdminOrderDetailsDrawer({
   const order = data?.order ?? null;
   const phone = order?.businessContact.phone || order?.businessContact.verifiedContactPhone || null;
   // Contact the provider directly; do not send customer PII or mutate the order.
-  const reminderEmail = order?.businessContact.ownerEmail && order
+  const reminderEmail = order?.status === "NEW" && order.businessContact.ownerEmail
     ? `mailto:${order.businessContact.ownerEmail}?subject=${encodeURIComponent(`mamaGo · заявка № ${order.requestNumber} ждёт подтверждения`)}&body=${encodeURIComponent(`Здравствуйте! На mamaGo ожидает решения заявка № ${order.requestNumber} по публикации «${order.entityTitle || "Ваша публикация"}». Пожалуйста, подтвердите или отклоните её в бизнес-кабинете. Спасибо!`)}`
     : null;
   return (
@@ -147,8 +148,8 @@ export function AdminOrderDetailsDrawer({
           <SheetTitle>
             {order ? `Заявка № ${order.requestNumber}` : "Заявка"}
           </SheetTitle>
-          <SheetDescription id="admin-order-sheet-description">
-            Контроль заявки, контакты бизнеса, сообщения и история доставки · без изменения статуса
+          <SheetDescription id="admin-order-sheet-description" className="sr-only">
+            Статус меняет только бизнес
           </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-5">
@@ -160,97 +161,78 @@ export function AdminOrderDetailsDrawer({
           ) : null}
           {order ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <DetailSection title="Бизнес">
                 <Badge variant="outline">{STATUS_LABELS[order.status] ?? order.status}</Badge>
-                <span className="text-xs text-stone-500">Создана {dateLabel(order.createdAt)}</span>
-              </div>
-
-              <DetailSection title="Клиент">
-                <InfoRow label="Имя">{order.customerName || "—"}</InfoRow>
-                <InfoRow label="Телефон">
-                  {order.customerPhone ? <a className="text-blue-700 underline" href={`tel:${order.customerPhone}`}>{order.customerPhone}</a> : "—"}
-                </InfoRow>
-                <InfoRow label="Email">
-                  {order.customerEmail ? <a className="text-blue-700 underline" href={`mailto:${order.customerEmail}`}>{order.customerEmail}</a> : "—"}
-                </InfoRow>
-                <InfoRow label="Публикация">{order.entityTitle || "—"}</InfoRow>
-                <InfoRow label="Дата записи">{dayLabel(order.bookingSlot.date)}</InfoRow>
-                <InfoRow label="Время">{order.bookingSlot.time || "—"}</InfoRow>
-                <InfoRow label="Источник">{order.sourceChannel || "—"}</InfoRow>
-                <InfoRow label="Срок ответа бизнеса">{dateLabel(order.responseDueAt)}</InfoRow>
-              </DetailSection>
-
-              <DetailSection title="Бизнес · контакты для связи">
+                {order.status === "NEW" ? (
+                  <p className="text-sm font-medium text-amber-700">{waitingNote(order.createdAt, order.bookingSlot.date)}</p>
+                ) : null}
                 <InfoRow label="Организация">
-                  <Link className="text-blue-700 underline" href={adminPath(`/b2b/partners/${order.business.id}`)}>
+                  <Link className="underline" href={adminPath(`/b2b/partners/${order.business.id}`)}>
                     {order.businessContact.name}
                   </Link>
                 </InfoRow>
                 {order.businessContact.legalName ? (
                   <InfoRow label="Юридическое название">{order.businessContact.legalName}</InfoRow>
                 ) : null}
-                <InfoRow label="Рабочий телефон">
-                  {order.businessContact.phone
-                    ? <a className="text-blue-700 underline" href={`tel:${order.businessContact.phone}`}>{order.businessContact.phone}</a>
-                    : "Не указан"}
-                </InfoRow>
-                {order.businessContact.verifiedContactPhone ? (
-                  <InfoRow label="Подтверждённый контакт">
-                    <a className="text-blue-700 underline" href={`tel:${order.businessContact.verifiedContactPhone}`}>
-                      {order.businessContact.verifiedContactPhone}
-                    </a>
-                  </InfoRow>
-                ) : null}
                 {order.businessContact.ownerName ? (
                   <InfoRow label="Ответственный">{order.businessContact.ownerName}</InfoRow>
                 ) : null}
-                <InfoRow label="Email владельца">
-                  {order.businessContact.ownerEmail ? (
-                    <a className="text-blue-700 underline" href={`mailto:${order.businessContact.ownerEmail}`}>
-                      {order.businessContact.ownerEmail}
-                    </a>
-                  ) : "Не указан"}
+                <InfoRow label="Телефон">
+                  {phone ? <a className="underline" href={`tel:${phone}`}>{phone}</a> : "Не указан"}
                 </InfoRow>
-                <div className="flex flex-wrap gap-2 pt-2">
-                  {phone ? (
-                    <Button asChild variant="outline" size="sm">
-                      <a href={`tel:${phone}`}>Позвонить бизнесу</a>
-                    </Button>
-                  ) : null}
-                  {order.businessContact.ownerEmail ? (
-                    <Button asChild variant="outline" size="sm">
-                      <a href={reminderEmail ?? `mailto:${order.businessContact.ownerEmail}`}>Напомнить по email</a>
-                    </Button>
-                  ) : null}
-                </div>
-              </DetailSection>
-
-              <DetailSection title="Telegram · доставка бизнесу">
-                {order.telegramDeliveries.length ? order.telegramDeliveries.map((delivery) => (
-                  <div key={delivery.notificationId} className="rounded-xl border border-stone-100 bg-stone-50 p-3 text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="break-all text-stone-600">{delivery.recipientEmail}</span>
-                      <span className={`font-semibold ${DELIVERY_TONES[delivery.status] ?? "text-stone-600"}`}>
-                        {DELIVERY_LABELS[delivery.status] ?? delivery.status}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-stone-500">
-                      {delivery.sentAt ? `Отправлено: ${dateLabel(delivery.sentAt)}` :
-                        `Уведомление создано: ${dateLabel(delivery.createdAt)}`}
-                      {" · "}Попыток: {delivery.attemptCount}
+                {order.businessContact.ownerEmail ? (
+                  <InfoRow label="Email">
+                    <a className="underline" href={`mailto:${order.businessContact.ownerEmail}`}>{order.businessContact.ownerEmail}</a>
+                  </InfoRow>
+                ) : null}
+                <InfoRow label="Telegram">
+                  {order.telegramDeliveries.length ? order.telegramDeliveries.map((delivery) => (
+                    <p key={delivery.notificationId} className={DELIVERY_TONES[delivery.status] ?? "text-stone-600"}>
+                      {DELIVERY_LABELS[delivery.status] ?? delivery.status}
+                      {delivery.sentAt ? ` · ${dateLabel(delivery.sentAt)}` : ""}
                     </p>
+                  )) : "Не отправлялось"}
+                </InfoRow>
+                {phone || reminderEmail ? (
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    {phone ? (
+                      <Button asChild variant="business" size="sm">
+                        <a href={`tel:${phone}`}>Позвонить</a>
+                      </Button>
+                    ) : null}
+                    {reminderEmail ? (
+                      <Button asChild variant={phone ? "outline" : "business"} size="sm">
+                        <a href={reminderEmail}>Напомнить по email</a>
+                      </Button>
+                    ) : null}
                   </div>
-                )) : (
-                  <p className="text-sm text-amber-700">Уведомление бизнесу не найдено.</p>
-                )}
-                <p className="text-xs text-stone-500">
-                  SKIPPED означает, что Telegram-сообщение не было отправлено.
-                  Доставка внутри сайта отслеживается отдельно.
-                </p>
+                ) : null}
               </DetailSection>
 
-              <DetailSection title="Прямые сообщения">
-                {order.directConversations.length ? (
+              <DetailSection title="Заявка">
+                <InfoRow label="Публикация">{order.entityTitle || "—"}</InfoRow>
+                <InfoRow label="Когда">
+                  {dayLabel(order.bookingSlot.date)}{order.bookingSlot.time ? `, ${order.bookingSlot.time}` : ""}
+                </InfoRow>
+                {order.campShiftSnapshot ? (
+                  <InfoRow label="Смена">
+                    {order.campShiftSnapshot.title || "—"} · {dayLabel(order.campShiftSnapshot.dateFrom)} — {dayLabel(order.campShiftSnapshot.dateTo)}
+                  </InfoRow>
+                ) : null}
+                <InfoRow label="Клиент">{order.customerName || "—"}</InfoRow>
+                {order.customerPhone ? (
+                  <InfoRow label="Телефон"><a className="underline" href={`tel:${order.customerPhone}`}>{order.customerPhone}</a></InfoRow>
+                ) : null}
+                {order.customerEmail ? (
+                  <InfoRow label="Email"><a className="underline" href={`mailto:${order.customerEmail}`}>{order.customerEmail}</a></InfoRow>
+                ) : null}
+                {order.sourceChannel ? <InfoRow label="Источник">{order.sourceChannel}</InfoRow> : null}
+                {order.responseDueAt ? <InfoRow label="Ответить до">{dateLabel(order.responseDueAt)}</InfoRow> : null}
+                <InfoRow label="Создана">{dateLabel(order.createdAt)}</InfoRow>
+              </DetailSection>
+
+              {order.directConversations.length ? (
+              <DetailSection title="Переписка">
                   <div className="space-y-3">
                     {order.directConversations.map((thread) => (
                       <div key={thread.id} className="space-y-2 rounded-xl border border-stone-200 p-3">
@@ -271,7 +253,7 @@ export function AdminOrderDetailsDrawer({
                           </div>
                         ))}
                         <Link
-                          className="inline-block text-sm font-semibold text-blue-700 underline"
+                          className="inline-block text-sm font-semibold underline"
                           href={adminPath(`/communications/direct/dialogs/${thread.id}`)}
                         >
                           Открыть всю переписку
@@ -279,31 +261,16 @@ export function AdminOrderDetailsDrawer({
                       </div>
                     ))}
                   </div>
-                ) : (
-                  <p className="text-sm text-stone-500">Direct-переписка клиента с этим бизнесом не найдена.</p>
-                )}
-                <Link className="inline-block text-sm font-semibold text-blue-700 underline"
-                  href={adminPath("/communications/direct/dialogs")}>
-                  Все диалоги · Коммуникации
-                </Link>
               </DetailSection>
-
-              {order.campShiftSnapshot ? (
-                <DetailSection title="Смена лагеря">
-                  <InfoRow label="Смена">{order.campShiftSnapshot.title || "—"}</InfoRow>
-                  <InfoRow label="Дата начала">{dateLabel(order.campShiftSnapshot.dateFrom)}</InfoRow>
-                  <InfoRow label="Дата окончания">{dateLabel(order.campShiftSnapshot.dateTo)}</InfoRow>
-                </DetailSection>
               ) : null}
 
+              {order.financials.debit ? (
               <DetailSection title="Финансы">
-                {order.financials.debit ? (
-                  <>
                     <InfoRow label="Сумма">{order.financials.debit.amount} {order.financials.debit.currency}</InfoRow>
                     <InfoRow label="Операция">{order.financials.debit.type}</InfoRow>
                     <InfoRow label="Статус">{order.financials.debit.status}</InfoRow>
                     <InfoRow label="Дата">{dateLabel(order.financials.debit.occurredAt)}</InfoRow>
-                    <Link className="inline-block text-sm text-blue-700 underline"
+                    <Link className="inline-block text-sm underline"
                       href={adminPath(`/billing/businesses/${order.financials.debit.businessId}/billing`)}>
                       Открыть биллинг организации
                     </Link>
@@ -317,17 +284,17 @@ export function AdminOrderDetailsDrawer({
                         ))}
                       </div>
                     ) : null}
-                  </>
-                ) : <p className="text-sm text-stone-500">Списания по заявке не найдены.</p>}
               </DetailSection>
+              ) : null}
 
+              {order.latestActivity || data?.auditLogs.length ? (
               <DetailSection title="История">
                 {order.latestActivity ? (
                   <p className="text-sm text-stone-600">
                     {order.latestActivity.type} · {dateLabel(order.latestActivity.createdAt)}
                   </p>
                 ) : null}
-                {data?.auditLogs.length ? data.auditLogs.map((log) => (
+                {data?.auditLogs.map((log) => (
                   <details key={log.id} className="rounded-lg border border-stone-100 p-3 text-sm">
                     <summary className="cursor-pointer font-medium">
                       {log.action} · {dateLabel(log.createdAt)}
@@ -339,10 +306,9 @@ export function AdminOrderDetailsDrawer({
                       {JSON.stringify({ before: log.before, after: log.after }, null, 2)}
                     </pre>
                   </details>
-                )) : (
-                  <p className="text-sm text-stone-500">Дополнительных записей аудита нет.</p>
-                )}
+                ))}
               </DetailSection>
+              ) : null}
             </>
           ) : null}
         </div>

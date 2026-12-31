@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Minus, Plus, Trash2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { ChipsRow } from "@/components/ui/chips-row";
 import { Input } from "@/components/ui/input";
@@ -42,7 +42,7 @@ export function Field({ label, labelNode, required, hint, children }: {
 export function BlockTitle({ title, text }: { title: string; text?: string }) {
   return (
     <div>
-      <h3 className="text-base font-semibold">{title}</h3>
+      <h3 className="t-card">{title}</h3>
       {text ? <p className="text-sm text-muted-foreground">{text}</p> : null}
     </div>
   );

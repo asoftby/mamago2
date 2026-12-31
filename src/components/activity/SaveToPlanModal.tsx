@@ -208,6 +208,9 @@ function PickerBodyInner({
   onClose, collectionTarget, birthdayOfferId, onCollectionStepChange,
 }: SaveToPlanPickerBodyProps) {
   const [view, setView] = React.useState<"main" | "collections" | "birthday">("main");
+  // «Назад» returns with the reverse slide; the first appearance has none.
+  const [returned, setReturned] = React.useState(false);
+  const back = () => { setReturned(true); setView("main"); };
   React.useEffect(() => { onCollectionStepChange?.(view === "collections" || view === "birthday"); }, [view, onCollectionStepChange]);
   const [collectionLink, setCollectionLink] = React.useState<{ title: string; href: string } | null>(null);
 
@@ -263,7 +266,7 @@ function PickerBodyInner({
   if (view === "birthday" && birthdayOfferId) {
     return <BirthdayScenarioSaveStep offerId={birthdayOfferId} title={scenario.title}
       ticket={scenario.kind === "quickdate" ? scenario.ticket : undefined}
-      onBack={() => setView("main")} onClose={() => onClose?.()} />;
+      onBack={back} onClose={() => onClose?.()} />;
   }
 
   if (view === "collections") {
@@ -274,7 +277,7 @@ function PickerBodyInner({
         ticket={scenario.kind === "quickdate" ? scenario.ticket : undefined}
         isIdea={isIdea}
         target={collectionTarget}
-        onBack={() => setView("main")}
+        onBack={back}
         onApply={(selection) => onCommit({ action: "ideas", ...selection })}
       />
       </div>
@@ -302,9 +305,10 @@ function PickerBodyInner({
     (scenario.eventPlanDateEndISO ?? scenario.eventPlanDateISO ?? "") < todayISO;
   const sliderOptions = upcomingOptions.length > 0
     ? upcomingOptions
-    : isPastEvent ? [] : Array.from({ length: 7 }, (_, i) => addDaysLocal(todayISO, i));
+    : isPastEvent ? [] : Array.from({ length: 6 }, (_, i) => addDaysLocal(todayISO, i));
 
   return (
+    <div className={returned ? "animate-in slide-in-from-left duration-300" : undefined}>
     <PlanWhenView
       options={sliderOptions}
       initialDateISO={normalizePlanDateISO(planDate)}
@@ -324,6 +328,7 @@ function PickerBodyInner({
       onRemoveIdea={isIdea ? () => onCommit({ action: "remove-idea" }) : undefined}
       onRemovePlan={inPlan && planItemId ? () => onCommit({ action: "remove-plan", planItemId }) : undefined}
     />
+    </div>
   );
 }
 

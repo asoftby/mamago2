@@ -1,3 +1,5 @@
+import { withHttps } from "@/lib/utils/withHttps";
+
 export type ParsedArticleEmbed =
   | { provider: "youtube"; videoId: string; embedUrl: string }
   | { provider: "instagram"; url: string }
@@ -58,7 +60,7 @@ function youtubeVideoId(url: URL): string | null {
   let candidate: string | null = null;
 
   if (host === "youtu.be") candidate = segments.length === 1 ? segments[0] : null;
-  else if (segments[0] === "embed" || segments[0] === "shorts") {
+  else if (segments[0] === "embed" || segments[0] === "shorts" || segments[0] === "live") {
     candidate = segments.length === 2 ? segments[1] : null;
   } else if (url.pathname === "/watch") candidate = url.searchParams.get("v");
 
@@ -79,7 +81,7 @@ export function parseArticleEmbed(value: unknown): ParsedArticleEmbed {
   const raw = extractStoredValue(value);
   if (!raw) return null;
   try {
-    const url = new URL(extractUrlCandidate(raw));
+    const url = new URL(withHttps(extractUrlCandidate(raw)));
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     const videoId = youtubeVideoId(url);
     if (videoId) {

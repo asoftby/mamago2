@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,13 +25,7 @@ export default async function NewBusinessDraftPage({
 
   return (
     <div className="max-w-xl space-y-6 p-4 sm:p-6">
-      <Link href={adminPath("/b2b/partners")} className="text-sm text-primary hover:underline">
-        ← К контрагентам
-      </Link>
-      <h1 className="text-2xl font-bold md:text-xl">Новый бизнес-профиль</h1>
-      <p className="text-sm text-muted-foreground">
-        Вы создаёте черновик. Владелец заполнит данные и отправит профиль на проверку через обычную регистрацию.
-      </p>
+      <h1 className="t-page">Новый бизнес-профиль</h1>
       {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
       <form action={createBusinessDraftAction} className="space-y-4">
         <div className="space-y-2">

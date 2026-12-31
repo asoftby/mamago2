@@ -1,6 +1,6 @@
 "use client";
 
-import { Route } from "lucide-react";
+import { Route } from "@/components/icons/solar";
 import { planEntryDisplay } from "../../lib/planEntryDisplay";
 import type { PlanItemWithActivity } from "../../types/event";
 import { PlanScreenHead } from "./PlanScreenHead";

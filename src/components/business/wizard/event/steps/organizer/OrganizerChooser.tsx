@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Search, Plus, CheckCircle } from "lucide-react";
+import { Building2, Search, Plus, CheckCircle } from "@/components/icons/solar";
 import type { BusinessProfile } from "./types";
 
 interface OrganizerOption {

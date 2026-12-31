@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, AlertTriangle } from "lucide-react";
+import { X, AlertTriangle } from "@/components/icons/solar";
 import { formatPrice } from "@/lib/formatters/format-price";
 
 interface Props {
@@ -77,7 +77,7 @@ export function DebitModal({ account, onClose, onSuccess }: Props) {
       <div className="bg-white rounded-lg shadow-xl max-w-md w-full">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
-          <h2 className="text-xl font-bold text-gray-900">Списать средства</h2>
+          <h2 className="t-section text-gray-900">Списать средства</h2>
           <button
             onClick={onClose}
             className="text-gray-400 hover:text-gray-600 transition-colors"

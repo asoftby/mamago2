@@ -5,7 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Building2, Globe, Instagram, MapPin, Pencil, Phone, Plus, X } from "lucide-react";
+import { Building2, Globe, Instagram, MapPin, Pencil, Phone, Plus, X } from "@/components/icons/solar";
 import { formSocialPlatformSelectTriggerClassName } from "@/components/ui/form-control-dimensions";
 import { MultiPhoneFields } from "@/components/business/wizard/shared/MultiPhoneFields";
 import { createDefaultSocialLink } from "../defaults";
@@ -350,8 +350,8 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Контакты</h2>
-        <p className="text-[12px] text-muted-foreground">
+        <h2 className="t-section mb-2">Контакты</h2>
+        <p className="text-xs text-muted-foreground">
           Телефон, сайт и социальные сети
         </p>
       </div>
@@ -361,7 +361,7 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-sky-950">Контакты из источника</h3>
-              <p className="mt-1 text-[12px] text-sky-900/70">
+              <p className="mt-1 text-xs text-sky-900/70">
                 Эти данные уже найдены парсером. Их можно перенести в форму одним действием.
               </p>
             </div>
@@ -412,7 +412,7 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
                   />
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-foreground">{option.title}</div>
-                    <div className="mt-0.5 truncate text-[12px] text-muted-foreground">{option.subtitle}</div>
+                    <div className="mt-0.5 truncate text-xs text-muted-foreground">{option.subtitle}</div>
                   </div>
                 </div>
               </button>
@@ -424,7 +424,7 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
       {source === "organizer" ? (
         <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
           <h3 className="text-sm font-semibold text-stone-900">Используются контакты организатора</h3>
-          <p className="mt-1 text-[12px] text-stone-600">
+          <p className="mt-1 text-xs text-stone-600">
             Изменить их можно на шаге «Организатор» или выбрать «Свои контакты».
           </p>
           <div className="mt-4 space-y-2">
@@ -446,7 +446,7 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
         <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
           <div>
             <h3 className="text-sm font-semibold text-stone-900">Используются контакты площадки</h3>
-            <p className="mt-1 text-[12px] text-stone-600">
+            <p className="mt-1 text-xs text-stone-600">
               Событие наследует телефон, сайт и соцсети связанной площадки.
             </p>
           </div>

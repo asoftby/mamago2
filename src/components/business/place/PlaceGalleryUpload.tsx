@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Upload, X, Loader2, GripVertical, Image as ImageIcon } from "lucide-react";
+import { Upload, X, Loader2, GripVertical, Image as ImageIcon } from "@/components/icons/solar";
 import { useImageUpload } from "@/hooks/useImageUpload";
 import { toast } from "@/lib/toast";
 import {

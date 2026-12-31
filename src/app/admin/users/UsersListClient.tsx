@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { ChevronRight, Send } from "lucide-react";
+import { ChevronRight, Send } from "@/components/icons/solar";
 import { Role, UserStatus } from "@/types/admin";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";

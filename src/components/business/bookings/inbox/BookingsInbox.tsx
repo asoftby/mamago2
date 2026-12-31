@@ -24,6 +24,8 @@ import {
 } from "./InboxActionOverlays";
 import { formatInboxAutoCancel, formatInboxDate, formatInboxDateTime, formatInboxDay } from "./inboxFormat";
 
+const isPast = (iso: string) => new Date(iso).getTime() <= Date.now();
+
 type LoadState = "loading" | "ready" | "error";
 
 export function BookingsInbox() {
@@ -100,13 +102,13 @@ export function BookingsInbox() {
                 aria-selected={active}
                 onClick={() => navigate({ tab: t.tab })}
                 className={cn(
-                  "inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-[15px] font-semibold",
+                  "inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold",
                   active ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#141210]",
                 )}
               >
                 {t.label}
                 {count ? (
-                  <span className={cn("text-[13px]", badge
+                  <span className={cn("text-sm", badge
                     ? "rounded-full bg-[#C2410C] px-2 leading-5 text-white ring-1 ring-white"
                     : "opacity-60")}>
                     {count}
@@ -123,7 +125,7 @@ export function BookingsInbox() {
             {INBOX_KINDS.map((k) => (
               <button key={k.kind} type="button" aria-pressed={k.kind === kind}
                 onClick={() => { setKindOpen(false); navigate({ kind: k.kind }); }}
-                className="flex h-14 w-full items-center justify-between rounded-2xl px-4 text-left text-[16px] font-semibold text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]">
+                className="flex h-14 w-full items-center justify-between rounded-2xl px-4 text-left text-base font-semibold text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]">
                 {k.kind === "all" ? "Все заявки" : k.label}
                 {k.kind === kind ? <CheckIcon className="h-6 w-6 text-[#0369A1]" /> : null}
               </button>
@@ -190,9 +192,9 @@ export function BookingsInbox() {
 function InboxSection({ title, count, muted, children }: { title: string; count: number; muted?: boolean; children: React.ReactNode }) {
   return (
     <section aria-label={title}>
-      <h2 className={cn("flex items-baseline gap-2 text-[17px] font-semibold", muted ? "text-[#6F675F]" : "text-[#141210]")}>
+      <h2 className={cn("flex items-baseline gap-2 text-base font-semibold", muted ? "text-[#6F675F]" : "text-[#141210]")}>
         {title}
-        <span className="text-[13px] font-medium text-[#6F675F]">{count}</span>
+        <span className="text-sm font-medium text-[#6F675F]">{count}</span>
       </h2>
       <ul className="divide-y divide-[#ECE6DD]">
         {Array.isArray(children)
@@ -224,9 +226,12 @@ function InboxCard({
   const action = item.nextAction;
   // Обещаем автоотмену только если срок сохранён на сервере (его проверяет cron) и ещё не прошёл.
   const autoCancelAt = formatInboxAutoCancel(item.responseDueAt);
+  const overdue = (action === "RESPOND" || action === "RECONFIRM") && Boolean(item.deadline) && isPast(item.deadline!);
   const hint =
     item.bucket === "ARCHIVE"
       ? archiveLabel(item)
+      : overdue
+        ? action === "RESPOND" ? "Срок ответа истёк" : "Срок подтверждения истёк"
       : action === "WAIT_CUSTOMER" && deadline
         ? `Ждём ответ клиента до ${deadline}`
         : action === "EXTEND_OR_CLOSE"
@@ -296,12 +301,12 @@ function InboxCard({
 
 function EmptyInbox({ tab, data }: { tab: string; data: InboxResponse }) {
   if (tab !== "action") {
-    return <p className="py-10 text-center text-[15px] text-[#6F675F]">В этом разделе пока пусто</p>;
+    return <p className="py-10 text-center text-sm text-[#6F675F]">В этом разделе пока пусто</p>;
   }
   return (
     <div className="py-8 text-center" data-testid="inbox-empty">
       <CheckCircleIcon className="mx-auto h-10 w-10 text-[#1E7A46]" />
-      <h2 className="mt-3 text-xl font-semibold text-[#141210]">Всё обработано</h2>
+      <h2 className="t-section mt-3 text-[#141210]">Всё обработано</h2>
       <p className="mt-1 text-sm text-[#6F675F]">Новых заявок, требующих ответа, нет.</p>
       {data.nearestUpcoming.length > 0 ? (
         <div className="mt-6 text-left">

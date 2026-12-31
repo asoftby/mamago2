@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { resolveRouteHref } from "@/components/shared/LocationBlock";
-import { PLAN_STATUS_GROUPS, PLAN_STATUS_TONE, planStatusOf, type PlanStatus } from "@/features/my-plan/lib/planStatus";
+import { PLAN_STATUS_GROUPS, PLAN_STATUS_TONE, planStatusOf, type PlanStatus, PLAN_EMPTY_TEXT } from "@/features/my-plan/lib/planStatus";
 import { addDays, dayOfMonth, monthGenitive, todayKey, weekdayFull } from "@/lib/date/dateKey";
 import type { SerializedPlanItem } from "./PlanPageClient";
 
@@ -81,22 +81,22 @@ export function PlanStatusView({ items, onOpen }: { items: SerializedPlanItem[];
             aria-pressed={active === group.key}
             disabled={group.rows.length === 0}
             onClick={() => setPicked(active === group.key ? null : group.key)}
-            className="flex h-[72px] flex-col justify-center gap-0.5 rounded-[18px] px-3 text-left aria-pressed:ring-2 aria-pressed:ring-current disabled:opacity-50"
+            className="flex h-[72px] flex-col justify-center gap-0.5 rounded-[18px] px-2.5 text-left aria-pressed:ring-2 aria-pressed:ring-current disabled:opacity-50"
             style={{ background: PLAN_STATUS_TONE[group.key].bg, color: PLAN_STATUS_TONE[group.key].fg }}
           >
             <span className="text-2xl font-semibold leading-none">{group.rows.length}</span>
-            <span className="text-[13px] font-semibold">{group.tile}</span>
+            <span className="whitespace-nowrap text-[clamp(10px,3.2vw,12px)] font-semibold">{group.tile}</span>
           </button>
         ))}
       </div>
 
       {items.length === 0 ? (
-        <p className="text-lg leading-relaxed text-[#5C544B]">В ближайшие шесть недель пока пусто.</p>
+        <p className={PLAN_EMPTY_TEXT}>В ближайшие шесть недель пока пусто.</p>
       ) : null}
 
       {groups.filter((group) => group.rows.length > 0 && (!active || active === group.key)).map((group) => (
         <section key={group.key} className="mb-5">
-          <h2 className="mb-1 text-lg font-semibold text-[#141210]">{group.title}</h2>
+          <h2 className="t-section mb-1 text-[#141210]">{group.title}</h2>
           {group.rows.map((item) => (
             <button
               key={item.id}

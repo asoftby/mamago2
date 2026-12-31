@@ -38,7 +38,7 @@ import {
   SEO_TEMPLATE_VARIABLE_DOCS,
 } from "@/lib/admin/seo/seoTemplateTypes";
 import { cn } from "@/lib/utils";
-import { Pencil } from "lucide-react";
+import { Pencil } from "@/components/icons/solar";
 import { SeoPageHeader } from "@/components/admin/seo/primitives/SeoPageHeader";
 
 interface SeoTemplatesClientProps {
@@ -121,7 +121,7 @@ export function SeoTemplatesClient({ initialTemplates }: SeoTemplatesClientProps
           return (
             <section key={scope} className="space-y-3">
               <div className="flex items-baseline gap-2">
-                <h3 className="text-base font-semibold text-gray-900">
+                <h3 className="t-card text-gray-900">
                   {SEO_TEMPLATE_SCOPE_LABEL[scope]}
                 </h3>
                 <span className="text-xs text-gray-500">
@@ -141,7 +141,7 @@ export function SeoTemplatesClient({ initialTemplates }: SeoTemplatesClientProps
                     <CardHeader className="gap-2 border-b border-border/60 pb-4 pt-5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 space-y-1">
-                          <CardTitle className="text-base leading-snug">
+                          <CardTitle className="t-card leading-snug">
                             {tpl.name}
                           </CardTitle>
                           <CardDescription className="text-xs leading-relaxed">
@@ -160,13 +160,13 @@ export function SeoTemplatesClient({ initialTemplates }: SeoTemplatesClientProps
                       <div className="space-y-1.5 text-xs">
                         <div>
                           <span className="font-medium text-gray-600">Title</span>
-                          <p className="mt-0.5 font-mono text-[11px] leading-relaxed text-gray-800">
+                          <p className="mt-0.5 font-mono text-xs leading-relaxed text-gray-800">
                             {truncate(tpl.titleTemplate, 120)}
                           </p>
                         </div>
                         <div>
                           <span className="font-medium text-gray-600">H1</span>
-                          <p className="mt-0.5 font-mono text-[11px] leading-relaxed text-gray-800">
+                          <p className="mt-0.5 font-mono text-xs leading-relaxed text-gray-800">
                             {truncate(tpl.h1Template, 120)}
                           </p>
                         </div>
@@ -174,7 +174,7 @@ export function SeoTemplatesClient({ initialTemplates }: SeoTemplatesClientProps
                           <span className="font-medium text-gray-600">
                             Description
                           </span>
-                          <p className="mt-0.5 font-mono text-[11px] leading-relaxed text-gray-800">
+                          <p className="mt-0.5 font-mono text-xs leading-relaxed text-gray-800">
                             {truncate(tpl.descriptionTemplate, 140)}
                           </p>
                         </div>
@@ -351,7 +351,7 @@ export function SeoTemplatesClient({ initialTemplates }: SeoTemplatesClientProps
                           key={doc.key}
                           className="flex flex-col gap-0.5 rounded-md bg-white/60 px-2 py-1.5 dark:bg-black/20"
                         >
-                          <code className="font-mono text-[11px] font-semibold text-amber-950 dark:text-amber-100">
+                          <code className="font-mono text-xs font-semibold text-amber-950 dark:text-amber-100">
                             {"{"}
                             {doc.key}
                             {"}"}
@@ -359,7 +359,7 @@ export function SeoTemplatesClient({ initialTemplates }: SeoTemplatesClientProps
                           <span className="text-muted-foreground">
                             {doc.description}
                           </span>
-                          <span className="text-[10px] text-muted-foreground">
+                          <span className="text-xs text-muted-foreground">
                             Пример значения:{" "}
                             <span className="font-mono">{doc.example}</span>
                           </span>

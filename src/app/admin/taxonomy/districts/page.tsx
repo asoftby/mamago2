@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
-import { Trash2, Pencil, Plus, Loader2 } from "lucide-react";
+import { Trash2, Pencil, Plus, Loader2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { LoadingBlock, EmptyBlock } from "@/components/admin/ui/StateBlock";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -173,7 +173,7 @@ export default function DistrictsPage() {
       {/* AdminPageHeader */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Districts</h1>
+          <h1 className="t-page text-gray-900">Districts</h1>
         </div>
         <div className="flex flex-col md:flex-row gap-3">
           <div className="min-w-[200px]">
@@ -194,7 +194,7 @@ export default function DistrictsPage() {
       {/* AdminPageContent */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg md:text-base font-semibold">Районы ({districts.length})</CardTitle>
+          <CardTitle className="t-card">Районы ({districts.length})</CardTitle>
         </CardHeader>
         <CardContent>
           {isLoadingDistricts ? (

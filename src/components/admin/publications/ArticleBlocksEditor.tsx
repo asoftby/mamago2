@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useId, useState } from "react";
-import { Plus, Trash2, GripVertical } from "lucide-react";
+import { Plus, Trash2, GripVertical } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
@@ -25,13 +25,13 @@ import { randomId } from "@/lib/utils/randomId";
 
 const BLOCK_OPTIONS: { value: ArticleBlockType; label: string }[] = [
   { value: ArticleBlockType.TITLE, label: "Заголовок" },
-  { value: ArticleBlockType.INTRO, label: "Лид" },
+  { value: ArticleBlockType.INTRO, label: "Вступление" },
   { value: ArticleBlockType.TEXT, label: "Текст" },
   { value: ArticleBlockType.QUOTE, label: "Цитата" },
   { value: ArticleBlockType.IMAGE, label: "Изображение" },
   { value: ArticleBlockType.GALLERY, label: "Галерея" },
   { value: ArticleBlockType.HTML, label: "HTML" },
-  { value: ArticleBlockType.ACTIVITY_CARD, label: "Карточка активности" },
+  { value: ArticleBlockType.ACTIVITY_CARD, label: "Карточка" },
   { value: ArticleBlockType.DYNAMIC_ACTIVITY_FEED, label: "Лента активностей" },
 ];
 
@@ -106,7 +106,7 @@ function BlockEditor({
         )}
         {block.type === ArticleBlockType.INTRO && (
           <div className="space-y-1">
-            <Label>Лид</Label>
+            <Label>Вступление</Label>
             <Textarea
               value={block.text}
               onChange={(e) => onChange({ ...block, text: e.target.value })}
@@ -374,7 +374,7 @@ export function ArticleBlocksEditor() {
     <section className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-gray-900">Блоки</h3>
+          <h3 className="t-card text-gray-900">Блоки</h3>
           <p className="text-xs text-gray-500 mt-0.5">
             Базовая структура; полноценный билдер — позже.
           </p>

@@ -13,7 +13,7 @@ import {
 /** City switching is off for now; turn on when more than one city is public. */
 const CITY_SWITCH_ENABLED: boolean = false;
 
-const CHIP_CLASS = "flex h-11 shrink-0 items-center rounded-full bg-[#F6F1E9] px-4 text-[15px] font-medium text-[#141210]";
+const CHIP_CLASS = "flex h-11 shrink-0 items-center rounded-full bg-[#F6F1E9] px-4 text-sm font-medium text-[#141210]";
 
 /** Current city in the desktop header. */
 export function HeaderCityChip() {

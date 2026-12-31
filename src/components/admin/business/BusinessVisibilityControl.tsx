@@ -100,7 +100,7 @@ export function BusinessVisibilityControl({
       >
         <h3
           id="business-visibility-title"
-          className="text-base font-semibold text-gray-900"
+          className="t-card text-gray-900"
         >
           Управление видимостью бизнеса
         </h3>

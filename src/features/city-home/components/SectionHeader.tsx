@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { CityTitle } from "@/components/ui/CityTitle";
 import { ptSerifHome } from "@/lib/fonts";
@@ -117,16 +117,6 @@ export function SectionHeader({
         ) : null}
       </div>
       {actionLink}
-    </div>
-  );
-}
-
-/** Shared in-flow carousel heading; action and arrows belong to the same row. */
-export function HomeCarouselHeading({ title, subtitle }: { title: string; subtitle?: string | null }) {
-  return (
-    <div className="min-w-0 space-y-1 px-1">
-      <h2 className="text-neutral-900 leading-tight" style={{ fontFamily: ptSerifHome.style.fontFamily, fontWeight: 400, fontSize: 30, letterSpacing: "-0.03em" }}>{title}</h2>
-      {subtitle && <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-500">{subtitle}</p>}
     </div>
   );
 }

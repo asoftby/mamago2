@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminFilters } from "@/components/admin/AdminFilters";
+
 import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -10,7 +12,7 @@ import {
   Search,
   ChevronRight,
   AlertTriangle,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -233,7 +235,8 @@ export function SeoPagesClient({
             />
           </div>
         </div>
-        <div className="w-full min-w-[140px] sm:w-auto">
+        <AdminFilters>
+<div className="w-full min-w-[140px] sm:w-auto">
           <label className="mb-1.5 block text-xs font-medium text-gray-500">
             Тип
           </label>
@@ -281,7 +284,8 @@ export function SeoPagesClient({
             ))}
           </select>
         </div>
-        <Button type="submit" size="sm" className="h-9">
+        
+</AdminFilters><Button type="submit" size="sm" className="h-9">
           Применить
         </Button>
       </form>
@@ -375,7 +379,7 @@ export function SeoPagesClient({
                           <p className="line-clamp-2 font-medium text-gray-900" title={row.h1}>
                             {row.h1 || row.title}
                           </p>
-                          <p className="mt-0.5 truncate font-mono text-[11px] text-gray-500" title={row.path}>
+                          <p className="mt-0.5 truncate font-mono text-xs text-gray-500" title={row.path}>
                             {row.path}
                           </p>
                         </td>
@@ -497,7 +501,7 @@ export function SeoPagesClient({
                                       <p className="text-sm font-medium text-gray-800">
                                         Индексация
                                       </p>
-                                      <p className="text-[11px] text-amber-800">
+                                      <p className="text-xs text-amber-800">
                                         Опасное действие — требуется подтверждение
                                       </p>
                                     </div>

@@ -1,17 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ActivityTicketCard } from "@/components/activity/ActivityTicketCard";
-import { BODY, DayTiles, HEADING, LABEL, PILL, PRIMARY, SheetDialog, choice } from "@/components/activity/sheetUi";
-import { RS, RsSuccess } from "@/components/request/requestSheetKit";
+import { DayTiles, LABEL, PILL, PRIMARY, choice } from "@/components/activity/sheetUi";
+import { BookingWindow, CommentField, ContactFields, NOTE, PHONE_ERROR, isBookingPhone } from "@/components/request/bookingForm";
+import { RequestSent } from "@/components/request/RequestSent";
 import { cn } from "@/lib/utils";
 import { restrictPlanBookingSlots, type PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import type { EventSimpleBookingData, EventBookingSlot } from "@/lib/event/eventPageTypes";
-import { BookingParticipantsField, FIELD, type ProfileChild } from "./BookingParticipantsField";
+import { BookingParticipantsField, type ProfileChild } from "./BookingParticipantsField";
 import { getEventSeatError, type EventSeatAvailability } from "@/lib/booking/eventSeatPolicy";
 import {
   INITIAL_PARTICIPANTS_DRAFT,
@@ -25,11 +24,7 @@ import {
 /* ─────────────── validation ─────────────── */
 const schema = z.object({
   customerName: z.string().min(2, "Введите имя (минимум 2 символа)").max(120),
-  customerPhone: z
-    .string()
-    .min(7, "Введите телефон")
-    .max(30)
-    .regex(/^\+?[\d\s\-().]{7,30}$/, "Некорректный формат"),
+  customerPhone: z.string().refine(isBookingPhone, PHONE_ERROR),
   comment: z.string().max(500),
 });
 type FormValues = z.infer<typeof schema>;
@@ -55,6 +50,7 @@ type Props = {
   /** Постер и площадка для карточки с названием в шапке окна (как в окне «Сохранить»). */
   eventImageUrl?: string | null;
   eventVenue?: string | null;
+  eventAddress?: string | null;
   booking: EventSimpleBookingData;
   planItemId?: string;
   planOccurrence?: PlanBookingOccurrence;
@@ -65,7 +61,7 @@ type Props = {
 
 export function EventSimpleBookingModal({
   open, onOpenChange,
-  eventTitle, priceLabel, eventImageUrl, eventVenue,
+  eventTitle, priceLabel, eventImageUrl, eventVenue, eventAddress,
   booking, planItemId, planOccurrence, initialSessionId, isAuthenticated = false, onBooked,
 }: Props) {
   const slots = useMemo(() => restrictPlanBookingSlots(booking.slots ?? [], planOccurrence), [booking.slots, planOccurrence]);
@@ -84,7 +80,6 @@ export function EventSimpleBookingModal({
   const [participantErrors, setParticipantErrors] = useState<Record<string, string>>({});
   const [seatsBySlot, setSeatsBySlot] = useState<SlotSeats>({});
   const [profile, setProfile] = useState<ProfileChild[]>([]);
-  const [commentOpen, setCommentOpen] = useState(false);
   const errorRef = useRef<HTMLParagraphElement | null>(null);
   const contactRef = useRef<HTMLDivElement | null>(null);
   const inFlight = useRef(false);
@@ -132,7 +127,7 @@ export function EventSimpleBookingModal({
     };
   }, [open, hasBookableSlots, booking.activityId]);
 
-  const { register, handleSubmit, formState: { errors }, reset, getValues, setValue } = useForm<FormValues>({
+  const { register, control, handleSubmit, formState: { errors }, reset, getValues, setValue } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { customerName: "", customerPhone: "", comment: "" },
   });
@@ -147,7 +142,7 @@ export function EventSimpleBookingModal({
         if (cancelled || !json) return;
         setProfile(json.children ?? []);
         if (json.user?.displayName && !getValues("customerName")) setValue("customerName", json.user.displayName);
-        if (json.user?.phone && !getValues("customerPhone")) setValue("customerPhone", json.user.phone);
+        if (json.user?.phone && getValues("customerPhone").length <= 4) setValue("customerPhone", json.user.phone);
       })
       .catch(() => {});
     return () => {
@@ -214,7 +209,6 @@ export function EventSimpleBookingModal({
       setTimeId("");
       setParticipants(INITIAL_PARTICIPANTS_DRAFT);
       setParticipantErrors({});
-      setCommentOpen(false);
       // Never show an outdated seat count when the sheet is reopened.
       setSeatsBySlot({});
     }
@@ -223,7 +217,7 @@ export function EventSimpleBookingModal({
 
   const submitting = phase === "submitting";
   const nobody = participants.adults + childrenCount === 0;
-  const heading = phase === "success" ? "Заявка получена"
+  const heading = phase === "success" ? null
     : dates.length > 0 ? "Когда идём?"
     : isRequest ? "Оставить заявку" : isPrebooking ? "Предварительная запись" : "Записаться";
   const action = submitting ? "Отправляем…"
@@ -237,35 +231,10 @@ export function EventSimpleBookingModal({
     : `Свободных мест: ${selectedSeats.remaining}`;
 
   return (
-    <SheetDialog open={open} onOpenChange={handleClose} title={isRequest ? "Оставить заявку" : "Запись на событие"}>
-      <div className={BODY}>
-        <h2 className={HEADING}>{heading}</h2>
-        <div className="mt-4">
-          <ActivityTicketCard source={{ title: eventTitle, imageUrl: eventImageUrl ?? null, venue: eventVenue ?? null, priceLabel: priceLabel ?? null }} />
-        </div>
+    <BookingWindow open={open} onOpenChange={handleClose} title={isRequest ? "Оставить заявку" : "Запись на событие"} heading={heading}
+      ticket={{ title: eventTitle, imageUrl: eventImageUrl ?? null, venue: eventVenue ?? null, address: eventAddress ?? null, priceLabel: priceLabel ?? null }}>
         {phase === "success" ? (
-          <RsSuccess
-            title="Заявка принята"
-            text="Она ожидает подтверждения организатора. Это ещё не подтверждённая бронь."
-          >
-            {createdRequestNumber !== null && (
-              <p className="my-3 text-center text-sm text-stone-600">
-                <span className="font-semibold">Заявка № {createdRequestNumber}</span>
-              </p>
-            )}
-            {isAuthenticated ? (
-              <Link href="/me/bookings" className="mb-3 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-stone-900 text-[15px] font-semibold text-white">
-                Мои записи
-              </Link>
-            ) : (
-              <p className="mb-3 text-center text-sm text-stone-600">
-                Заявка создана без входа в аккаунт, поэтому она не появится в плане, в «Моих записях» и на странице события. Сохраните номер заявки — организатор свяжется с вами по телефону. Чтобы будущие записи отображались в плане и на странице события, войдите в аккаунт перед записью.
-              </p>
-            )}
-            <button type="button" onClick={() => handleClose(false)} className="inline-flex min-h-12 w-full items-center justify-center rounded-full border text-[15px] font-semibold" style={{ borderColor: RS.line2 }}>
-              Закрыть
-            </button>
-          </RsSuccess>
+          <RequestSent requestNumber={createdRequestNumber} authenticated={isAuthenticated} inPlan={isAuthenticated} onClose={() => handleClose(false)} />
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} noValidate>
             {occurrenceUnavailable && <p role="alert" className="mt-4 text-sm text-red-700">На выбранную дату или время запись недоступна. Выберите другое событие или измените дату в плане.</p>}
@@ -299,23 +268,18 @@ export function EventSimpleBookingModal({
             {seatError && !nobody ? <p role="alert" className="mt-3 rounded-2xl bg-red-50 p-3 text-sm font-semibold text-red-700">{seatError}</p> : null}
 
             <div ref={contactRef} className="space-y-2 pt-[22px]">
-              <input type="tel" inputMode="tel" placeholder="Телефон" aria-label="Телефон" autoComplete="tel" aria-invalid={!!errors.customerPhone} className={FIELD} {...register("customerPhone")} />
-              {errors.customerPhone ? <p role="alert" className="text-[13px] font-semibold text-red-700">{errors.customerPhone.message}</p> : null}
-              <input type="text" placeholder="Ваше имя" aria-label="Ваше имя" autoComplete="name" aria-invalid={!!errors.customerName} className={FIELD} {...register("customerName")} />
-              {errors.customerName ? <p role="alert" className="text-[13px] font-semibold text-red-700">{errors.customerName.message}</p> : null}
-              {commentOpen ? (
-                <textarea rows={3} autoFocus maxLength={500} placeholder="Вопросы организатору" aria-label="Комментарий" className={cn(FIELD, "h-auto resize-none py-3")} {...register("comment")} />
-              ) : (
-                <button type="button" onClick={() => setCommentOpen(true)} className="min-h-11 text-[16px] font-medium text-[#6F675F]">+ Комментарий</button>
-              )}
+              <Controller name="customerPhone" control={control} render={({ field }) => (
+                <ContactFields phone={field.value} onPhone={field.onChange} phoneError={errors.customerPhone?.message}
+                  name={register("customerName")} nameError={errors.customerName?.message} />
+              )} />
+              <CommentField placeholder="Вопросы организатору" {...register("comment")} />
             </div>
 
             {apiError ? <p ref={errorRef} tabIndex={-1} role="alert" className="mt-3 rounded-2xl bg-[#FDECEA] px-4 py-3 text-sm font-semibold text-[#8C2A20]">{apiError}</p> : null}
             <button type="submit" disabled={!valid || submitting} className={PRIMARY}>{action}</button>
-            <p className="mt-2 text-center text-[13px] text-[#6F675F]">Организатор свяжется для подтверждения</p>
+            <p className={NOTE}>Организатор свяжется для подтверждения</p>
           </form>
         )}
-      </div>
-    </SheetDialog>
+    </BookingWindow>
   );
 }

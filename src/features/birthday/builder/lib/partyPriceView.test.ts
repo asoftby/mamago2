@@ -13,7 +13,7 @@ test("fixed prices only read as an exact price", () => {
 test("a starting price makes the total preliminary", () => {
   const view = partyPriceView({ minimumByn: 420, hasFromPrices: true, unknownCount: 0 });
   assert.equal(view.kind, "ESTIMATE");
-  assert.match(view.amount, /^От 420/);
+  assert.match(view.amount, /^от 420/);
 });
 
 test("anything the organiser must price makes it a quote, never a firm number", () => {
@@ -21,7 +21,7 @@ test("anything the organiser must price makes it a quote, never a firm number", 
   assert.equal(withKnown.kind, "QUOTE");
   assert.equal(withKnown.amount, "300 BYN + 1 услуга по запросу");
   assert.equal(partyPriceView({ minimumByn: 485, hasFromPrices: true, unknownCount: 3 }).amount,
-    "От 485 BYN + 3 услуги по запросу");
+    "от 485 BYN + 3 услуги по запросу");
   const none = partyPriceView({ minimumByn: 0, hasFromPrices: false, unknownCount: 2 });
   assert.equal(none.amount, "Стоимость уточняется");
 });

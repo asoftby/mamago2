@@ -11,7 +11,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { checkAddonCompatibility } from "../lib/compatibility";
 import { AddRemoveButton } from "./AddRemoveButton";
-import { Star, AlertCircle } from "lucide-react";
+import { Star, AlertCircle } from "@/components/icons/solar";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";

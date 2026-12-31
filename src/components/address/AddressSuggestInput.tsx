@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useCallback, useEffect, useId, useRef, useState } from "react";
-import { Loader2, MapPin } from "lucide-react";
+import { Loader2, MapPin } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import {
   ADDRESS_SUGGEST_DEBOUNCE_MS,

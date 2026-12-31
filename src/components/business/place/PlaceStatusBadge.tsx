@@ -1,6 +1,6 @@
 import { ContentStatus } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
-import { Clock, CheckCircle, AlertTriangle, FileText } from "lucide-react";
+import { Clock, CheckCircle, AlertTriangle, FileText } from "@/components/icons/solar";
 import { CONTENT_STATUS_META } from "@/lib/content-status-meta";
 
 interface PlaceStatusBadgeProps {

@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import Link from "next/link";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 
 const DISMISS_KEY = "mamago:homePersonalizationDismissed";

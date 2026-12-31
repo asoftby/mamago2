@@ -1,8 +1,10 @@
 "use client";
 
+import { AdminFilters } from "@/components/admin/AdminFilters";
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search, Filter } from "lucide-react";
+import { Plus, Search, Filter } from "@/components/icons/solar";
 import { PageType, PageStatus, PageVisibility } from "@prisma/client";
 import { getPagePublicUrl } from "@/lib/pagePublicUrl";
 import { toast } from "sonner";
@@ -157,6 +159,7 @@ export function AdminPagesClient() {
             />
           </div>
 
+<AdminFilters>
           {/* Type Filter */}
           <select
             value={typeFilter}
@@ -184,7 +187,8 @@ export function AdminPagesClient() {
               </option>
             ))}
           </select>
-        </div>
+        
+</AdminFilters></div>
       </div>
 
       {/* Pages List */}
@@ -195,7 +199,7 @@ export function AdminPagesClient() {
           <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
             <Filter className="w-8 h-8 text-gray-400" />
           </div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-2">
+          <h3 className="t-card text-gray-900 mb-2">
             {search || typeFilter !== "all" || statusFilter !== "all"
               ? "Страницы не найдены"
               : "Пока нет страниц"}

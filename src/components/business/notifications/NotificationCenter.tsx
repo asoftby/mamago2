@@ -166,7 +166,7 @@ export function NotificationCenter({
       <section className="space-y-6">
         {!hideHeader && (
           <div className="space-y-2">
-            <h1 className="text-3xl font-semibold text-neutral-950">{title}</h1>
+            <h1 className="t-page text-neutral-950">{title}</h1>
             <p className="text-sm text-neutral-500">
               Последние события, новости и действия, которые требуют внимания.
             </p>

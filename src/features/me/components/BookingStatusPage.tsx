@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, X, Clock, Phone, Printer, Share2, Download, AlertTriangle, Star } from "lucide-react";
+import { Check, X, Clock, Phone, Printer, Share2, Download, AlertTriangle, Star } from "@/components/icons/solar";
 import { BelarusianRubleIcon } from "@/components/icons/BelarusianRubleIcon";
 import type {
   AlternativePerformer,

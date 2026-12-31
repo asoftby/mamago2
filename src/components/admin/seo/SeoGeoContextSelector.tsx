@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin } from "lucide-react";
+import { MapPin } from "@/components/icons/solar";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import {

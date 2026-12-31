@@ -5,7 +5,7 @@
 
 import { ReactNode } from "react";
 import { BusinessEmptyState } from "@/components/business/ui/BusinessEmptyState";
-import { Lock } from "lucide-react";
+import { Lock } from "@/components/icons/solar";
 
 type VerificationStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED";
 

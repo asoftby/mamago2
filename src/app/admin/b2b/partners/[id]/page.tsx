@@ -1,3 +1,4 @@
+import { CrumbTitle } from "@/components/backoffice/CabinetCrumbs";
 import { BYN_SYMBOL } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { getCurrentUser } from "@/lib/auth/server";
@@ -10,10 +11,8 @@ import { UnpVerificationSection } from "@/components/admin/business/UnpVerificat
 import { normalizeBusinessVisibilityStatus } from "@/lib/business/businessStatusModel";
 import { BusinessDangerZonePlaceholder } from "@/components/admin/business/BusinessDangerZonePlaceholder";
 import { PartnerFinanceSection } from "@/components/admin/business/PartnerFinanceSection";
-import { AdminProControl } from "@/components/admin/business/AdminProControl";
 import { TableContainer } from "@/components/ui/table";
 import { getBillingAccountByBusinessId } from "@/server/services/billing/billingAccount.service";
-import { getAdminProState } from "@/server/services/billing/adminPro.service";
 import {
   getBillingTransactions,
   getBillingTransactionsSummary,
@@ -23,6 +22,11 @@ import {
   listBillingActionRates,
 } from "@/server/services/billing/billingActionRateResolver.service";
 import { formatAdminDate, formatAdminDateTime } from "@/lib/admin/formatRu";
+import { CONTENT_STATUS_LABELS_RU } from "@/lib/admin/labels.ru";
+import Link from "next/link";
+import { adminPath } from "@/lib/routing/surface";
+import { hasVerifiedClientPhone } from "@/features/work/client360Model";
+import { BusinessOverview } from "./BusinessOverview";
 
 const STATUS_COLORS: Record<string, string> = {
   DRAFT: "bg-gray-100 text-gray-800",
@@ -74,7 +78,11 @@ export default async function PartnerDetailPage({
       owner: {
         select: {
           email: true,
+          displayName: true,
           phoneE164: true,
+          phoneVerifiedAt: true,
+          businessContactVerifiedPhoneE164: true,
+          businessContactPhoneVerifiedAt: true,
         },
       },
       verificationLogs: {
@@ -108,7 +116,7 @@ export default async function PartnerDetailPage({
           name: true,
         },
       },
-      activities: {
+      offers: {
         select: {
           id: true,
           title: true,
@@ -155,8 +163,6 @@ export default async function PartnerDetailPage({
         },
       })
     : [];
-
-  const proState = user.role === "ADMIN" ? await getAdminProState(business.id) : null;
 
   let financeInitialState = {
     account: null,
@@ -395,7 +401,8 @@ export default async function PartnerDetailPage({
       {/* Header */}
       <div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">{business.name}</h1>
+          <CrumbTitle title={business.name} />
+          <h1 className="t-page text-gray-900">{business.name}</h1>
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={`px-3 py-1 rounded-full text-sm font-medium ${
@@ -423,10 +430,12 @@ export default async function PartnerDetailPage({
           </div>
         </div>
       </div>
+        {user.role === "ADMIN" ? <BusinessOverview id={business.id} /> : null}
+
         {/* Основная информация */}
         <div className="bg-white border rounded-lg p-6">
-          <h2 className="text-lg font-semibold mb-4">Основная информация</h2>
-          <div className="grid grid-cols-2 gap-6">
+          <h2 className="t-section mb-4">Основная информация</h2>
+          <div className="grid gap-4 break-words sm:grid-cols-2">
             <div>
               <div className="text-sm font-medium text-gray-500 mb-1">УНП</div>
               <div className="text-base">{business.unp || "—"}</div>
@@ -444,6 +453,7 @@ export default async function PartnerDetailPage({
                 Телефон бизнеса
               </div>
               <div className="text-base">{business.phone || "—"}</div>
+              <div className="text-xs text-gray-500">{hasVerifiedClientPhone(business) ? "Телефон подтверждён" : "Нет отметки о подтверждении"}</div>
             </div>
 
             <div>
@@ -470,21 +480,12 @@ export default async function PartnerDetailPage({
                 {formatAdminDateTime(business.createdAt)}
               </div>
             </div>
-
-            <div>
-              <div className="text-sm font-medium text-gray-500 mb-1">
-                Последнее обновление
-              </div>
-              <div className="text-base">
-                {formatAdminDateTime(business.updatedAt)}
-              </div>
-            </div>
           </div>
         </div>
 
         {/* Верификация */}
         <div className="bg-white border rounded-lg p-6">
-          <h2 className="text-lg font-semibold mb-4">Верификация</h2>
+          <h2 className="t-section mb-4">Верификация</h2>
           <div className="grid grid-cols-2 gap-6">
             <div>
               <div className="text-sm font-medium text-gray-500 mb-1">
@@ -560,7 +561,7 @@ export default async function PartnerDetailPage({
 
           {/* УНП: автоматическая сверка с ГРП */}
           <div className="mt-6 border-t pt-6">
-            <h3 className="text-sm font-semibold mb-3">Автоматическая сверка УНП</h3>
+            <h3 className="t-card mb-3">Автоматическая сверка УНП</h3>
             <UnpVerificationSection
               businessId={business.id}
               unp={business.unp}
@@ -578,7 +579,7 @@ export default async function PartnerDetailPage({
           {/* Verification Logs */}
           {business.verificationLogs.length > 0 && (
             <div className="mt-6">
-              <h3 className="text-sm font-semibold mb-3">История изменений</h3>
+              <h3 className="t-card mb-3">История изменений</h3>
               <div className="space-y-2">
                 {business.verificationLogs.map((log) => (
                   <div
@@ -612,8 +613,6 @@ export default async function PartnerDetailPage({
           )}
         </div>
 
-        {proState && <AdminProControl businessId={business.id} term={proState.term} plans={proState.plans} />}
-
         {user.role === "ADMIN" ? (
           <PartnerFinanceSection
             // A confirmed PRO payment refreshes this page; remount to show the new entry.
@@ -623,7 +622,7 @@ export default async function PartnerDetailPage({
           />
         ) : (
           <div className="rounded-lg border border-dashed border-gray-200 bg-white p-6">
-            <h2 className="text-lg font-semibold text-gray-900">Финансы</h2>
+            <h2 className="t-section text-gray-900">Финансы</h2>
             <p className="mt-2 text-sm text-gray-600">
               Финансовые данные доступны только администраторам.
             </p>
@@ -632,7 +631,7 @@ export default async function PartnerDetailPage({
 
         {/* Places */}
         <div className="bg-white border border-gray-200 rounded-lg p-6">
-          <h2 className="text-lg font-semibold mb-4">
+          <h2 className="t-section mb-4">
             Места ({places.length})
           </h2>
           {places.length === 0 ? (
@@ -652,10 +651,10 @@ export default async function PartnerDetailPage({
                 <tbody className="divide-y divide-gray-200">
                   {places.map((place) => (
                     <tr key={place.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3 font-medium text-gray-900">{place.title}</td>
+                      <td className="px-4 py-3 font-medium text-gray-900"><Link href={adminPath("/content/places/" + place.id)} className="underline-offset-4 hover:underline">{place.title}</Link></td>
                       <td className="px-4 py-3 text-gray-600">{place.city?.name || "—"}</td>
                       <td className="px-4 py-3 text-gray-600">{place.formattedAddr || place.customAddress || "—"}</td>
-                      <td className="px-4 py-3 text-gray-600">{place.activities.length}</td>
+                      <td className="px-4 py-3 text-gray-600">{place.offers.length}</td>
                       <td className="px-4 py-3 text-gray-600">{formatAdminDate(place.createdAt)}</td>
                     </tr>
                   ))}
@@ -667,10 +666,10 @@ export default async function PartnerDetailPage({
 
         {/* Offers */}
         <div className="bg-white border border-gray-200 rounded-lg p-6">
-          <h2 className="text-lg font-semibold mb-4">
-            Предложения ({places.reduce((sum: number, place) => sum + place.activities.length, 0)})
+          <h2 className="t-section mb-4">
+            Предложения ({places.reduce((sum: number, place) => sum + place.offers.length, 0)})
           </h2>
-          {places.every((place) => place.activities.length === 0) ? (
+          {places.every((place) => place.offers.length === 0) ? (
             <div className="text-center py-8 text-gray-500">Нет предложений</div>
           ) : (
             <TableContainer minWidthClassName="min-w-[560px]" scrollLabel="Список предложений партнёра, прокручивается по горизонтали">
@@ -684,15 +683,15 @@ export default async function PartnerDetailPage({
                 </thead>
                 <tbody className="divide-y divide-gray-200">
                   {places.map((place) =>
-                    place.activities.map((activity) => (
-                      <tr key={activity.id} className="hover:bg-gray-50">
-                        <td className="px-4 py-3 font-medium text-gray-900">{activity.title}</td>
+                    place.offers.map((offer) => (
+                      <tr key={offer.id} className="hover:bg-gray-50">
+                        <td className="px-4 py-3 font-medium text-gray-900">{offer.title}</td>
                         <td className="px-4 py-3">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${STATUS_COLORS[activity.status]}`}>
-                            {STATUS_LABELS[activity.status] || activity.status}
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${STATUS_COLORS[offer.status]}`}>
+                            {CONTENT_STATUS_LABELS_RU[offer.status]}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-gray-600">{formatAdminDate(activity.createdAt)}</td>
+                        <td className="px-4 py-3 text-gray-600">{formatAdminDate(offer.createdAt)}</td>
                       </tr>
                     ))
                   )}
@@ -704,7 +703,7 @@ export default async function PartnerDetailPage({
 
         {/* Events */}
         <div className="bg-white border border-gray-200 rounded-lg p-6">
-          <h2 className="text-lg font-semibold mb-4">
+          <h2 className="t-section mb-4">
             События ({events.length})
           </h2>
           {events.length === 0 ? (

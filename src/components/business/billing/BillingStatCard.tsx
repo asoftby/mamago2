@@ -1,4 +1,4 @@
-import { LucideIcon } from "lucide-react";
+import { LucideIcon } from "@/components/icons/solar";
 import { BusinessSurfaceCard } from "@/components/business/ui/BusinessSurfaceCard";
 import { BusinessChip } from "@/components/business/ui/BusinessChip";
 
@@ -29,7 +29,7 @@ export function BillingStatCard({ icon: Icon, label, value, subtitle, trend }: B
       
       <div>
         <p className="mb-1 text-sm font-medium text-[#6F675F]">{label}</p>
-        <p className="text-2xl font-semibold tracking-tight text-[#141210]">{value}</p>
+        <p className="t-page font-semibold tracking-tight text-[#141210]">{value}</p>
         {subtitle && (
           <p className="mt-2 text-xs leading-6 text-[#6F675F]">{subtitle}</p>
         )}

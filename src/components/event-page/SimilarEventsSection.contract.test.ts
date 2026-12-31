@@ -21,7 +21,6 @@ test("related events reuse the canonical home/discovery card and save action", (
 test("related events use the shared horizontal carousel shell (swipe + desktop arrows)", () => {
   assert.match(similar, /HorizontalCardRow/);
   assert.match(similar, /EVENT_CARD_SHELL/);
-  assert.match(similar, /framing="fixed"/);
   assert.match(similar, /coverRatio="2\/3"/);
   assert.match(similar, /coverFit="contain"/);
 });

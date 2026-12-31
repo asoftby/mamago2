@@ -18,6 +18,24 @@ import {
 
 const PRIVATE_HEADERS = { "Cache-Control": "private, no-store" } as const;
 
+/** Свои действующие заявки по публикации (приватно, один лёгкий запрос). */
+async function ownBookingsFor(userId: string, publication: { activityId: string } | { offerId: string; kind: "STANDARD" }) {
+  const rows = await prisma.bookingRequest.findMany({
+    where: { userId, ...publication, status: { in: [...ACTIVE_BOOKING_STATUSES] } },
+    select: { id: true, status: true, selectedSessionId: true, startsAt: true, requestedDate: true, requestedTime: true, campShiftDateFrom: true },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+  });
+  const bookings: OwnEventBooking[] = [];
+  for (const row of rows) {
+    if (row.status !== "NEW" && row.status !== "CONFIRMED") continue;
+    // У смены лагеря дата лежит в снимке смены: прошедшая смена не должна закрывать запись.
+    const { at, hasTime } = resolveBookingMoment({ ...row, requestedDate: row.requestedDate ?? row.campShiftDateFrom });
+    bookings.push({ id: row.id, status: row.status, sessionId: row.selectedSessionId, at, hasTime });
+  }
+  return bookings;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser();
@@ -98,7 +116,7 @@ export async function GET(request: NextRequest) {
 
     if (offerId) {
       const planScope = await activePlanScopeFor(user.id);
-      const [isIdea, planItems, savedBirthdayOffer] = await Promise.all([
+      const [isIdea, planItems, savedBirthdayOffer, ownBookings, thread] = await Promise.all([
         hasOfferIdeaSupport() ? hasOfferIdea(user.id, offerId) : Promise.resolve(false),
         prisma.planItem.findMany({
           where: { ...planScope, offerId },
@@ -107,6 +125,12 @@ export async function GET(request: NextRequest) {
         }),
         prisma.partySavedOffer.findFirst({
           where: { offerId, partyOrder: { ownerUserId: user.id, status: { not: "CANCELLED" } } },
+          select: { id: true },
+        }),
+        ownBookingsFor(user.id, { offerId, kind: "STANDARD" }),
+        // Сообщение организатору («Отправить заявку») брони не создаёт: статус берём из диалога.
+        prisma.directThread.findFirst({
+          where: { customerUserId: user.id, offerId, status: "OPEN", bookingRequestId: null },
           select: { id: true },
         }),
       ]);
@@ -120,44 +144,24 @@ export async function GET(request: NextRequest) {
         planDate: planState.plannedDate ?? null,
         planStartsAt: planItems.find((item) => item.id === planState.planItemId)?.startsAt ?? null,
         planItemId: planState.planItemId ?? null,
-      });
+        ownBookings,
+        threadId: thread?.id ?? null,
+      }, { headers: PRIVATE_HEADERS });
     }
 
     // Check if saved as idea
     const isIdea = await hasIdea(user.id, activityId!);
 
     // Plan items + the user's own active booking requests (private, one light query).
-    const [planItems, bookingRows] = await Promise.all([
+    const [planItems, ownBookings] = await Promise.all([
       (async () =>
         prisma.planItem.findMany({
           where: { ...(await activePlanScopeFor(user.id)), activityId: activityId! },
           select: { id: true, date: true, startsAt: true },
           orderBy: { date: "asc" },
         }))(),
-      prisma.bookingRequest.findMany({
-        where: {
-          userId: user.id,
-          activityId: activityId!,
-          status: { in: [...ACTIVE_BOOKING_STATUSES] },
-        },
-        select: {
-          id: true,
-          status: true,
-          selectedSessionId: true,
-          startsAt: true,
-          requestedDate: true,
-          requestedTime: true,
-        },
-        orderBy: { createdAt: "desc" },
-        take: 20,
-      }),
+      ownBookingsFor(user.id, { activityId: activityId! }),
     ]);
-    const ownBookings: OwnEventBooking[] = [];
-    for (const row of bookingRows) {
-      if (row.status !== "NEW" && row.status !== "CONFIRMED") continue;
-      const { at, hasTime } = resolveBookingMoment(row);
-      ownBookings.push({ id: row.id, status: row.status, sessionId: row.selectedSessionId, at, hasTime });
-    }
     const planState = resolveIdeaPlanState(
       planItems.map((item) => ({ id: item.id, date: item.date })),
     );

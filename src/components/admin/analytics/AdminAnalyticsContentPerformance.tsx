@@ -1,7 +1,7 @@
 "use client";
 
 import { lazy, Suspense, useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react";
+import { ChevronDown, ChevronUp, ChevronsUpDown } from "@/components/icons/solar";
 import type { AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewTypes";
 import type { AnalyticsContentPerformanceResult } from "@/lib/analytics/analyticsContentPerformanceTypes";
 import { cn } from "@/lib/utils";
@@ -154,7 +154,7 @@ export function AdminAnalyticsContentPerformance({
       </p>
 
       <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-900">
+        <h2 className="t-card text-gray-900">
           Статистика публикаций
         </h2>
         <p className="mt-1 text-xs text-gray-500">
@@ -227,7 +227,7 @@ export function AdminAnalyticsContentPerformance({
                         e.stopPropagation();
                         openDetails(row);
                       }}
-                      className="whitespace-nowrap rounded-lg border border-gray-200 px-2 py-1 text-[11px] font-medium text-gray-600 transition-colors hover:bg-gray-100"
+                      className="whitespace-nowrap rounded-lg border border-gray-200 px-2 py-1 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100"
                     >
                       Подробнее
                     </button>
@@ -338,7 +338,7 @@ function ComparisonBlock({
   const maxV = Math.max(1, ...rows.map((r) => r.views));
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-      <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
+      <h2 className="t-card text-gray-900">{title}</h2>
       <div className="mt-3 space-y-3">
         {rows.length === 0 ? (
           <p className="text-xs text-gray-500">Нет данных</p>
@@ -357,7 +357,7 @@ function ComparisonBlock({
                   style={{ width: `${(r.views / maxV) * 100}%` }}
                 />
               </div>
-              <p className="mt-0.5 text-[10px] text-gray-500">
+              <p className="mt-0.5 text-xs text-gray-500">
                 открытия {r.opens} · сохранения {r.saves} · в план {r.planAdds} · переходы{" "}
                 {r.ctaClicks} · в план {pct(r.planRate)}
               </p>

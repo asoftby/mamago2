@@ -540,6 +540,9 @@ export async function createPublicClassRequest(input: {
   childId?: string | null;
   childName?: string | null;
   childAge?: number | null;
+  /** День и время из расписания группы, «2027-01-05» и «17:00». */
+  requestedDate?: string | null;
+  requestedTime?: string | null;
   customerName: string;
   customerPhone: string;
   customerEmail?: string | null;
@@ -552,10 +555,12 @@ export async function createPublicClassRequest(input: {
   const offer = await prisma.offer.findFirst({
     where: {
       id: input.offerId,
-      ...getPublicPublishedOfferWhere(),
       productType: { in: ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] },
-      bookingEnabled: true,
-      bookingMode: "REQUEST_ONLY",
+      // Заявку принимает всё, кроме «без записи» и сайта организатора — и при выключенной онлайн-записи.
+      AND: [
+        getPublicPublishedOfferWhere(),
+        { OR: [{ bookingMode: null }, { bookingMode: { in: ["REQUEST_ONLY", "USE_PUBLICATION_DATES", "USE_PUBLICATION_SLOTS"] } }] },
+      ],
     },
     select: {
       id: true, title: true, productType: true, classAgeGroups: true, classGroupProfiles: true,
@@ -617,10 +622,30 @@ export async function createPublicClassRequest(input: {
   const replay = await findReplay();
   if (replay) return replay;
 
+  // Есть расписание — день и время берём только из него, нет — подойдёт любой будущий день.
+  if (!regular || input.requestedDate || input.requestedTime) {
+    const { loadClassCard } = await import("@/server/offers/classCard.service");
+    const card = await loadClassCard(offer.id);
+    if (!card || (card.action !== "REQUEST" && card.action !== "SLOTS")) {
+      throw new BookingNotFoundError("Занятие недоступно для записи");
+    }
+    const slots = card.groups.find((item) => item.id === (group?.id ?? ""))?.upcoming ?? [];
+    // The single-activity card exposes published sessions as the virtual group with id "".
+    // If all of its published sessions elapsed/cancelled, do not offer arbitrary dates.
+    const anyDay = slots.length === 0 && !card.hasPublishedSchedule && !input.requestedTime &&
+      (!input.requestedDate || input.requestedDate >= getLocalDateKey(new Date()));
+    if (!anyDay && !slots.some((slot) => slot.date === input.requestedDate && slot.time === input.requestedTime)) {
+      throw new BookingValidationError("requestedDate", "Этот день уже недоступен. Выберите другой");
+    }
+  }
+
   const customerEmail = normalizeOptionalString(input.customerEmail);
   let result: CreateBookingResult;
   try {
     result = await createBookingWithInitialActivity({
+      ...(input.requestedDate
+        ? { requestedDate: new Date(`${input.requestedDate}T00:00:00.000Z`), requestedTime: input.requestedTime }
+        : {}),
       businessId: business.id,
       userId: input.userId ?? undefined,
       publicationType: PublicationType.OFFER,

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Clock } from "lucide-react";
+import { Clock } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { setScenarioItemTimeAction } from "@/app/(public)/[city]/my-plan/[date]/scenario/actions";
 

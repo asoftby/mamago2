@@ -154,7 +154,7 @@ export function PlanWhenView({
           </button>
           {reminder && (
             <p className="mt-2.5 flex items-center justify-center gap-2 text-[14px] text-[#5C544B]">
-              <BellIcon className="h-5 w-5 shrink-0 text-[#EF8759]" />
+              <BellIcon className="h-4 w-4 shrink-0 text-[#EF8759]" />
               {reminder.charAt(0).toUpperCase() + reminder.slice(1)}
             </p>
           )}

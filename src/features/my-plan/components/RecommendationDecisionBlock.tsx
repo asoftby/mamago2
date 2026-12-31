@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw, Sparkles } from "lucide-react";
+import { RefreshCw, Sparkles } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 type RecommendationDecisionBlockProps = {

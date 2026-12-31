@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { Bell } from "lucide-react";
+import { Bell } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -14,6 +14,7 @@ import { BellBadge, useBellBadge } from "@/components/site/header/BellBadge";
 import { useNotificationStore } from "@/features/notifications/store";
 import type { HeaderChromeContext } from "@/lib/header/chromeContext";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { DESKTOP_MEDIA } from "@/components/ui/overlay-layout";
 import { cn } from "@/lib/utils";
 import { adminPath } from "@/lib/routing/surface";
 
@@ -33,7 +34,7 @@ export function NotificationsDropdown({
 }: NotificationsDropdownProps) {
   const stream = context === "business" ? "business" : "user";
   const pageHref = context === "admin" ? adminPath("/notifications") : undefined;
-  const isDesktop = useMediaQuery("(min-width: 768px)");
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA);
   const isUserStream = stream === "user";
 
   const [open, setOpen] = useState(false);

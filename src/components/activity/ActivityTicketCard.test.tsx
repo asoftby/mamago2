@@ -94,9 +94,7 @@ assert.ok(widePriceHtml.includes('text-[20px]'), "a four-digit price fits in the
 
 const saveHeader = readFileSync(join(process.cwd(), "src/components/activity/SaveActivityHeader.tsx"), "utf8");
 assert.ok(saveHeader.includes("marginTop: 18, marginBottom: 18"), "ticket outside spacing decreases another 5px on both sides");
-assert.ok(saveHeader.includes('className="mb-1 flex h-10 -translate-y-1 items-center justify-start sm:translate-y-0"'), "header label is left-aligned");
-assert.ok(saveHeader.includes('kicker = "сохранить активность"'), "kicker has no bullet");
-assert.ok(!saveHeader.includes("● сохранить активность"), "kicker bullet is removed");
+assert.ok(saveHeader.includes("flex min-h-10 items-center pr-12"), "heading shares the close button row");
 
 
 assert.equal(formatTicketAddress("ул. Московская 18а, Минск, Минская область 220007"), "г.Минск, ул.Московская, 18а");

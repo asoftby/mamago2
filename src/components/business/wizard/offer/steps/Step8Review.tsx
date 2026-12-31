@@ -4,7 +4,7 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, CheckCircle2, Edit } from "lucide-react";
+import { AlertCircle, CheckCircle2, Edit } from "@/components/icons/solar";
 import { getStepsForOfferType, isStepComplete, getMissingFieldsForStep, getStepNumber } from "../offerWizardSteps.config";
 import type { OfferFormData, OfferWizardStepKey, OfferWizardVariant } from "../types";
 import type { ValidationResult } from "../validation";
@@ -64,7 +64,7 @@ export function Step8Review({ data, isSubmitting, onGoToStep, validation, varian
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Проверка предложения</h2>
+        <h2 className="t-section mb-2">Проверка предложения</h2>
         <p className="text-muted-foreground">
           Проверьте все данные перед отправкой на модерацию
         </p>

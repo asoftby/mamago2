@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, Clock, Edit3, MapPin, MoreHorizontal, Star } from "lucide-react";
+import { ArrowLeft, ChevronRight, Clock, Edit3, MapPin, MoreHorizontal, Star } from "@/components/icons/solar";
+import { useBackLink } from "@/components/ui/back-button";
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,7 @@ export function PlaceHero({
   mapsDirectionsUrl,
   workingHoursSummary,
 }: PlaceHeroProps) {
+  const goBack = useBackLink();
   const [mainTitle, subtitle] = splitTitle(title);
   const ratingLabel = rating ? `${rating.toFixed(1)} рейтинг` : null;
   const showMetrics = Boolean(ratingLabel || reviewCount);
@@ -90,15 +92,16 @@ export function PlaceHero({
 
         <Link
           href="/places"
+          onClick={goBack}
           className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/55 px-4 py-2 text-sm font-semibold text-[#6B6F80] shadow-[0_12px_40px_rgba(17,19,34,0.07)] backdrop-blur-xl transition hover:-translate-y-0.5 hover:text-[#141625]"
         >
           <ArrowLeft className="h-4 w-4" />
-          Назад к списку мест
+          Назад
         </Link>
 
         <div className="space-y-5">
           <div className="space-y-3">
-            <h1 className="max-w-4xl text-[32px] font-black leading-[0.95] tracking-[-0.02em] text-[#0D1025]">
+            <h1 className="max-w-4xl t-page text-[#0D1025]">
               {mainTitle}
             </h1>
             {subtitle && (

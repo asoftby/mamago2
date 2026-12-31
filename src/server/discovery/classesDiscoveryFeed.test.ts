@@ -9,9 +9,9 @@ import {
 
 test("classes discovery preserves canonical Offer prices through card projection", () => {
   const cases = [
-    { priceMode: "EXACT", priceFrom: 380, priceTo: 380, expected: "380,00 \uE901" },
-    { priceMode: "FROM", priceFrom: 300, priceTo: null, expected: "от 300,00 \uE901" },
-    { priceMode: "RANGE", priceFrom: 30, priceTo: 120, expected: "от 30,00 \uE901" },
+    { priceMode: "EXACT", priceFrom: 380, priceTo: 380, expected: "380 \uE901" },
+    { priceMode: "FROM", priceFrom: 300, priceTo: null, expected: "от 300 \uE901" },
+    { priceMode: "RANGE", priceFrom: 30, priceTo: 120, expected: "от 30 \uE901" },
     { priceMode: "NONE", priceFrom: null, priceTo: null, expected: null },
     { priceMode: "UNKNOWN", priceFrom: null, priceTo: null, expected: null },
   ] as const;

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   Archive,
@@ -17,7 +17,7 @@ import {
   Undo2,
   Upload,
   XCircle,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import type { ContentDependencyItem } from "@/lib/admin/contentDependencySummary";
 import {
   getLifecycleDialogCopy,
@@ -49,6 +49,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { PublicationMenu, type PublicationMenuItem } from "@/components/business/shared/PublicationRow";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -92,6 +93,8 @@ type Props = {
   align?: "start" | "end";
   className?: string;
   onActionSuccess?: () => void;
+  /** «sheet» — окно снизу со строками, как в списках кабинета. */
+  sheet?: { title: string; subtitle?: ReactNode; extraItems?: PublicationMenuItem[] };
 };
 
 function iconForAction(id: LifecycleActionId) {
@@ -135,6 +138,7 @@ export function ContentLifecycleActionsMenu({
   align = "start",
   className,
   onActionSuccess,
+  sheet,
 }: Props) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -284,8 +288,24 @@ export function ContentLifecycleActionsMenu({
     confirmAction === "archive" ||
     confirmAction === "reject";
 
+  const sheetItems: PublicationMenuItem[] = sheet
+    ? [
+        ...(links?.edit ? [{ label: links.edit.label ?? "Редактировать", icon: Pencil, href: links.edit.href }] : []),
+        ...(links?.preview ? [{ label: links.preview.label ?? "Просмотреть", icon: Eye, href: links.preview.href, newTab: links.preview.newTab }] : []),
+        ...(sheet.extraItems ?? []),
+        ...transitionActions.map((action) => ({
+          label: action.label,
+          icon: iconForAction(action.id) ?? MoreHorizontal,
+          danger: action.destructive,
+          disabled: isSubmitting || (action.disabled && !blockedDialogForAction(action.id)),
+          onClick: () => handleTransitionClick(action.id),
+        })),
+      ]
+    : [];
+
   return (
     <>
+      {sheet ? <PublicationMenu title={sheet.title} subtitle={sheet.subtitle} items={sheetItems} /> : (
       <div
         className={cn(
           "flex items-center gap-1",
@@ -380,6 +400,7 @@ export function ContentLifecycleActionsMenu({
           </DropdownMenu>
         ) : null}
       </div>
+      )}
 
       {blockedDialog ? (
         <AlertDialog

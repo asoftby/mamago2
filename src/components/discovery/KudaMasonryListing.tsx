@@ -13,7 +13,6 @@ import {
   type KudaListingPage,
 } from "@/lib/discovery/kudaListingPagination";
 import { OrderedMasonryGrid, type OrderedMasonryItem } from "@/components/ideas/OrderedMasonryGrid";
-import { resolvePosterFrame } from "@/lib/media/posterFrame";
 import type { ActivityMock } from "@/types/activity";
 import type { ImplicitListingFilters } from "@/features/filters/discovery/discoveryFilterParams";
 
@@ -227,10 +226,9 @@ export function KudaMasonryListing({
     list.map((activity, index) => {
       const position = positionBase + index;
       const card = activityMockToEventCard(activity, citySlug);
-      const frame = resolvePosterFrame(card.imageWidth, card.imageHeight);
       return {
         key: activity.id,
-        ratio: frame.ratio,
+        ratio: 5 / 4,
         content: (
           <AnalyticsCardViewTracker
             threshold={0.5}
@@ -257,7 +255,6 @@ export function KudaMasonryListing({
           >
             <EventCard
               {...card}
-              framing="poster"
               imageSizes={EVENT_LISTING_IMAGE_SIZES}
               imagePriority={activity.feedBucket === "primary" && position <= PRIORITY_COUNT}
             />

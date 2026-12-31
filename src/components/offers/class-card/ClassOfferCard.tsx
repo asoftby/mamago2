@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { MapPin } from "lucide-react";
+import { MapPin } from "@/components/icons/solar";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import type { ClassCard, ClassCardGroup } from "@/lib/offers/classCard";
 import { ClassGroupRow, ClassGroupSlide } from "./ClassGroups";

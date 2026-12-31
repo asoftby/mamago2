@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
@@ -121,7 +121,7 @@ export function WizardPlayground() {
   }
 
   return (
-    <FormWizardShell>
+    <FormWizardShell surface="admin">
       <FormWizardHeader
         title="Новое предложение"
         subtitle={`Шаг ${step} из ${TOTAL}: ${currentStepMeta.title}`}

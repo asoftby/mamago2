@@ -266,13 +266,7 @@ export function DatePickerModal({
         </div>
 
         {/* Заголовок */}
-        <h2 style={{
-          margin: "0 0 8px",
-          fontFamily: "var(--font-sans)",
-          fontSize: 30, fontWeight: 400, fontStyle: "normal",
-          lineHeight: 1.1, letterSpacing: "-0.5px",
-          color: C.text,
-        }}>
+        <h2 className="t-window m-0 mb-2 text-[#141210]">
           На какой{" "}
           день{" "}
           напомнить?

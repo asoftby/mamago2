@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { NotificationPolicy, NotificationPolicySurface, NotificationScenario, NotificationType } from "@prisma/client";
-import { Bell, Clock3, Lock, Mail, Send, ShieldCheck } from "lucide-react";
+import { Bell, Clock3, Lock, Mail, Send, ShieldCheck } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -140,7 +140,7 @@ export function AdminNotificationPoliciesClient() {
               <Bell className="h-6 w-6" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-lg font-semibold text-stone-950">Политики ещё не созданы</h3>
+              <h3 className="t-card text-stone-950">Политики ещё не созданы</h3>
               <p className="max-w-xl text-sm text-stone-500">
                 Для MVP достаточно засидить дефолтные сценарии и затем подстроить каналы,
                 cooldown и reminder offsets.

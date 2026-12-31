@@ -70,7 +70,7 @@ assert.ok(
 );
 assert.match(
   blocks,
-  /min-w-0 flex-1 truncate text-xs font-medium/,
+  /min-w-0 flex-1 truncate text-sm font-medium/,
   "Block labels must remain readable beside mobile actions",
 );
 assert.match(
@@ -126,12 +126,12 @@ assert.match(
 
 assert.match(
   entityPicker,
-  /max-h-\[min\(50dvh,280px\)\]/,
-  "Entity search results must respect the dynamic mobile viewport",
+  /<ResponsiveOverlay open=\{picking\}/,
+  "Entity search must open in the shared window, which fits the dynamic mobile viewport",
 );
 assert.match(
   entityPicker,
-  /min-h-11 w-full px-3 py-2 text-left/,
+  /min-h-12 w-full[^"]*px-3 py-2 text-left/,
   "Entity search results must expose 44px mobile rows",
 );
 

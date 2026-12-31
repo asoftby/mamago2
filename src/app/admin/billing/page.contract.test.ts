@@ -7,22 +7,19 @@ const source = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
 
 for (const text of [
   'title="Финансовый обзор"',
-  'renderCurrencyText(formatPrice(overview?.subscriptionChargesToday ?? 0, { hideZero: true }), { iconSize: "xs" })',
-  'renderCurrencyText(formatPrice(overview?.promotionChargesToday ?? 0, { hideZero: true }), { iconSize: "xs" })',
-  'renderCurrencyText(formatPrice(overview?.subscriptionChargesThisMonth ?? 0, { hideZero: true }), { iconSize: "xs" })',
-  'renderCurrencyText(formatPrice(overview?.promotionChargesThisMonth ?? 0, { hideZero: true }), { iconSize: "xs" })',
-  'label="Начислено за услуги сегодня"',
-  'label="Начислено за услуги за месяц"',
-  'label="Рекламные авансы сегодня"',
-  'label="Рекламные авансы за месяц"',
-  'label="Успешные списания"',
-  'label="Ошибки платежей"',
-  'label="Активные бизнесы"',
-  'label="Низкий баланс"',
-  "Последние транзакции",
-  "Все транзакции →",
-  "Просроченные подписки",
-  "Балансы бизнесов",
+  'overview?.serviceChargesToday',
+  'overview?.serviceChargesThisMonth',
+  'overview?.advertisingAdvancesThisMonth',
+  'label: "Начислено сегодня"',
+  'label: "Начислено за месяц"',
+  'label: "Рекламные авансы за месяц"',
+  'label: "Ошибки платежей"',
+  'label: "Активные бизнесы"',
+  'label: "Низкий баланс"',
+  'Последние транзакции',
+  'Все транзакции',
+  'Балансы бизнесов',
+  'Просроченные подписки',
 ]) {
   assert.equal(source.includes(text), true, "missing localized UI copy: " + text);
 }
@@ -61,6 +58,5 @@ assert.equal(
 assert.doesNotMatch(source, /npm run db:migrate|prisma migrate dev|prisma db push|npm run db:seed/, "billing guidance must not recommend destructive or development-only DB commands");
 assert.equal(source.includes("TransactionTypeBadge"), true);
 assert.equal(source.includes("TransactionStatusBadge"), true);
-assert.equal(source.includes("icon={Banknote}"), true);
 
 console.log("Admin billing overview localization contract: OK");

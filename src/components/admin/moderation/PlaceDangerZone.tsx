@@ -17,7 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/lib/toast";
-import { Trash2, AlertTriangle } from "lucide-react";
+import { Trash2, AlertTriangle } from "@/components/icons/solar";
 
 interface PlaceDangerZoneProps {
   placeId: string;
@@ -74,7 +74,7 @@ export function PlaceDangerZone({
       <div className="flex items-start gap-3">
         <AlertTriangle className="w-5 h-5 text-red-600 mt-0.5" />
         <div className="flex-1">
-          <h3 className="text-md font-semibold text-red-900 mb-2">
+          <h3 className="t-card text-md text-red-900 mb-2">
             Danger Zone
           </h3>
           <p className="text-sm text-gray-600 mb-4">

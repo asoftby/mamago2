@@ -7,7 +7,7 @@
 .businessPage {
   --font-display: var(--font-pt-serif), Georgia, serif;
   --font-body: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: Menlo, ui-monospace, monospace;
+  --font-mono: var(--font-sans);
   --page: #ffffff;
   --bg: #f6f2ea;
   --paper: #faf7f1;
@@ -468,7 +468,8 @@
 
 .inputBar {
   position: sticky;
-  bottom: 0;
+  /* в кабинете под полем стоит нижняя панель */
+  bottom: var(--biz-bar, 0px);
   margin-top: 22px;
   /* Compact pill: 40px controls + 8px frame, text centred against the send icon. */
   padding: 8px 8px 8px 18px;
@@ -807,6 +808,10 @@
   }
   .threadWrapPersonal {
     padding-bottom: 72px;
+  }
+  /* открытый чат: вместо нижнего меню кабинета — поле ввода */
+  :global(body):has(.page .inputBar) :global([data-biz-bottom-bar]) {
+    display: none;
   }
 }
 .page .pillSolid {

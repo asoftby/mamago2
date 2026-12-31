@@ -8,7 +8,7 @@ import type {
 } from "@/server/services/direct/directConversation.service";
 import { DirectListClient } from "@/app/(public)/me/direct/DirectListClient";
 import { BusinessDirectInbox } from "@/app/business/(protected)/direct/BusinessDirectInbox";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare } from "@/components/icons/solar";
 import { DirectInboxContext } from "./DirectInboxContext";
 import styles from "./direct.module.css";
 

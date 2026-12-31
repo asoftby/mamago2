@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 /** Отбор списка: круглая кнопка, окно снизу и чипы в нём. Выбранный отбор отмечен точкой, как в «Куда пойти». */
 export function filterChipClass(active: boolean) {
   return cn(
-    "min-h-11 rounded-full px-4 text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]",
+    "min-h-11 rounded-full px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]",
     active ? "bg-[#141210] text-white" : "bg-[#F6F1E9] text-[#141210]",
   );
 }
@@ -28,9 +28,9 @@ export function FilterButton({ label, active, onClick, icon: Icon = SortIcon, do
   );
 }
 
-export function FilterSheet({ open, onOpenChange, children }: { open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }) {
+export function FilterSheet({ open, onOpenChange, title = "Что показать", children }: { open: boolean; onOpenChange: (open: boolean) => void; title?: string; children: ReactNode }) {
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} title="Что показать" height="auto">
+    <BottomSheet open={open} onOpenChange={onOpenChange} title={title} height="auto">
       <div className="space-y-3 px-5 pb-6 pt-2">{children}</div>
     </BottomSheet>
   );

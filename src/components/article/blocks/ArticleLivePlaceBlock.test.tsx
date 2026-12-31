@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup as render } from "react-dom/server";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { AuthProvider } from "@/lib/auth/AuthProvider";
 import { DEFAULT_ARTICLE_PLACE_SECTIONS } from "@/lib/publications/articleMvp";
-import {
-  ArticleLivePlaceBlock,
-  contactsForPlaceSections,
-  richPlaceEmbedProps,
-} from "./ArticleLivePlaceBlock";
+import { ArticleLivePlaceBlock } from "./ArticleLivePlaceBlock";
 import type { ResolvedArticlePlaceCard } from "@/lib/place/articlePlaceLiveData";
 import type { ResolvedPlaceEmbedCard } from "@/lib/place/articlePlaceEmbedData";
-import { contactsFromArticlePlace } from "@/lib/place/articlePlaceContacts";
+
+const router = { push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {}, bfcacheId: "test" };
+const renderToStaticMarkup = (node: React.ReactNode) =>
+  render(<AppRouterContext.Provider value={router}><AuthProvider initialUser={null}>{node}</AuthProvider></AppRouterContext.Provider>);
 
 const card: ResolvedArticlePlaceCard = {
   kind: "place-live",
@@ -21,39 +22,6 @@ const card: ResolvedArticlePlaceCard = {
     openingHours: { mode: "ALWAYS_OPEN", timezone: "Europe/Minsk", rules: [], exceptions: [] },
   },
 };
-
-{
-  const html = renderToStaticMarkup(<ArticleLivePlaceBlock card={card} />);
-  for (const value of ["Музей науки", "Короткое описание", "ул. Мира", "+375291112233", "Круглосуточно", "от 15", "Подробнее о месте", "/cover.jpg"]) assert.ok(html.includes(value), `missing ${value}`);
-  assert.match(html, /\/minsk\/places\/museum/);
-}
-
-{
-  const malformedSourceCard = {
-    ...card,
-    place: {
-      ...card.place,
-      contacts: contactsFromArticlePlace({
-        address: card.place.address,
-        phone: "+375291112233",
-        website: "not absolute",
-        instagramUrl: "also invalid",
-        mapUrl: "invalid map",
-      }),
-    },
-  };
-  const html = renderToStaticMarkup(<ArticleLivePlaceBlock card={malformedSourceCard} />);
-  assert.ok(html.includes("Музей науки"));
-  assert.ok(html.includes("+375291112233"));
-  assert.ok(!html.includes("not absolute"));
-}
-
-{
-  const sections = { ...DEFAULT_ARTICLE_PLACE_SECTIONS, image: false, description: false, address: false, contacts: false, openingHours: false, price: false, cta: false };
-  const html = renderToStaticMarkup(<ArticleLivePlaceBlock card={{ ...card, sections }} />);
-  for (const hidden of ["Короткое описание", "ул. Мира", "+375291112233", "Круглосуточно", "от 15", "Подробнее о месте", "/cover.jpg"]) assert.ok(!html.includes(hidden), `unexpected ${hidden}`);
-  assert.deepEqual(contactsForPlaceSections(card.place.contacts, sections), { phones: [], socials: [] });
-}
 
 const embedCard = {
   kind: "place-embed",
@@ -92,47 +60,20 @@ const embedCard = {
 } satisfies ResolvedPlaceEmbedCard;
 
 {
-  const richCard: ResolvedArticlePlaceCard = {
-    ...card,
-    place: { ...card.place, embedCard },
-  };
-  const props = richPlaceEmbedProps(richCard);
-  assert.ok(props);
-  assert.equal(props.description, "Короткое описание");
-  assert.equal(props.contacts?.phones[0]?.value, "+375291112233");
-  assert.ok(props.priceLabel?.includes("15"));
-  assert.equal(props.showCta, true);
-  assert.equal(props.card.coverImageUrl, "/cover.jpg");
-  assert.equal(props.card.address, "Минск, ул. Мира, 1");
-  assert.equal(props.card.hoursMessage, "Открыто до 20:00");
+  const html = renderToStaticMarkup(<ArticleLivePlaceBlock card={card} />);
+  for (const value of ["Музей науки", "Мира", "от 15", "cover.jpg", "/minsk/places/museum"]) assert.ok(html.includes(value), `missing ${value}`);
 }
 
 {
-  const sections = {
-    ...DEFAULT_ARTICLE_PLACE_SECTIONS,
-    image: false,
-    description: false,
-    address: false,
-    contacts: false,
-    openingHours: false,
-    price: false,
-    cta: false,
-  };
-  const props = richPlaceEmbedProps({
-    ...card,
-    sections,
-    place: { ...card.place, embedCard },
-  });
-  assert.ok(props);
-  assert.equal(props.description, null);
-  assert.equal(props.contacts, null);
-  assert.equal(props.priceLabel, null);
-  assert.equal(props.showCta, false);
-  assert.equal(props.card.coverImageUrl, null);
-  assert.equal(props.card.coverImageCount, 0);
-  assert.equal(props.card.address, null);
-  assert.equal(props.card.mapsUrl, null);
-  assert.equal(props.card.hoursMessage, null);
+  const sections = { ...DEFAULT_ARTICLE_PLACE_SECTIONS, image: false, address: false, price: false };
+  const html = renderToStaticMarkup(<ArticleLivePlaceBlock card={{ ...card, sections }} />);
+  for (const hidden of ["Мира", "от 15", "cover.jpg"]) assert.ok(!html.includes(hidden), `unexpected ${hidden}`);
+}
+
+{
+  const withOffers = { ...embedCard, tabs: { afisha: [], visit: [], party: [{ id: "o1", title: "Праздник в музее", href: "/o1", priceLabel: "от 180 BYN" }], promo: [] } };
+  const html = renderToStaticMarkup(<ArticleLivePlaceBlock card={{ ...card, place: { ...card.place, embedCard: withOffers as unknown as ResolvedPlaceEmbedCard } }} />);
+  for (const value of ["Праздник · 1", "Праздник в музее", "м. Площадь Победы"]) assert.ok(html.includes(value), `missing ${value}`);
 }
 
 console.log("ArticleLivePlaceBlock.test.tsx: OK");

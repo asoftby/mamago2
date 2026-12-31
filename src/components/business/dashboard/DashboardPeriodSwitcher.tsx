@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { cn } from "@/lib/utils";
+import { ChevronDownIcon } from "@/components/icons/solar";
 import { Calendar } from "@/components/ui/calendar";
 import type { DashboardPeriod } from "@/server/services/business/businessWorkspace.service";
 
@@ -17,10 +18,20 @@ function formatShortDate(d: Date) {
   return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
 }
 
+/** Выбранный чип виден и тогда, когда он в конце строки; страницу по вертикали не двигаем. */
+function reveal(chip: HTMLButtonElement | null) {
+  const row = chip?.parentElement;
+  if (row) row.scrollLeft = chip.offsetLeft + chip.offsetWidth - row.clientWidth + 16;
+}
+
+const BUSINESS_ACCENT = "bg-[#0369A1] text-white";
+
 function CustomRangePicker({
+  accent,
   onApply,
   onClose,
 }: {
+  accent: string;
   onApply: (from: Date, to: Date) => void;
   onClose: () => void;
 }) {
@@ -74,7 +85,7 @@ function CustomRangePicker({
           onClick={() => canApply && onApply(from!, to!)}
           className={cn(
             "rounded-[18px] px-3 py-1.5 text-xs font-semibold transition",
-            canApply ? "bg-[#0369A1] text-white hover:bg-[#075985]" : "cursor-not-allowed bg-[#F6F1E9] text-[#8B837A]",
+            canApply ? accent : "cursor-not-allowed bg-[#F6F1E9] text-[#8B837A]",
           )}
         >
           Применить
@@ -84,24 +95,31 @@ function CustomRangePicker({
   );
 }
 
-interface DashboardPeriodSwitcherProps {
-  value: DashboardPeriod | "custom";
+interface DashboardPeriodSwitcherProps<P extends string> {
+  value: P | "custom";
   customLabel?: string;
-  onChange: (p: DashboardPeriod) => void;
+  onChange: (p: P) => void;
   onCustomRange?: (from: Date, to: Date) => void;
+  periods?: { value: P; label: string }[];
+  customText?: string;
+  /** Заливка выбранного чипа: у каждого кабинета свой цвет кнопок. */
+  accent?: string;
 }
 
-export function DashboardPeriodSwitcher({
+export function DashboardPeriodSwitcher<P extends string = DashboardPeriod>({
   value,
   customLabel: initialLabel,
   onChange,
   onCustomRange,
-}: DashboardPeriodSwitcherProps) {
+  periods = PERIODS as unknown as { value: P; label: string }[],
+  customText = "Период",
+  accent = BUSINESS_ACCENT,
+}: DashboardPeriodSwitcherProps<P>) {
   const [customLabel, setCustomLabel] = useState(initialLabel);
-  const [activePeriod, setActivePeriod] = useState<DashboardPeriod | "custom">(value);
+  const [activePeriod, setActivePeriod] = useState<P | "custom">(value);
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  function handlePreset(p: DashboardPeriod) {
+  function handlePreset(p: P) {
     setActivePeriod(p);
     onChange(p);
     setPickerOpen(false);
@@ -115,16 +133,19 @@ export function DashboardPeriodSwitcher({
   }
 
   return (
-    <div className="relative flex flex-wrap items-center gap-2">
-      {PERIODS.map((p) => (
+    <div className="relative">
+      {/* Окно выбора дат лежит вне строки: прокрутка его бы обрезала. */}
+      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto py-1 max-sm:-mx-4 max-sm:px-4">
+      {periods.map((p) => (
         <button
           key={p.value}
           type="button"
+          ref={activePeriod === p.value ? reveal : undefined}
           onClick={() => handlePreset(p.value)}
           className={cn(
-            "h-11 rounded-full px-4 text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]",
+            "h-11 shrink-0 rounded-full px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-current",
             !pickerOpen && activePeriod === p.value
-              ? "bg-[#0369A1] text-white"
+              ? accent
               : "bg-[#F6F1E9] text-[#141210]",
           )}
         >
@@ -134,25 +155,23 @@ export function DashboardPeriodSwitcher({
 
       <button
         type="button"
+        ref={activePeriod === "custom" ? reveal : undefined}
         onClick={() => setPickerOpen((v) => !v)}
         className={cn(
-          "inline-flex items-center gap-1 h-11 rounded-full px-4 text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]",
+          "inline-flex h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-current",
           pickerOpen || activePeriod === "custom"
-            ? "bg-[#0369A1] text-white"
+            ? accent
             : "bg-[#F6F1E9] text-[#141210]",
         )}
       >
-        {activePeriod === "custom" && customLabel ? customLabel : "Период"}
-        <svg
-          className={cn("h-3 w-3 transition-transform", pickerOpen && "rotate-180")}
-          viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5"
-        >
-          <path d="M2 4l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        {activePeriod === "custom" && customLabel ? customLabel : customText}
+        <ChevronDownIcon className={cn("h-3.5 w-3.5 transition-transform", pickerOpen && "rotate-180")} />
       </button>
+      </div>
 
       {pickerOpen && (
         <CustomRangePicker
+          accent={accent}
           onApply={handleCustomApply}
           onClose={() => setPickerOpen(false)}
         />

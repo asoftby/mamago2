@@ -1,6 +1,6 @@
 "use client";
 
-import { GraduationCap, PartyPopper, Sparkles } from "lucide-react";
+import { GraduationCap, PartyPopper, Sparkles } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { OfferKind } from "./WizardPlayground";
 

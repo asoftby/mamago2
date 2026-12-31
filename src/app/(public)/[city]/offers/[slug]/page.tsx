@@ -1,4 +1,5 @@
 import { offerAccessTarget, offerOwnerBusinessId } from "@/lib/offers/offerOwner";
+import { getCityDisplayName } from "@/lib/city/cityDisplayNames";
 import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
 import { Suspense } from "react";
 import { PublicEventReviews } from "@/components/event-page/PublicEventReviews";
@@ -301,7 +302,7 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
   const breadcrumbJsonLd = buildBreadcrumbJsonLd(
     [
       { name: "Главная", path: "/" },
-      { name: actualCitySlug, path: `/${actualCitySlug}` },
+      { name: getCityDisplayName(actualCitySlug), path: `/${actualCitySlug}` },
       { name: "Предложения", path: `/${actualCitySlug}/offers` },
       { name: data.title, path: canonicalPath },
     ],

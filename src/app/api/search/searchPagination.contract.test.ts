@@ -18,13 +18,11 @@ test("full search uses bounded batches without widening autocomplete", () => {
   assert.doesNotMatch(source, /selectedPersonaIds|familyMemberId/);
 });
 
-test("full search uses current search card component and both entry points", () => {
+test("full search uses current search card component and its entry point", () => {
   const page = readFileSync("src/app/(public)/[city]/search/page.tsx", "utf8");
   const desktop = readFileSync("src/components/search/SearchOverlay.tsx", "utf8");
-  const mobile = readFileSync("src/components/mobile/MobileSearch.tsx", "utf8");
   assert.match(page, /SearchResultItem/);
   assert.match(page, /mode: "full"/);
   assert.match(page, /data\.totalPages/);
   assert.match(desktop, /Показать все результаты/);
-  assert.match(mobile, /Показать все результаты/);
 });

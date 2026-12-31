@@ -5,6 +5,11 @@ import { ActiveOccasionsProvider } from "@/components/discovery/FestiveOccasion"
 import { getActivePublicOccasions } from "@/lib/discovery/occasions";
 import { CityHomeGeneralEvents } from "@/features/city-home/components/CityHomeGeneralEvents";
 import { Suspense } from "react";
+import { loadHomeFamily, type InitialFamily } from "@/server/family/homeFamily";
+import { resolveHomeRequest } from "@/server/services/recommendations/familyPicks/homeRequest";
+import type { HomeFamilyDelivery } from "@/server/services/recommendations/familyPicks/delivery";
+import type { HomeFamilyContext } from "@/features/city-home/lib/familyHome";
+import { getSessionRowIdFromCookies } from "@/lib/analytics/getSessionRowId";
 import { CityHomeFamilyPicks } from "@/features/city-home/components/CityHomeFamilyPicks";
 import { CityHomeBirthdayCta } from "@/features/city-home/components/CityHomeBirthdayCta";
 import { CityHomeBirthdayOffers } from "@/features/city-home/components/CityHomeBirthdayOffers";
@@ -30,7 +35,6 @@ import { ActivationBannerHost } from "@/features/city-home/components/Activation
 import { HomeWhoRow } from "@/features/city-home/components/HomeWhoRow";
 import { HomeBirthdayBanner } from "@/features/city-home/components/HomeBirthdayBanner";
 import { BreakingNewsStories } from "@/components/journal/BreakingNewsStories";
-import { loadStories, StoriesSection } from "@/features/stories/components/StoriesSection";
 import { buildPublicPath } from "@/lib/routing/surface";
 
 // Wider local candidate pool for audience ranking, without inflating the visible carousel.
@@ -58,7 +62,6 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
   const localRoutesPromise = sectionAvailability.routes
     ? listPublicRoutesByCity(city.id).catch(() => [])
     : Promise.resolve([]);
-  const storiesPromise = loadStories({ cityId: city.id, citySlug: city.slug });
   const newsPromise = listCityHomeNews(city).catch(() => []);
   const articlesPromise = listCityHomeArticles(city).catch(() => []);
   const journalCategoriesPromise = listPopulatedCityBlogCategories(city).catch(() => []);
@@ -89,6 +92,10 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
 
   const eventsPromise = userPromise.then(user => loadHomeEvents(user?.id ?? null, city.id, city.slug))
     .catch(() => ({ mode: "error" as const, actorId: null }));
+  // Семья и первая подборка приходят вместе со страницей; при сбое их запросит браузер.
+  const familyPromise = userPromise.then(user => user ? loadHomeFamily(user) : null).catch(() => null);
+  const firstPicksPromise = Promise.all([eventsPromise, familyPromise]).then(([events, family]) =>
+    events.mode === "personal" && family ? loadFirstPicks(city.slug, events.context, family) : null);
 
   const [
     , // пользователь нужен только потоку событий выше
@@ -101,6 +108,7 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
     news,
     articles,
     journalCategories,
+    family,
   ] = await Promise.all([
     userPromise,
     localRoutesPromise,
@@ -112,6 +120,7 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
     newsPromise,
     articlesPromise,
     journalCategoriesPromise,
+    familyPromise,
   ]);
 
   const mapRoutePreview = (r: (typeof localRoutes)[number]): PublicRouteCardModel => {
@@ -155,24 +164,21 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
 
   return (
     <div className="min-h-screen bg-white pb-11 lg:pb-16">
-      <div className="mx-auto w-full max-w-[1200px] px-6 pt-7 lg:px-8 lg:pt-8">
+      <div className="mx-auto w-full max-w-[1200px] px-6 pt-1 lg:px-8 lg:pt-8">
         {/* The sections below stream in and change with the visitor, so the page keeps its own stable H1. */}
         <h1 className="sr-only">{`Куда сходить с ребёнком или всей семьёй ${getCityLocativePhrase(city.slug)}`}</h1>
-        {/* Family row, a birthday reminder, news, stories, events, journal. Weather lives in the header. */}
+        {/* Family row, a birthday reminder, news, events, journal. Weather lives in the header. */}
         <div className="lg:flex lg:items-center lg:justify-between lg:gap-8">
-          <HomeWhoRow citySlug={city.slug} />
+          <HomeWhoRow citySlug={city.slug} initial={family} />
           {sectionAvailability.birthday ? <HomeBirthdayBanner citySlug={city.slug} /> : null}
         </div>
         <ActivationBannerHost />
         <div className="mt-7 empty:hidden lg:mt-16">
           <BreakingNewsStories news={news} basePath={buildPublicPath(`/${city.slug}/blog`)} citySlug={city.slug} section="home" />
         </div>
-        <Suspense fallback={null}>
-          <StoriesSection storiesPromise={storiesPromise} hideNews={news.length > 0} />
-        </Suspense>
 
         <Suspense fallback={<div className="mt-11 h-48 animate-pulse rounded-2xl bg-muted/30" role="status" aria-label="Загружаем события" />}>
-          <HomeEventsStream eventsPromise={eventsPromise} citySlug={city.slug} />
+          <HomeEventsStream eventsPromise={eventsPromise} firstPicksPromise={firstPicksPromise} citySlug={city.slug} />
         </Suspense>
 
         {/* Sections below the events: released ones. */}
@@ -211,14 +217,16 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
 /** Streaming boundary: sparse geography fallback must not block first paint of
  * the header, family row, article previews, or other independent home sections. */
 async function HomeEventsStream({
-  eventsPromise, citySlug,
+  eventsPromise, firstPicksPromise, citySlug,
 }: {
+  firstPicksPromise: Promise<Awaited<ReturnType<typeof loadFirstPicks>>>;
   eventsPromise: Promise<Awaited<ReturnType<typeof loadHomeEvents>> | { mode: "error"; actorId: null }>;
   citySlug: string;
 }) {
   // Holiday chips (e.g. «Новый год») follow the admin date range; failures just hide them.
-  const [events, activeOccasions, blockedLandings] = await Promise.all([
+  const [events, firstPicks, activeOccasions, blockedLandings] = await Promise.all([
     eventsPromise,
+    firstPicksPromise,
     getActivePublicOccasions().catch(() => []),
     getBlockedEventLandingSlugs(citySlug),
   ]);
@@ -226,10 +234,26 @@ async function HomeEventsStream({
     <ActiveOccasionsProvider occasions={activeOccasions}>
         {events.mode === "error" ? <p role="alert" className="mt-7 text-sm text-muted-foreground">Не удалось проверить профиль. Обновите страницу, чтобы повторить.</p> :
           <HomeEventsBoundary key={`${events.actorId}:${citySlug}:${events.mode}`} actorId={events.actorId} citySlug={citySlug}>
-            {events.mode === "personal" ? <CityHomeFamilyPicks citySlug={citySlug} initialContext={events.context} blockedLandings={blockedLandings} /> :
+            {events.mode === "personal" ? <CityHomeFamilyPicks citySlug={citySlug} initialContext={events.context} initial={firstPicks} blockedLandings={blockedLandings} /> :
               <CityHomeGeneralEvents activities={events.activities} citySlug={citySlug}
                 periodLabel={events.periodLabel} blockedLandings={blockedLandings} />}
           </HomeEventsBoundary>}
     </ActiveOccasionsProvider>
   );
+}
+
+/** Тот же запрос, что делает браузер, с той же проверкой доступа к семье. */
+async function loadFirstPicks(citySlug: string, context: HomeFamilyContext, family: InitialFamily) {
+  try {
+    const result = await resolveHomeRequest({
+      action: "recommend", city: citySlug, selectedChildId: null, signature: context.signature,
+      selectedPersonaIds: family.selectedPersonaIds, ageRanges: [], dismissedIds: [],
+    }, context.actorId, await getSessionRowIdFromCookies());
+    if (result.status !== 200) return null;
+    // Та же форма, что приходит по сети: даты строками.
+    return { delivery: JSON.parse(JSON.stringify(result.body)) as HomeFamilyDelivery, family };
+  } catch (error) {
+    console.error("[family-home] first picks failed", error);
+    return null;
+  }
 }

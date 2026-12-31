@@ -108,3 +108,17 @@ export function firstThemeForSoftPreselect(
   const anyOption = matched.find((option) => option.value === "any");
   return anyOption?.value ?? null;
 }
+
+/** Подписи тематик на шаге «Кто именинник»; «any» — без предпочтений. */
+export const PARTY_THEME_LABELS: [BirthdayTheme, string][] = [
+  ["princess", "Принцессы"], ["unicorn", "Единороги"], ["superhero", "Супергерои"], ["dinosaur", "Динозавры"],
+  ["pirate", "Пираты"], ["science", "Наука"], ["art", "Творчество"], ["sport", "Активные игры"], ["any", "Любая"],
+];
+
+/** Интересы, по которым предложение бизнеса подходит тематике: та же карта весов, прочитанная обратно. */
+export function interestSlugsForTheme(theme: BirthdayTheme | null): string[] {
+  if (!theme || theme === "any") return [];
+  return Object.entries(INTEREST_TO_PARTY_THEME_SCORE_MAP)
+    .filter(([, scores]) => (scores?.[theme] ?? 0) >= 3)
+    .map(([slug]) => slug);
+}

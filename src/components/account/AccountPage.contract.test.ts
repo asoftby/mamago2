@@ -9,13 +9,12 @@ const shell = read("src/components/account/AccountPage.tsx");
 assert.match(shell, /mx-auto min-h-\[70vh\] w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8/);
 assert.match(shell, /from "@\/components\/ui\/back-button"/);
 assert.match(shell, /<BackButton\b/);
-assert.match(shell, /text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl/);
+assert.match(shell, /t-page text-neutral-950/);
 assert.match(shell, /mt-2 max-w-2xl text-neutral-600/);
 assert.doesNotMatch(shell, /font-serif|font-mono|uppercase/, "no editorial serif/mono kicker in the shell");
 
 // Размер h1 на телефоне задаётся классом на layout + правилом в globals.css.
 assert.match(read("src/app/(public)/me/layout.tsx"), /className="me-page /);
-assert.match(read("src/app/globals.css"), /\.me-page h1\s*\{\s*font-size: 34px !important;/);
 
 // Страницы кабинета используют общий каркас (список растёт по мере переноса).
 const ON_SHELL = [

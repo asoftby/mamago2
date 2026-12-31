@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, FileText, CheckCircle2 } from "lucide-react";
+import { Building2, FileText, CheckCircle2 } from "@/components/icons/solar";
 
 interface RequisitesEmptyStateProps {
   onFillRequisites: () => void;
@@ -17,7 +17,7 @@ export function RequisitesEmptyState({
       </div>
 
       {/* Title */}
-      <h2 className="text-2xl font-bold text-[#141210] mb-3">
+      <h2 className="t-section text-[#141210] mb-3">
         Заполните реквизиты
       </h2>
 

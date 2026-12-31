@@ -1,7 +1,8 @@
 "use client";
 
+import { sidePanelPlacement } from "@/components/ui/overlay-layout";
 import { useState, useEffect } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 import { formatAgeKeys } from "@/lib/config/ages";
 import { Textarea } from "@/components/ui/textarea";
 import { getFormatLabel } from "@/lib/placeChips";
@@ -226,10 +227,10 @@ export function PlaceModerationSidePanel({
       />
 
       {/* Side Panel */}
-      <div className="fixed right-0 top-0 h-full w-full max-w-3xl bg-white shadow-xl z-50 overflow-y-auto">
+      <div className={"fixed right-0 top-0 h-full w-full max-w-3xl bg-white shadow-xl z-50 overflow-y-auto " + sidePanelPlacement}>
         {/* Header */}
         <div className="sticky top-0 bg-white border-b px-6 py-4 flex items-center justify-between">
-          <h2 className="text-xl font-bold">Модерация места</h2>
+          <h2 className="t-section">Модерация места</h2>
           <button
             onClick={onClose}
             className="p-2 hover:bg-gray-100 rounded-full transition-colors"
@@ -256,7 +257,7 @@ export function PlaceModerationSidePanel({
             <div className="space-y-6">
               {/* Place Title & Status */}
               <div>
-                <h3 className="text-2xl font-bold text-gray-900">
+                <h3 className="t-card text-gray-900">
                   {place.title}
                 </h3>
                 <p className="text-gray-600 mt-1">

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { isAppMediaUrl } from "@/lib/media/isAppMediaUrl";
 import { isOptimizableLocalImage } from "@/lib/media/responsiveMediaImg";
@@ -810,7 +810,7 @@ export function ArticleGallery({
         </div>
       ) : null}
 
-      {caption ? <p className="mt-3 px-1 text-center text-sm text-muted-foreground">{caption}</p> : null}
+      {caption ? <p className="!mt-2 px-1 text-center font-sans text-sm leading-snug text-muted-foreground">{caption}</p> : null}
 
       {lightboxIndex !== null ? (
         <ArticleGalleryLightbox images={images} index={lightboxIndex} onIndexChange={handleLightboxIndexChange} onClose={closeLightbox} />

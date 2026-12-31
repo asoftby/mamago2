@@ -17,7 +17,6 @@ import {
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { LiquidNotification } from "@/components/ui/liquid-notification";
-import { PlanCalendar } from "@/features/plan-calendar";
 import { PlanPersonFilter, planPersonFilterOptions } from "./PlanPersonFilter";
 import { useSharedPlanAudienceFilters } from "../hooks/useSharedPlanAudienceFilters";
 import { filterVisiblePlanEntries, type PlanPersonSelection } from "../lib/filterPlanEntriesByPerson";
@@ -49,7 +48,7 @@ import { useDayScenarioEnabled } from "../hooks/useDayScenarioEnabled";
 import { useOptionalPlanOverlay } from "@/lib/my-plan/usePlanOverlay";
 import { PlanMoveSheet, canMovePlanItem } from "./v3/PlanMoveSheet";
 import { fetchPlanExperienceFeed, hasPendingPlanFeedback, type PlanExperienceFeed } from "./v3/planExperienceApi";
-import { ArrowRight, Bookmark, Heart, Lightbulb, Search } from "lucide-react";
+import { ArrowRight, Bookmark, Heart, Lightbulb, Search } from "@/components/icons/solar";
 import { formatPriceFrom, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { MAX_SUGGESTION_BATCHES } from "../lib/suggestionsConfig";
 import {
@@ -1277,7 +1276,7 @@ export function PlanMainContent({
         <h3 className="m-0 text-[18px] font-semibold tracking-[-.01em] text-[var(--mp-tx)]">{dayContextLabel}</h3>
         <span className="flex min-w-0 items-center gap-1">
           <span
-            style={{ fontFamily: "Menlo, ui-monospace, SFMono-Regular, Monaco, Consolas, monospace" }}
+            style={{ fontFamily: "var(--font-sans)" }}
             className="min-w-0 truncate text-right text-[12px] text-[var(--mp-tx2)]"
           >
             {audienceLabel}

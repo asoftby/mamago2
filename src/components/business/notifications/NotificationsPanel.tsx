@@ -25,7 +25,6 @@ import { NotificationListItem } from "./NotificationListItem";
 import { useOnboardingNotificationCta } from "@/features/notifications/hooks/useOnboardingNotificationCta";
 import { FilterButton, FilterSheet, filterChipClass } from "@/components/shared/ListFilter";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { BusinessBackButton } from "@/components/business/layout/BusinessBackButton";
 import { BellBadge } from "@/components/site/header/BellBadge";
 import { canArchiveNotificationRow } from "@/lib/notifications/notificationLifecycle";
 import { getVisibleNotificationAudienceFilters } from "@/lib/notifications/responsibilityBadge";
@@ -128,8 +127,8 @@ export function NotificationsPanel({
       if (fetchId !== latestFetchId.current) return;
       setItems(page.notifications);
       setNextCursor(page.nextCursor ?? null);
-      if (isAdminBell || page.accessibleAudiences) {
-        setAvailableAudiences(page.accessibleAudiences ?? []);
+      if (page.accessibleAudiences) {
+        setAvailableAudiences(page.accessibleAudiences);
       }
     } catch (error) {
       if (fetchId !== latestFetchId.current) return;
@@ -138,7 +137,7 @@ export function NotificationsPanel({
     } finally {
       if (fetchId === latestFetchId.current) setLoading(false);
     }
-  }, [stream, isAdminBell, audienceFilter, feed]);
+  }, [stream, audienceFilter, feed]);
 
   useEffect(() => {
     if (!open) {
@@ -281,10 +280,11 @@ export function NotificationsPanel({
   const goBack = archived && !page ? () => setTab("inbox") : null;
   const title = archived && !page ? "Архив" : "Уведомления";
   const round = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-brand";
-  const quiet = "min-h-11 rounded-full px-3 text-[15px] font-medium text-[#6F675F] underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand";
+  const quiet = "min-h-11 rounded-full px-3 text-sm font-medium text-[#6F675F] underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand";
 
-  // На странице кнопка стоит напротив заголовка, в окне — напротив счётчика: там справа крестик.
-  const filterButton = isAdminBell ? null : <FilterButton label="Отбор уведомлений" active={filtered} onClick={() => setFiltersOpen(true)} />;
+  // Кнопка отбора стоит в строке заголовка: на странице справа, в окне слева от крестика.
+  const filterButton = <FilterButton label="Отбор уведомлений" active={filtered} onClick={() => setFiltersOpen(true)} />;
+  const audienceOptions = stream === "user" ? getVisibleNotificationAudienceFilters(availableAudiences) : [];
 
   const markAllButton = archived || freshCount === 0 ? null : (
     <button type="button" disabled={markingAllRead} onClick={() => void handleMarkAllRead()} className={cn(quiet, stream === "business" ? "text-[#0369A1]" : "text-[#A84A22]")}>
@@ -308,15 +308,14 @@ export function NotificationsPanel({
           }}
         >
           {page ? null : <span aria-hidden className="mx-auto mt-2 block h-1 w-10 rounded-full bg-[#141210]/20 md:hidden" />}
-          <div data-business-title={inCabinet || undefined} className={cn("flex items-center pb-4", inCabinet ? "gap-3 px-4" : "gap-2 px-6 pt-4")}>
-            {inCabinet ? <BusinessBackButton /> : null}
+          <div className={cn("flex items-center pb-4", inCabinet ? "gap-3 px-4" : "gap-2 px-6 pt-4")}>
             {goBack ? (
               <button type="button" onClick={goBack} aria-label="Назад к списку" className={round}>
                 <ArrowLeftIcon className="h-5 w-5" />
               </button>
             ) : null}
-            <Title className={cn("!m-0 min-w-0 flex-1 truncate !text-[32px] font-semibold !leading-[1.12] tracking-[-0.03em] text-[#141210]", !page && "md:!text-[22px]")}>{title}</Title>
-            {page ? filterButton : null}
+            <Title className={cn("!m-0 min-w-0 flex-1 truncate t-page text-[#141210]", !page && "md:!text-xl")}>{title}</Title>
+            {filterButton}
             {showHeaderClose && !page ? (
               <button type="button" onClick={handleClosePanel} aria-label="Закрыть уведомления" className={round}>
                 <CloseIcon className="h-5 w-5" />
@@ -341,25 +340,12 @@ export function NotificationsPanel({
             />
           </div>
         ) : null}
-        {page || isAdminBell ? null : (
+        {page || !markAllButton ? null : (
           <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 px-6 pb-2">
-            <p className="text-[16px] font-medium text-[#5C544B]">{archived || freshCount === 0 ? "" : `${freshCount} ${freshCount === 1 ? "непрочитанное" : "непрочитанных"}`}</p>
-            <div className="flex items-center gap-1">
-              {markAllButton}
-              {filterButton}
-            </div>
+            <p className="text-sm font-medium text-[#5C544B]">{`${freshCount} ${freshCount === 1 ? "непрочитанное" : "непрочитанных"}`}</p>
+            {markAllButton}
           </div>
         )}
-        {isAdminBell ? (
-          <div className="flex shrink-0 flex-wrap gap-2 px-5 py-2" aria-label="Зона ответственности">
-            {getVisibleNotificationAudienceFilters(availableAudiences).map(([value, label]) => (
-              <button key={value} type="button" onClick={() => setAudienceFilter(value)} aria-pressed={audienceFilter === value}
-                className={cn("rounded-full border px-3 py-1 text-xs font-medium", audienceFilter === value ? "border-neutral-800 bg-neutral-900 text-white" : "border-neutral-200 bg-white text-neutral-700")}>
-                {label}
-              </button>
-            ))}
-          </div>
-        ) : null}
         <div className={cn(!page && "min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]")}>
           {showToday ? <TodayInPlan entries={todayRows} seen={seen} onOpen={handleClosePanel} /> : null}
           {loading ? (
@@ -373,8 +359,8 @@ export function NotificationsPanel({
               <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210]">
                 <BellIcon className="h-7 w-7" />
               </span>
-              <p className="text-[18px] font-semibold text-[#141210]">{filtered ? "Ничего нет" : archived ? "Архив пуст" : "Пока тихо"}</p>
-              <p className="mt-1 text-[15px] text-[#6F675F]">
+              <p className="text-[16px] font-semibold text-[#141210]">{filtered ? "Ничего нет" : archived ? "Архив пуст" : "Пока тихо"}</p>
+              <p className="mt-1 text-sm text-[#6F675F]">
                 {filtered ? "Под этот отбор ничего не подходит." : archived ? "Здесь будут архивные уведомления." : stream === "business" || isAdminBell ? "Здесь появятся важные обновления." : "Напомним о событиях из вашего плана."}
               </p>
             </div>
@@ -404,7 +390,7 @@ export function NotificationsPanel({
               {nextCursor ? (
                 <div className="px-5 pt-2">
                   <button type="button" disabled={loadingMore} onClick={() => void loadMore()}
-                    className="min-h-12 w-full rounded-full bg-[#F6F1E9] text-[16px] font-semibold text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                    className="min-h-12 w-full rounded-full bg-[#F6F1E9] text-sm font-semibold text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-brand">
                     {loadingMore ? "Загрузка…" : "Показать ещё"}
                   </button>
                 </div>
@@ -433,24 +419,22 @@ export function NotificationsPanel({
         </div>
       </div>
 
-      {isAdminBell ? null : (
-        <FilterSheet open={filtersOpen} onOpenChange={setFiltersOpen}>
-            {stream === "user" && availableAudiences.includes("BUSINESS") ? (
-              <div role="group" aria-label="Чьи уведомления" className="flex flex-wrap gap-2">
-                {([["ALL", "Все"], ["USER", "Личные"], ["BUSINESS", "Бизнес"]] as const).map(([value, label]) => (
-                  <button key={value} type="button" aria-pressed={audienceFilter === value} onClick={() => setAudienceFilter(value)} className={filterChipClass(audienceFilter === value)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            {archived ? null : (
-              <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly((value) => !value)} className={filterChipClass(unreadOnly)}>
-                Только непрочитанные
+      <FilterSheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+        {audienceOptions.length > 2 ? (
+          <div role="group" aria-label="Чьи уведомления" className="flex flex-wrap gap-2">
+            {audienceOptions.map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={audienceFilter === value} onClick={() => setAudienceFilter(value)} className={filterChipClass(audienceFilter === value)}>
+                {label}
               </button>
-            )}
-        </FilterSheet>
-      )}
+            ))}
+          </div>
+        ) : null}
+        {archived ? null : (
+          <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly((value) => !value)} className={filterChipClass(unreadOnly)}>
+            Только непрочитанные
+          </button>
+        )}
+      </FilterSheet>
 
       <NotificationDetailDialog
         open={detailAction != null}

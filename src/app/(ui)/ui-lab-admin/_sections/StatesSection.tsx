@@ -1,6 +1,6 @@
 import { SectionWrapper } from "../_components/SectionWrapper";
 import { PatternBlock } from "../_components/PatternBlock";
-import { AlertCircle, Inbox, Loader2, XCircle } from "lucide-react";
+import { AlertCircle, Inbox, Loader2, XCircle } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 
 export function StatesSection() {

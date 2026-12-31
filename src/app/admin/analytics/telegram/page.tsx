@@ -6,7 +6,6 @@ export default function AdminTelegramAnalyticsPage() {
     <div className="space-y-6 p-4 sm:p-6">
       <AdminPageHeader
         title="Telegram-бот"
-        subtitle="Активность семей и скорость реакции бизнеса"
       />
       <AdminTelegramAnalytics />
     </div>

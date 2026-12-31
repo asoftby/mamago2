@@ -122,7 +122,7 @@ export default async function AdminMediaDetailPage({
       {/* AdminPageHeader */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold">{pageTitle}</h1>
+          <h1 className="t-page">{pageTitle}</h1>
         </div>
         <div className="flex items-center gap-3">
           <MediaKindBadge 
@@ -169,7 +169,7 @@ export default async function AdminMediaDetailPage({
 
           {/* Usage Map */}
           <div className="bg-white border border-gray-200 rounded-lg p-6 md:p-4">
-            <h2 className="text-lg md:text-base font-semibold text-gray-900 mb-4">
+            <h2 className="t-section text-gray-900 mb-4">
               Использование ({usages.length})
             </h2>
             {usages.length > 0 ? (
@@ -240,7 +240,7 @@ export default async function AdminMediaDetailPage({
 
           {/* File Info */}
           <div className="bg-white border border-gray-200 rounded-lg p-6 md:p-4">
-            <h2 className="text-lg md:text-base font-semibold text-gray-900 mb-4">Информация о файле</h2>
+            <h2 className="t-section text-gray-900 mb-4">Информация о файле</h2>
             <dl className="space-y-3">
               <div>
                 <dt className="text-sm font-medium text-gray-500">Имя файла</dt>
@@ -277,7 +277,7 @@ export default async function AdminMediaDetailPage({
 
           {/* System Info */}
           <div className="bg-white border border-gray-200 rounded-lg p-6 md:p-4">
-            <h2 className="text-lg md:text-base font-semibold text-gray-900 mb-4">Системная информация</h2>
+            <h2 className="t-section text-gray-900 mb-4">Системная информация</h2>
             <dl className="space-y-3">
               <div>
                 <dt className="text-sm font-medium text-gray-500">Источник</dt>

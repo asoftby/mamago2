@@ -18,8 +18,8 @@ export function MobileFilterButton({ intent, className }: MobileFilterButtonProp
   const safeIntent = intent as Intent | null;
   const { activeCount: secondaryActiveCount } = useSecondaryFiltersFromUrl(safeIntent);
   const { applied } = useDiscoveryFilters();
-  // Kuda badge includes all active URL filters visible in the unified modal.
-  const activeCount = safeIntent === "kuda" ? getEventRefinementCount(applied) : secondaryActiveCount;
+  // «Куда пойти», «Занятия» and «Праздник» keep their filters in the URL, and the badge counts them.
+  const activeCount = safeIntent === "kuda" || safeIntent === "classes" || safeIntent === "birthday" ? getEventRefinementCount(applied) : secondaryActiveCount;
 
   const handleClick = () => {
     if (intent) {
@@ -33,18 +33,18 @@ export function MobileFilterButton({ intent, className }: MobileFilterButtonProp
       type="button"
       onClick={handleClick}
       className={cn(
-        "relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full outline-none transition-transform focus-visible:ring-2 focus-visible:ring-[#EF8759] active:scale-[0.98]",
+        // Круг как лого в шапке (40px); зона нажатия шире — 48px.
+        "relative flex h-10 w-10 after:absolute after:-inset-1 shrink-0 items-center justify-center rounded-full outline-none transition-transform focus-visible:ring-2 focus-visible:ring-[#EF8759] active:scale-[0.98]",
         activeCount > 0 ? "bg-[#FFE8DC] text-[#A84A22]" : "bg-[#F6F1E9] text-[#141210]",
         className,
       )}
       aria-label={activeCount > 0 ? `Фильтры, активно: ${activeCount}` : "Открыть фильтры"}
     >
-      <TuningIcon className="h-6 w-6" />
+      <TuningIcon className="h-5 w-5" />
 
+      {/* Точка, а не число: цифры в шапке остаются только у уведомлений. */}
       {activeCount > 0 && (
-        <span aria-hidden className="absolute -right-[3px] -top-[3px] flex h-[21px] min-w-[21px] items-center justify-center rounded-full bg-[#EF8759] px-1 text-[13px] font-semibold text-white">
-          {activeCount}
-        </span>
+        <span aria-hidden className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#EF8759]" />
       )}
     </button>
   );

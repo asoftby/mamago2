@@ -1,6 +1,7 @@
 "use client";
 
-import { Instagram, Link2, Phone, Star } from "lucide-react";
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
+import { Instagram, Link2, Phone, Star } from "@/components/icons/solar";
 import { useState } from "react";
 import { ShareModal } from "@/components/shared/ShareModal";
 import { PlaceSaveHeart } from "@/features/save/PlaceSaveHeart";
@@ -12,6 +13,8 @@ import { postAnalyticsEvent } from "@/lib/analytics/client";
 import { SidebarCardTopSection } from "@/components/shared/SidebarCard";
 import { MediaGalleryStrip } from "@/components/media/MediaGalleryStrip";
 import type { MediaGalleryItem } from "@/lib/media/galleryTypes";
+
+import { ReputationLine } from "@/components/reputation/ReputationLine";
 
 interface PlaceHeroProps {
   ctaRef?: React.RefObject<HTMLDivElement | null>;
@@ -32,6 +35,8 @@ interface PlaceHeroProps {
   mapsDirectionsUrl?: string;
   rating?: number;
   reviewCount?: number;
+  /** Ссылка «N обсуждений» к блоку ниже; без числа не показывается. */
+  discussionsCount?: number;
   ratingSource?: "MAMAGO" | "GOOGLE";
   reputationSummary?: {
     mamaGoSignals: number;
@@ -73,6 +78,7 @@ export function PlaceHero({
   mapsDirectionsUrl,
   rating,
   reviewCount,
+  discussionsCount,
   ratingSource,
   reputationSummary,
   isOpenNow,
@@ -182,30 +188,8 @@ export function PlaceHero({
                 </span>
               </div>
             )}
-            {hasRating ? (
-              <div className="inline-flex items-center gap-2 text-[14px] sm:text-[16px]">
-                <Star className="h-4 w-4 shrink-0 fill-primary text-primary" aria-hidden />
-                <span className="font-semibold text-foreground">
-                  {heroRating?.toFixed(1)}
-                </span>
-                <a
-                  href={useGoogleReputation ? "#place-reputation" : "#reviews"}
-                  className="text-muted-foreground underline decoration-dashed underline-offset-4 transition-colors hover:text-foreground"
-                >
-                  {heroCount?.toLocaleString("ru-RU")} {(() => { const count = heroCount ?? 0; return count % 100 >= 11 && count % 100 <= 14 ? "отзывов" : count % 10 === 1 ? "отзыв" : count % 10 >= 2 && count % 10 <= 4 ? "отзыва" : "отзывов"; })()} · {useGoogleReputation || ratingSource === "GOOGLE" ? "Google Maps" : "mamaGo"}
-                </a>
-              </div>
-            ) : null}
             {ageRange?.trim() && (
-              <>
-                <span
-                  className={`text-muted-foreground/50 ${hasRating ? "" : "hidden sm:inline"}`}
-                  aria-hidden
-                >
-                  ·
-                </span>
-                <span className="text-[14px] font-semibold text-foreground sm:text-[16px]">{ageRange}</span>
-              </>
+              <span className="text-[14px] font-semibold text-foreground sm:text-[16px]">{ageRange}</span>
             )}
           </div>
           <ShareModal
@@ -230,6 +214,14 @@ export function PlaceHero({
           >
             {title}
           </h1>
+
+          <ReputationLine
+            rating={hasRating ? heroRating : null}
+            reviewsCount={heroCount ?? 0}
+            discussionsCount={discussionsCount}
+            reviewsHref={useGoogleReputation ? "#place-reputation" : "#reviews"}
+            source={useGoogleReputation || ratingSource === "GOOGLE" ? "Google Maps" : null}
+          />
 
           {/* Subtitle */}
           <div
@@ -256,7 +248,7 @@ export function PlaceHero({
           <div className="lg:sticky lg:top-24">
             {(address || metro || district) && (
               <div className="mb-5">
-                <h2 className="mb-3 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">Где</h2>
+                <h2 className={`mb-3 ${BLOCK_HEADING}`}>Где</h2>
                 <div className="flex items-center gap-4">
                   <div className="min-w-0 flex-1">
                     {address && <p className="text-[17px] font-medium leading-snug text-[#141210]">{address}</p>}

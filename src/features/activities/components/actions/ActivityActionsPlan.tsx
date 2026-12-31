@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, Trash2 } from "lucide-react";
+import { CalendarPlus, Trash2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ActivityCardItem } from "@/features/activities/types";

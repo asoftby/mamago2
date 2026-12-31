@@ -51,6 +51,14 @@ for (const keys of appended.columnKeys) {
 const three = layoutMasonry([item("a", 1), item("b", 1), item("c", 1)], { columns: 3, gap: 24, columnWidth: 100 }, first);
 assert.deepEqual(three.columnKeys, [["a"], ["b"], ["c"]]);
 
+// Level columns → leftmost, even when the right one is a few pixels shorter.
+assert.deepEqual(layoutMasonry([item("a", 1.6), item("b", 1.5), item("c", 1)], cfg).columnKeys, [["a", "c"], ["b"]]);
+
+// A changed feed (card removed or reordered) is laid out afresh, without holes.
+const changed = layoutMasonry([item("b", 0.5625), item("c", 1), item("d", 1)], cfg, first);
+assert.deepEqual(changed.columnKeys, layoutMasonry([item("b", 0.5625), item("c", 1), item("d", 1)], cfg).columnKeys);
+assert.equal(changed.columnKeys[0]![0], "b");
+
 // Source contracts.
 const grid = readFileSync(new URL("./OrderedMasonryGrid.tsx", import.meta.url), "utf8");
 assert.doesNotMatch(grid, /columns-\d|column-count|grid-flow-dense/);

@@ -897,6 +897,8 @@ model Experience {
   sourceExposureId      String?
   feedbackSentiment     ExperienceSentiment?
   feedbackComment       String?              @db.Text
+  /// Звёзды 1–5; у оценок до 31.12.2026 пусто.
+  feedbackRating        Int?
   feedbackAt            DateTime?
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
@@ -3488,6 +3490,19 @@ model BillingTransaction {
   @@index([idempotencyKey])
   @@index([parentTransactionId])
   @@index([subscriptionId])
+}
+
+/// The recipient of every invoice: one row, edited in the admin panel.
+model BillingSeller {
+  id          String   @id @default("singleton")
+  name        String
+  unp         String
+  address     String
+  email       String
+  bankAccount String
+  bankName    String
+  bankCode    String
+  updatedAt   DateTime @updatedAt
 }
 
 model BillingDispute {

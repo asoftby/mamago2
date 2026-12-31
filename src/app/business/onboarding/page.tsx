@@ -76,14 +76,14 @@ export default async function OnboardingPage() {
 
   return (
     <div className="mx-auto w-full max-w-[560px]">
-        <p className="mb-6 text-[15px] font-semibold text-[#004A70]">mamaGo Business</p>
+        <p className="mb-6 text-sm font-semibold text-[#004A70]">mamaGo Business</p>
         <h1 className={BIZ.title}>{isEditing ? "Данные вашей компании" : "Расскажите о вашем бизнесе"}</h1>
         <p className={`${BIZ.lead} mb-6`}>После проверки сможете публиковать места, события и предложения и видеть их результаты.</p>
 
         <div className="space-y-5">
           {isEditing && verificationStatus === "REJECTED" && (
             <div className={`${BIZ.card} ${BIZ.tone.danger}`}>
-              <h2 className="m-0 text-[15px] font-semibold">Заявка отклонена</h2>
+              <h2 className="m-0 text-sm font-semibold">Заявка отклонена</h2>
               <p className="mt-1">Исправьте данные ниже и отправьте заявку повторно.</p>
               {existingBusiness?.reviewNote && <p className="mt-2 whitespace-pre-wrap">{existingBusiness.reviewNote}</p>}
             </div>

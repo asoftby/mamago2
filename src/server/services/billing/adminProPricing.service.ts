@@ -4,8 +4,9 @@ import prisma from "@/lib/prisma";
 import { BILLING_CURRENCY, normalizeFinancialAmount } from "@/lib/billing/money";
 import { logAdminAudit } from "@/server/services/adminAuditLog.service";
 import { z } from "zod";
+import { PRO_SALE_CODES } from "@/lib/billing/proTerms";
 
-export const PRO_PRICING_CODES = ["business_pro", "business_pro_yearly"] as const;
+export const PRO_PRICING_CODES = PRO_SALE_CODES;
 const decimal = z.string().regex(/^\d{1,7}(?:\.\d{1,2})?$/);
 export const proPriceChangeSchema = z.object({
   planId: z.string().min(1).max(128),

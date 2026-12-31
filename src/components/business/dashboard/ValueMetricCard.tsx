@@ -17,7 +17,7 @@ export function ValueMetricCard(props: {
       )}
     >
       <p className="text-sm font-medium text-[#6F675F]">{props.label}</p>
-      <p className="mt-4 text-3xl font-semibold tracking-tight text-[#141210] md:text-[2rem]">
+      <p className="mt-4 t-page font-semibold tracking-tight text-[#141210]">
         {props.value}
       </p>
       <p className="mt-3 max-w-[26rem] text-sm leading-7 text-[#5C544B]">{props.hint}</p>

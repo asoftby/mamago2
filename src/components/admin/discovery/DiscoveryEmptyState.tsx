@@ -10,7 +10,7 @@ export function DiscoveryEmptyState({
   return (
     <Card className="border-dashed border-gray-200 bg-gray-50/50">
       <CardHeader>
-        <CardTitle className="text-base font-medium text-gray-800">{title}</CardTitle>
+        <CardTitle className="t-card text-gray-800">{title}</CardTitle>
       </CardHeader>
       <CardContent>
         <p className="text-sm text-gray-600">{description}</p>

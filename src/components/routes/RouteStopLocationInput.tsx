@@ -24,7 +24,7 @@ import { toLegacyAddressComponents } from "@/services/googleMaps/toLegacyAddress
 import {
   MapPin, Search, Building2, Navigation,
   X, Pencil, Loader2, CheckCircle2, Globe,
-} from "lucide-react";
+} from "@/components/icons/solar";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

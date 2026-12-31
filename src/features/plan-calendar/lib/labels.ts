@@ -1,8 +1,6 @@
 import {
   dayOfMonth,
   monthName,
-  monthOf,
-  monthShort,
   weekdayFull,
   monthGenitive,
   yearOf,
@@ -10,20 +8,7 @@ import {
   type DateKey,
 } from "@/lib/date/dateKey";
 
-/** «ОКТЯБРЬ 2026», на стыке месяцев «ОКТ — НОЯ 2026» (на стыке годов с годом у каждого). */
-export function weekHeaderLabel(days: readonly DateKey[]): string {
-  const first = days[0]!;
-  const last = days[days.length - 1]!;
-  if (monthOf(first) === monthOf(last) && yearOf(first) === yearOf(last)) {
-    return `${monthName(first).toUpperCase()} ${yearOf(first)}`;
-  }
-  if (yearOf(first) === yearOf(last)) {
-    return `${monthShort(first)} — ${monthShort(last)} ${yearOf(last)}`;
-  }
-  return `${monthShort(first)} ${yearOf(first)} — ${monthShort(last)} ${yearOf(last)}`;
-}
-
-/** «ОКТЯБРЬ 2026» for a single day (mobile header, month grid). */
+/** «ОКТЯБРЬ 2026» for a single day (month header). */
 export function monthYearLabel(key: DateKey): string {
   return `${monthName(key).toUpperCase()} ${yearOf(key)}`;
 }

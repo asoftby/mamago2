@@ -2,7 +2,7 @@ export const OPEN_PUBLIC_SEARCH_EVENT = "mamago:openPublicSearch";
 
 /**
  * Единая точка входа для открытия публичного поиска.
- * Desktop-хедер открывает SearchOverlay, mobile-хедер — MobileSearchSheet.
+ * Открывает общий SearchOverlay на любой ширине.
  */
 export function dispatchOpenPublicSearch(): void {
   if (typeof window === "undefined") return;

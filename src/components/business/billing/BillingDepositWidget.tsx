@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Wallet, TrendingDown } from "lucide-react";
+import { Wallet, TrendingDown } from "@/components/icons/solar";
 import { formatPrice } from "@/lib/formatters/format-price";
 
 export function BillingDepositWidget({ href }: { href: string }) {
@@ -15,7 +15,7 @@ export function BillingDepositWidget({ href }: { href: string }) {
             <Wallet className="w-5 h-5 text-green-600" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-[#141210]">Депозит</h3>
+            <h3 className="t-card text-[#141210]">Депозит</h3>
             <p className="text-sm text-[#6F675F]">Баланс для списаний</p>
           </div>
         </div>
@@ -24,7 +24,7 @@ export function BillingDepositWidget({ href }: { href: string }) {
 
       <div className="space-y-3 mb-4">
         <div className="flex items-baseline gap-2">
-          <span className="text-3xl font-bold text-[#141210]">
+          <span className="t-page font-bold text-[#141210]">
             {formatPrice(balance)}
           </span>
         </div>

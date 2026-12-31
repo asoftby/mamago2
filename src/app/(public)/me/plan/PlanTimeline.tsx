@@ -6,7 +6,7 @@ import { dayOfMonth, monthGenitive, weekdayFull } from "@/lib/date/dateKey";
 export function DayHeading({ date, children }: { date: string; children?: ReactNode }) {
   return (
     <div className="mb-3 mt-5 flex items-baseline gap-2">
-      <h2 className="m-0 text-[22px] font-semibold leading-tight text-[#141210] first-letter:uppercase">{weekdayFull(date)}</h2>
+      <h2 className="t-section m-0 text-[#141210] first-letter:uppercase">{weekdayFull(date)}</h2>
       <span className="text-[19px] text-[#6B635A]">{dayOfMonth(date)} {monthGenitive(date)}</span>
       {children}
     </div>

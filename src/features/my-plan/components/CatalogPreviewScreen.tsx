@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { CalendarClock, CalendarDays, MapPin, BookOpen, Trash2, Wallet } from "lucide-react";
+import { CalendarClock, CalendarDays, MapPin, BookOpen, Trash2, Wallet } from "@/components/icons/solar";
 import { PlanScreenHead } from "./v3/PlanScreenHead";
 
 /**

@@ -2,7 +2,7 @@
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { MapPin, Phone, Globe, Instagram, Clock, ExternalLink, MessageSquare, Star } from "lucide-react";
+import { MapPin, Phone, Globe, Instagram, Clock, ExternalLink, MessageSquare, Star } from "@/components/icons/solar";
 import { sortAgeKeys } from "@/lib/config/ages";
 import { getCategoryLabel } from "@/lib/placeCategoryLabels";
 import { getFormatLabel } from "@/lib/placeChips";
@@ -86,7 +86,7 @@ export function PlacePreviewCard({ place }: PlacePreviewCardProps) {
           )}
           
           <div className="flex-1 min-w-0">
-            <h2 className="text-2xl font-bold text-gray-900 mb-2">
+            <h2 className="t-section text-gray-900 mb-2">
               {place.title}
             </h2>
             {place.shortDesc && (
@@ -98,7 +98,7 @@ export function PlacePreviewCard({ place }: PlacePreviewCardProps) {
         {/* Description */}
         {place.description && (
           <div>
-            <h3 className="font-semibold text-gray-900 mb-2">Описание</h3>
+            <h3 className="t-card text-gray-900 mb-2">Описание</h3>
             <RichContentRenderer
               html={place.description}
               className="prose-gray max-w-none text-base leading-relaxed text-gray-700 prose-p:text-base prose-p:leading-relaxed prose-p:text-gray-700 prose-p:my-5 [&>p:last-child]:mb-0 prose-headings:text-gray-900 prose-strong:text-gray-900 [&>p:first-child]:mt-0"
@@ -109,7 +109,7 @@ export function PlacePreviewCard({ place }: PlacePreviewCardProps) {
         {/* Category */}
         {place.category && (
           <div>
-            <h3 className="font-semibold text-gray-900 mb-2">Категория</h3>
+            <h3 className="t-card text-gray-900 mb-2">Категория</h3>
             <div className="inline-block px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-xs">
               {getCategoryLabel(place.category)?.toLowerCase()}
             </div>
@@ -119,7 +119,7 @@ export function PlacePreviewCard({ place }: PlacePreviewCardProps) {
         {/* Activity Types */}
         {place.activityTypes && place.activityTypes.length > 0 && (
           <div>
-            <h3 className="font-semibold text-gray-900 mb-2">Типы активностей</h3>
+            <h3 className="t-card text-gray-900 mb-2">Типы активностей</h3>
             <div className="flex flex-wrap gap-2">
               {place.activityTypes.map((type, idx) => (
                 <Badge key={idx} className="bg-primary/10 text-primary hover:bg-primary/20">
@@ -132,11 +132,11 @@ export function PlacePreviewCard({ place }: PlacePreviewCardProps) {
 
         {/* Age Tags */}
         {place.agePolicy && place.agePolicy !== "SPECIFIC" && (
-          <div><h3 className="font-semibold text-gray-900 mb-2">Возраст</h3><p>{place.agePolicy === "ADULT_ONLY" ? "Только 18+" : place.agePolicy === "UNRESTRICTED" ? "Любой возраст" : "Возраст не указан"}</p></div>
+          <div><h3 className="t-card text-gray-900 mb-2">Возраст</h3><p>{place.agePolicy === "ADULT_ONLY" ? "Только 18+" : place.agePolicy === "UNRESTRICTED" ? "Любой возраст" : "Возраст не указан"}</p></div>
         )}
         {place.agePolicy === "SPECIFIC" && place.ageTags && place.ageTags.length > 0 && (
           <div>
-            <h3 className="font-semibold text-gray-900 mb-2">Возраст</h3>
+            <h3 className="t-card text-gray-900 mb-2">Возраст</h3>
             <div className="flex flex-wrap gap-2">
               {sortAgeKeys(place.ageTags).map((tag, idx) => (
                 <Badge key={idx} className="bg-blue-50 text-blue-700">
@@ -150,7 +150,7 @@ export function PlacePreviewCard({ place }: PlacePreviewCardProps) {
         {/* Visit Formats */}
         {place.visitFormats && place.visitFormats.length > 0 && (
           <div>
-            <h3 className="font-semibold text-gray-900 mb-2">Формат посещения</h3>
+            <h3 className="t-card text-gray-900 mb-2">Формат посещения</h3>
             <div className="flex flex-wrap gap-2">
               {place.visitFormats.map((format, idx) => (
                 <Badge key={idx} className="bg-green-50 text-green-700">
@@ -164,7 +164,7 @@ export function PlacePreviewCard({ place }: PlacePreviewCardProps) {
         {/* Gallery */}
         {galleryImages.length > 0 && (
           <div>
-            <h3 className="font-semibold text-gray-900 mb-2">Фотографии</h3>
+            <h3 className="t-card text-gray-900 mb-2">Фотографии</h3>
             <div className="grid grid-cols-3 gap-2">
               {galleryImages.map((img, idx) => (
                 <div key={img.id} className="relative aspect-square rounded-lg overflow-hidden border">
@@ -196,7 +196,7 @@ export function PlacePreviewCard({ place }: PlacePreviewCardProps) {
           <div>
             <div className="flex items-center gap-2 mb-2">
               <Clock className="w-5 h-5 text-gray-700" />
-              <h3 className="font-semibold text-gray-900">Режим работы</h3>
+              <h3 className="t-card text-gray-900">Режим работы</h3>
             </div>
             {place.openingHours.mode === "ALWAYS_OPEN" && (
               <div className="text-green-600">Открыто круглосуточно</div>
@@ -244,7 +244,7 @@ export function PlacePreviewCard({ place }: PlacePreviewCardProps) {
         {/* Contacts */}
         {(place.phone || place.website || place.instagramHandle) && (
           <div className="space-y-2">
-            <h3 className="font-semibold text-gray-900">Контакты</h3>
+            <h3 className="t-card text-gray-900">Контакты</h3>
             {place.phone && (
               <div className="flex items-center gap-2 text-gray-700">
                 <Phone className="w-4 h-4" />
@@ -286,7 +286,7 @@ export function PlacePreviewCard({ place }: PlacePreviewCardProps) {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <MessageSquare className="h-5 w-5 text-gray-700" />
-              <h3 className="font-semibold text-gray-900">Отзывы</h3>
+              <h3 className="t-card text-gray-900">Отзывы</h3>
             </div>
             <Link
               href="/admin/moderation/reviews"

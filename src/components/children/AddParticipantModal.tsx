@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ChipsRow, type ChipItem } from "@/components/ui/chips-row";
 import { BodyMuted } from "@/components/ui/typography";
-import { ArrowLeft, Camera } from "lucide-react";
+import { ArrowLeft, Camera } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { notifyFamilyPersonasChanged } from "@/lib/family/familyPersonaEvents";
 import { convertHeicFileToJpegIfNeeded } from "@/lib/uploads/heicConversion";
@@ -94,7 +94,6 @@ export function AddParticipantModal({ isOpen, onClose, onSaved }: AddParticipant
       <DialogContent
         className={cn(
           "flex max-h-[min(92vh,720px)] w-[calc(100vw-1.5rem)] max-w-lg flex-col gap-0 overflow-hidden p-0 sm:w-full",
-          "max-sm:fixed max-sm:bottom-4 max-sm:left-1/2 max-sm:top-auto max-sm:translate-x-[-50%] max-sm:translate-y-0",
         )}
         style={{ zIndex: 9999 }}
       >
@@ -312,7 +311,7 @@ function ParticipantFlow({ isOpen, onClose, onSaved }: AddParticipantModalProps)
               <ArrowLeft className="h-5 w-5" />
             </button>
             <div className="min-w-0 flex-1">
-              <h2 className="text-base font-semibold text-neutral-900 truncate">
+              <h2 className="t-window text-neutral-900 truncate">
                 Изменить мой профиль
               </h2>
             </div>

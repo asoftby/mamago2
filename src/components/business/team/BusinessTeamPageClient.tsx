@@ -36,18 +36,18 @@ const ROLE_LABEL: Record<BusinessMemberRole, string> = {
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
 
-const LINK = "min-h-11 text-[14px] font-semibold text-[#0369A1] disabled:opacity-60";
-const DANGER = "min-h-11 text-[14px] font-semibold text-[#9B1C31] disabled:opacity-60";
+const LINK = "min-h-11 text-sm font-semibold text-[#0369A1] disabled:opacity-60";
+const DANGER = "min-h-11 text-sm font-semibold text-[#9B1C31] disabled:opacity-60";
 
 function Person({ name, note, tone = "text-[#8a8179]", children }: { name: string; note: string; tone?: string; children?: React.ReactNode }) {
   return (
     <li className="flex gap-3 py-3">
-      <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] text-[16px] font-semibold text-[#141210]">
+      <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] text-base font-semibold text-[#141210]">
         {name.charAt(0).toUpperCase()}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[16px] font-semibold text-[#141210]">{name}</p>
-        <p className={cn("break-words text-[13px] leading-5", tone)}>{note}</p>
+        <p className="truncate text-base font-semibold text-[#141210]">{name}</p>
+        <p className={cn("break-words text-sm leading-5", tone)}>{note}</p>
         {children ? <div className="flex flex-wrap gap-x-5">{children}</div> : null}
       </div>
     </li>
@@ -362,18 +362,18 @@ export function BusinessTeamPageClient({ businessId, isOwner, inviteNotice }: Pr
 
   // Принятые приглашения уже видны участниками — второй раз их не показываем.
   const waiting = (invites ?? []).filter((invite) => invite.status !== BusinessInviteStatus.ACCEPTED);
-  const banner = "rounded-[20px] bg-[#F6F1E9] px-4 py-3 text-[14px] text-[#141210]";
+  const banner = "rounded-[20px] bg-[#F6F1E9] px-4 py-3 text-sm text-[#141210]";
 
   return (
-    <div className="mx-auto max-w-2xl space-y-3">
+    <div className="space-y-3">
       <BusinessSectionHeader title="Моя команда" />
 
-      {error && !inviting ? <p role="alert" className="text-[14px] text-[#9B1C31]">{error}</p> : null}
+      {error && !inviting ? <p role="alert" className="text-sm text-[#9B1C31]">{error}</p> : null}
       {inviteNotice === "accepted" ? <p role="status" className={banner}>Приглашение принято. Добро пожаловать в команду.</p> : null}
       {inviteNotice === "already-member" ? <p role="status" className={banner}>Вы уже состоите в команде.</p> : null}
-      {process.env.NODE_ENV === "development" && devInviteHint ? <p className={`${banner} break-all text-[12px]`}>{devInviteHint}</p> : null}
+      {process.env.NODE_ENV === "development" && devInviteHint ? <p className={`${banner} break-all text-xs`}>{devInviteHint}</p> : null}
 
-      {loadingMembers || loadingInvites ? <p className="py-10 text-center text-[15px] text-[#8a8179]">Загружаем…</p> : null}
+      {loadingMembers || loadingInvites ? <p className="py-10 text-center text-sm text-[#8a8179]">Загружаем…</p> : null}
 
       <ul className="divide-y divide-[#EFE9DF]">
         {members?.map((member) => (
@@ -445,8 +445,8 @@ export function BusinessTeamPageClient({ businessId, isOwner, inviteNotice }: Pr
               <input value={customPosition} onChange={(e) => setCustomPosition(e.target.value)} placeholder="Например, координатор мероприятий" maxLength={80} className={FIELD} />
             </label>
           ) : null}
-          <p className="text-[13px] leading-5 text-[#6F675F]">Менеджер сможет управлять публикациями и настройками после того, как примет приглашение из письма.</p>
-          {error && inviting ? <p role="alert" className="text-[14px] text-[#9B1C31]">{error}</p> : null}
+          <p className="text-sm leading-5 text-[#6F675F]">Менеджер сможет управлять публикациями и настройками после того, как примет приглашение из письма.</p>
+          {error && inviting ? <p role="alert" className="text-sm text-[#9B1C31]">{error}</p> : null}
         </form>
       </ResponsiveOverlay>
     </div>

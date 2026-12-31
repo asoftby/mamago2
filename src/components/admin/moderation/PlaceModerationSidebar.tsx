@@ -3,7 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ExternalLink, Mail, Building2, MapPin, Hash, Pencil } from "lucide-react";
+import { ExternalLink, Mail, Building2, MapPin, Hash, Pencil } from "@/components/icons/solar";
 import Link from "next/link";
 import { getPlaceCompletion } from "@/components/business/wizard/place/completion";
 import type { PlaceFormData } from "@/components/business/wizard/place/types";
@@ -58,7 +58,7 @@ export function PlaceModerationSidebar({
       {/* Status Card */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Статус</CardTitle>
+          <CardTitle className="t-card">Статус</CardTitle>
         </CardHeader>
         <CardContent>
           <Badge className={statusInfo.color}>
@@ -71,12 +71,12 @@ export function PlaceModerationSidebar({
       {completion && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Полнота заполнения</CardTitle>
+            <CardTitle className="t-card">Полнота заполнения</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-2xl font-bold text-gray-900">
+                <span className="t-page font-bold text-gray-900">
                   {completion.percent}%
                 </span>
               </div>
@@ -113,7 +113,7 @@ export function PlaceModerationSidebar({
       {/* Info Card */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Информация</CardTitle>
+          <CardTitle className="t-card">Информация</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <div className="flex items-start gap-2">
@@ -157,7 +157,7 @@ export function PlaceModerationSidebar({
       {/* Actions Card */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Действия</CardTitle>
+          <CardTitle className="t-card">Действия</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
           {publicUrl ? (

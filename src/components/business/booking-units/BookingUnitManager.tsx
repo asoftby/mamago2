@@ -34,7 +34,7 @@ async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
 const SHORT_DAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const CARD = "rounded-[22px] bg-white px-4";
 const ROUND = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]";
-const TIME = "h-11 w-full min-w-0 rounded-xl bg-[#F6F1E9] px-2 text-center text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] [&::-webkit-calendar-picker-indicator]:hidden";
+const TIME = "h-11 w-full min-w-0 rounded-xl bg-[#F6F1E9] px-2 text-center text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] [&::-webkit-calendar-picker-indicator]:hidden";
 const STATUSES = [
   { value: "ACTIVE", label: "Активен", tone: "success" },
   { value: "INACTIVE", label: "Выключен", tone: "muted" },
@@ -177,7 +177,7 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
         </div>
       ) : null}
       {!loading && !listError && units.length === 0 ? (
-        <p className="py-10 text-center text-[15px] text-[#6F675F]">Добавьте зал или исполнителя и укажите, когда он свободен.</p>
+        <p className="py-10 text-center text-sm text-[#6F675F]">Добавьте зал или исполнителя и укажите, когда он свободен.</p>
       ) : null}
       <ul className="divide-y divide-[#ECE6DD]">
         {units.map(unit => (
@@ -225,19 +225,19 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
 
           <div className={cn(CARD, "divide-y divide-[#ECE6DD]")}>
             {NUMBERS.map((field) => (
-              <label key={field.key} className="flex min-h-14 items-center gap-2 text-[16px] text-[#141210]">
+              <label key={field.key} className="flex min-h-14 items-center gap-2 text-base text-[#141210]">
                 <span className="min-w-0 flex-1">{field.label}</span>
                 <input type="number" inputMode="numeric" step={1} min={field.min} max={field.max} required={field.required}
                   value={form[field.key]} onChange={e => patch({ [field.key]: e.target.value })} placeholder="—"
                   className="h-11 w-20 rounded-xl bg-[#F6F1E9] px-2 text-center outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]" />
-                <span className="w-9 text-[13px] text-[#6F675F]">{field.unit}</span>
+                <span className="w-9 text-sm text-[#6F675F]">{field.unit}</span>
               </label>
             ))}
           </div>
 
           <section aria-label="Рабочие часы" className={cn(CARD, "py-3")}>
-            <h3 className="text-[17px] font-semibold text-[#141210]">Рабочие часы</h3>
-            <p className="text-[13px] text-[#6F675F]">По Минску. «00:00» в конце — до полуночи.</p>
+            <h3 className="t-card text-[#141210]">Рабочие часы</h3>
+            <p className="text-sm text-[#6F675F]">По Минску. «00:00» в конце — до полуночи.</p>
             <div className="mt-2 space-y-2">
               {WEEKDAYS.map((day, dayIndex) => {
                 const weekday = dayIndex + 1;
@@ -247,11 +247,11 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
                   <div key={weekday} className="flex items-start gap-2">
                     <button type="button" aria-pressed={works} aria-label={day}
                       onClick={() => works ? patch({ rules: form.rules.filter(rule => rule.weekday !== weekday) }) : addRule(weekday)}
-                      className={cn(ROUND, "text-[14px] font-semibold", works ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#6F675F]")}>
+                      className={cn(ROUND, "text-sm font-semibold", works ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#6F675F]")}>
                       {SHORT_DAYS[dayIndex]}
                     </button>
                     <div className="min-w-0 flex-1 space-y-2">
-                      {!works ? <p className="flex h-11 items-center text-[15px] text-[#6F675F]">Выходной</p> : null}
+                      {!works ? <p className="flex h-11 items-center text-sm text-[#6F675F]">Выходной</p> : null}
                       {dayRules.map(({ rule, index }, position) => (
                         <div className="flex items-center gap-1.5" key={index}>
                           <TimeRange label={day} start={rule.startMinutes} end={rule.endMinutes} onChange={(fields) => patchRule(index, fields)} />
@@ -274,13 +274,13 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
           </section>
 
           <section aria-label="Предложения" className={cn(CARD, "py-3")}>
-            <h3 className="text-[17px] font-semibold text-[#141210]">Предложения</h3>
+            <h3 className="t-card text-[#141210]">Предложения</h3>
             {offers.length === 0 ? (
-              <p className="text-[13px] text-[#6F675F]">Праздничных предложений пока нет. Привязать можно позже.</p>
+              <p className="text-sm text-[#6F675F]">Праздничных предложений пока нет. Привязать можно позже.</p>
             ) : (
               <div className="max-h-56 divide-y divide-[#ECE6DD] overflow-y-auto">
                 {offers.map(offer => (
-                  <label key={offer.id} className="flex min-h-12 cursor-pointer items-center gap-3 py-2 text-[15px]">
+                  <label key={offer.id} className="flex min-h-12 cursor-pointer items-center gap-3 py-2 text-sm">
                     <input type="checkbox" className="size-5 shrink-0 accent-[#0369A1]" checked={form.offerIds.includes(offer.id)} onChange={event => patch({
                       offerIds: event.target.checked ? [...form.offerIds, offer.id] : form.offerIds.filter(id => id !== offer.id),
                     })} />
@@ -293,7 +293,7 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
 
           {editingId ? (
             <section aria-label="Закрытые даты" className="space-y-3">
-              <h3 className="text-[17px] font-semibold text-[#141210]">Закрытые даты</h3>
+              <h3 className="t-card text-[#141210]">Закрытые даты</h3>
               {form.exceptions.map((exception, index) => (
                 <div key={index} className={cn(CARD, "space-y-3 py-3")}>
                   <div className="flex items-end gap-2">
@@ -310,7 +310,7 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
                   </select>
                   <button type="button" aria-pressed={exception.startMinutes === null}
                     onClick={() => patchException(index, exception.startMinutes === null ? { startMinutes: 600, endMinutes: 1080 } : { startMinutes: null, endMinutes: null })}
-                    className={cn("flex h-11 items-center gap-1.5 rounded-full px-4 text-[15px] font-semibold", exception.startMinutes === null ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#141210]")}>
+                    className={cn("flex h-11 items-center gap-1.5 rounded-full px-4 text-sm font-semibold", exception.startMinutes === null ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#141210]")}>
                     {exception.startMinutes === null ? <CheckIcon className="h-4 w-4" /> : null}
                     Весь день
                   </button>
@@ -321,7 +321,7 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
               ))}
               <button type="button" onClick={() => patch({
                 exceptions: [...form.exceptions, { date: "", kind: "CLOSED", startMinutes: null, endMinutes: null }],
-              })} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#F6F1E9] text-[15px] font-semibold">
+              })} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#F6F1E9] text-sm font-semibold">
                 <PlusIcon className="h-5 w-5" /> Добавить дату
               </button>
             </section>

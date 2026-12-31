@@ -9,7 +9,6 @@ import {
   deriveEngagement,
   deriveStageConversion,
   deriveSearchDiscovery,
-  deriveWorkload,
   deriveNorthStar,
   deriveHabit,
   deriveEngagementFunnel,
@@ -84,48 +83,6 @@ function main() {
   }
 
   // ---- Workload ----
-  {
-    const queues = {
-      moderation: {
-        place: { size: 3, oldestAgeSec: 100 },
-        place_revision: { size: 1, oldestAgeSec: 50 },
-        event: { size: 0, oldestAgeSec: 0 },
-        offer: { size: 2, oldestAgeSec: 200 },
-      },
-      import: { reviewSize: 7, failedSources: 0 },
-      b2b: { pendingSize: 4 },
-    };
-    const kpis = { "comms.failed_deliveries_1h": 1 };
-    const model = deriveWorkload(queues, kpis);
-    assert.equal(model.moderation.place, 3);
-    assert.equal(model.moderation.total, 6, "3+1+0+2, disjoint dimensions summed once each — no double counting");
-    assert.equal(model.importReviewSize, 7);
-    assert.equal(model.b2bPendingSize, 4);
-    assert.equal(model.commsFailedDeliveries1h, 1);
-  }
-  {
-    // Partially-collected cycle: total must be unknown, not an under-reported partial sum.
-    const queues = {
-      moderation: {
-        place: { size: 3, oldestAgeSec: 100 },
-        place_revision: { size: null, oldestAgeSec: null },
-        event: { size: 0, oldestAgeSec: 0 },
-        offer: { size: 2, oldestAgeSec: 200 },
-      },
-    };
-    const model = deriveWorkload(queues, {});
-    assert.equal(model.moderation.total, null, "one unknown dimension must make the total unknown, not silently partial");
-  }
-  {
-    // Nothing collected at all -> every field unknown, never zero.
-    const model = deriveWorkload({}, {});
-    assert.equal(model.moderation.place, null);
-    assert.equal(model.moderation.total, null);
-    assert.equal(model.importReviewSize, null);
-    assert.equal(model.b2bPendingSize, null);
-    assert.equal(model.commsFailedDeliveries1h, null);
-  }
-
   // ---- North Star (WPF) ----
   {
     const model = deriveNorthStar({

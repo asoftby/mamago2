@@ -1,3 +1,4 @@
+import { buildCanonicalOfferPriceWhere, buildClassesAgeWhere } from "@/server/discovery/offerFilterWhere";
 import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
 import { resolveTerritoryCityIds } from "@/server/territory/resolveTerritoryCityIds";
 import { composePromotedCards } from "@/lib/discovery/promotionComposition";
@@ -14,7 +15,7 @@ import { buildClassesMembershipWhere } from "@/server/discovery/classesMembershi
 import { getBusinessQualityBoostMap, applyActivePublicationBoost, getPublicationBoostLevel } from "@/server/services/ranking/businessQualityBoost";
 import { ALL_BELARUS_REGIONS, getDiscoveryRegionContext, isBoostForDiscoveryRegion } from "@/server/geo/boostRegionTargeting";
 
-export { buildClassesMembershipWhere };
+export { buildClassesMembershipWhere, buildCanonicalOfferPriceWhere, buildClassesAgeWhere };
 
 function ageBoundsFromOffer(offer: {
   ageMinMonths: number | null;
@@ -78,26 +79,6 @@ export function extractOfferDateRange(input: {
   return {
     dateStart: new Date(Math.min(...timestamps)).toISOString(),
     dateEnd: new Date(Math.max(...timestamps)).toISOString(),
-  };
-}
-
-const NUMERIC_PRICE_MODES = ["FREE", "EXACT", "FROM", "RANGE"] as const;
-
-type CanonicalOfferPriceFilter = {
-  free?: boolean;
-  priceMax?: number | null;
-};
-
-export function buildCanonicalOfferPriceWhere(
-  input: CanonicalOfferPriceFilter,
-): Prisma.OfferWhereInput | null {
-  if (input.free) return { priceMode: "FREE" };
-  if (input.priceMax == null || !Number.isFinite(input.priceMax) || input.priceMax < 0) {
-    return null;
-  }
-  return {
-    priceMode: { in: [...NUMERIC_PRICE_MODES] },
-    priceFrom: { lte: input.priceMax },
   };
 }
 
@@ -271,6 +252,8 @@ export async function getClassesDiscoveryFeed(
         (offer.campProgramType ? "Лагерь" : "Занятие"),
       engagementScore: finalEngagement,
       isPromoted,
+      // «Без записи» — без кнопки; у остальных занятий её ставит сама карточка.
+      ...(offer.bookingMode === "NONE" ? { cta: null } : {}),
       crossRegionReason: crossRegion && isPromoted ? "PAID_BOOST" : undefined,
     };
   });
@@ -385,6 +368,7 @@ async function runQuery({
       slug: true,
       kind: true,
       campProgramType: true,
+      bookingMode: true,
       title: true,
       description: true,
       coverImage: true,

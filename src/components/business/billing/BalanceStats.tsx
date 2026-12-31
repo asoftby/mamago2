@@ -1,7 +1,7 @@
 "use client";
 
-import { TrendingDown, Receipt, DollarSign, Calendar } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { TrendingDown, Receipt, DollarSign, Calendar } from "@/components/icons/solar";
+import type { LucideIcon } from "@/components/icons/solar";
 import { formatPrice } from "@/lib/formatters/format-price";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -22,7 +22,7 @@ function StatCard({ icon: Icon, label, value, subtitle }: StatCardProps) {
         </div>
         <p className="text-sm font-medium text-[#5C544B]">{label}</p>
       </div>
-      <p className="mb-1 break-words text-xl font-bold text-[#141210] sm:text-2xl">{value}</p>
+      <p className="mb-1 break-words text-lg font-bold text-[#141210] sm:t-page">{value}</p>
       <p className="text-xs text-[#6F675F]">{subtitle}</p>
     </div>
   );
@@ -47,7 +47,7 @@ export function BalanceStats({
 }: BalanceStatsProps) {
   return (
     <div>
-      <h3 className="text-lg font-semibold text-[#141210] mb-4">Статистика за месяц</h3>
+      <h3 className="t-card text-[#141210] mb-4">Статистика за месяц</h3>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard
           icon={TrendingDown}

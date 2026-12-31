@@ -79,57 +79,6 @@ export function deriveSearchDiscovery(kpis: Record<string, unknown>): SearchDisc
   return { queriesTotal, zeroResultRate };
 }
 
-export interface WorkloadViewModel {
-  moderation: {
-    place: number | null;
-    place_revision: number | null;
-    event: number | null;
-    offer: number | null;
-    /** Sum of the 4 dimensions — null (not 0) unless every dimension is a known number, so a partially-collected cycle never silently under-reports the backlog. */
-    total: number | null;
-  };
-  importReviewSize: number | null;
-  b2bPendingSize: number | null;
-  commsFailedDeliveries1h: number | null;
-}
-
-interface ModerationQueueLike {
-  size: number | null;
-}
-
-interface QueuesLike {
-  moderation?: {
-    place?: ModerationQueueLike;
-    place_revision?: ModerationQueueLike;
-    event?: ModerationQueueLike;
-    offer?: ModerationQueueLike;
-  };
-  import?: { reviewSize?: number | null };
-  b2b?: { pendingSize?: number | null };
-}
-
-export function deriveWorkload(queues: Record<string, unknown>, kpis: Record<string, unknown>): WorkloadViewModel {
-  const q = queues as QueuesLike;
-  const place = readNumber(q.moderation?.place?.size);
-  const placeRevision = readNumber(q.moderation?.place_revision?.size);
-  const event = readNumber(q.moderation?.event?.size);
-  const offer = readNumber(q.moderation?.offer?.size);
-  const allKnown = place !== null && placeRevision !== null && event !== null && offer !== null;
-
-  return {
-    moderation: {
-      place,
-      place_revision: placeRevision,
-      event,
-      offer,
-      total: allKnown ? place + placeRevision + event + offer : null,
-    },
-    importReviewSize: readNumber(q.import?.reviewSize),
-    b2bPendingSize: readNumber(q.b2b?.pendingSize),
-    commsFailedDeliveries1h: readNumber(kpis["comms.failed_deliveries_1h"]),
-  };
-}
-
 /** planning.wpf is mechanically distinct accounts (ACCOUNT_AS_FAMILY_PROXY) — see planningActivity.ts / Metric Dictionary. */
 export interface NorthStarViewModel {
   wpf: number | null;

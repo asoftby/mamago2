@@ -8,28 +8,29 @@ import { ActivityTicketCard } from "@/components/activity/ActivityTicketCard";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { CalendarIcon, ChatIcon, PhoneIcon } from "@/components/icons/solar";
 import type { ParentBookingItem } from "@/server/services/booking/parentBookings.service";
-import {
-  STATUS_TONE,
-  childLabel,
-  createdAtLabel,
-  priceLabel,
-  whenLabel,
-} from "./bookingRecord";
+import { STATUS_TONE, childLabel, createdAtLabel, priceLabel, whenLabel, isPastBooking, statusTone } from "./bookingRecord";
 import { FeedbackWidget } from "../FeedbackWidget";
 import { PublicVisitReview } from "@/features/my-plan/components/v3/PublicVisitReview";
 import { ROW_COVER_CLASS } from "@/components/events/rowCover";
+import { CARD_META_CLASS, CARD_TITLE_CLASS } from "@/components/catalog/PublicCatalogCardCore";
+import { ReviewStars } from "@/components/ui/stars";
+import { ROW_EYEBROW } from "@/components/business/notifications/NotificationListItem";
 
 type Props = {
   booking: ParentBookingItem;
 };
 
 export function BookingRecordCard({ booking }: Props) {
-  const [hasFeedback, setHasFeedback] = useState(booking.hasFeedback);
-  const [feedbackRating, setFeedbackRating] = useState(booking.feedbackRating);
+  // Свежая оценка из этой карточки или то, что пришло с сервера (в том числе после оценки в ленте).
+  const [sent, setSent] = useState<{ rating: number; comment: string | null } | null>(null);
+  const hasFeedback = sent !== null || booking.hasFeedback;
+  const feedbackRating = sent?.rating ?? booking.feedbackRating;
+  const feedbackComment = sent ? sent.comment : booking.feedbackComment;
 
   const [response, reply, sending] = useActionState(respondToTransfer, "");
   const { status, display, sessionChange } = booking;
-  const tone = STATUS_TONE[status];
+  const tone = statusTone(booking);
+  const past = isPastBooking(booking);
   const [open, setOpen] = useState(false);
 
   const isPending = status === BookingStatus.NEW;
@@ -49,7 +50,7 @@ export function BookingRecordCard({ booking }: Props) {
     ...(booking.socialLinks ?? []),
     { label: "Сайт", url: website && /^https?:\/\//i.test(website) ? website : null },
   ].filter((link): link is { label: string; url: string } => Boolean(link.url));
-  const showRoute = isConfirmed || (isPending && Boolean(booking.campShiftId));
+  const showRoute = !past && (isConfirmed || (isPending && Boolean(booking.campShiftId)));
   const routeHref = !showRoute
     ? null
     : booking.mapUrl
@@ -64,7 +65,8 @@ export function BookingRecordCard({ booking }: Props) {
   const when = [whenLabel(booking), childLabel(booking)].filter(Boolean).join(", ");
   const price = priceLabel(booking);
   const statusLabel = sessionChange ? "Сеанс отменён" : tone.label;
-  const statusColor = sessionChange ? "#b42318" : tone.color;
+  const statusStyle = sessionChange ? STATUS_TONE.REJECTED : tone;
+  const statusPill = <span className={`${ROW_EYEBROW} font-medium`} style={{ color: statusStyle.color, backgroundColor: statusStyle.background }}>{statusLabel}</span>;
   const place = [booking.placeName, booking.address].filter(Boolean).join(", ");
   const organizer = booking.organizerName === booking.placeName ? null : booking.organizerName;
 
@@ -84,21 +86,22 @@ export function BookingRecordCard({ booking }: Props) {
 
   return (
     <article>
-      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3.5 rounded-2xl py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]">
+      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-start gap-3.5 rounded-2xl py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]">
         {cover(ROW_COVER_CLASS)}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[14px] text-[#5C544B]">{display.typeLabel}</span>
-          <span className="text-[17px] font-semibold leading-tight text-[#141210]">{display.title}</span>
-          <span className="text-[15px] text-[#141210]">{when}</span>
-          {price ? <span className="text-[15px] font-semibold text-[#141210]">{price}</span> : null}
-          <span className="text-[15px] font-medium" style={{ color: statusColor }}>{statusLabel}</span>
+          {statusPill}
+          <span className={CARD_TITLE_CLASS}>{display.title}</span>
+          <span className={CARD_META_CLASS}>{when}</span>
+          {price ? <span className={`${CARD_META_CLASS} !text-[#141210]`}>{price}</span> : null}
+          {feedbackRating != null ? <ReviewStars rating={feedbackRating} size="h-3.5 w-3.5" /> : null}
+          {feedbackComment ? <span className={`${CARD_META_CLASS} line-clamp-2`}>{feedbackComment}</span> : null}
         </span>
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="flex max-h-[92vh] max-w-md flex-col overflow-hidden bg-white p-0 pt-6" aria-describedby={undefined}>
           <div className="min-h-0 overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-            <p className="flex min-h-11 items-center pr-12 text-[16px] font-medium" style={{ color: statusColor }}>{statusLabel}</p>
+            <p className="flex min-h-11 items-center pr-12">{statusPill}</p>
             <div className="mt-3">
               <ActivityTicketCard
                 coverOnly
@@ -110,14 +113,14 @@ export function BookingRecordCard({ booking }: Props) {
                 }}
               />
             </div>
-            <DialogTitle className="mt-5 text-left text-[26px] font-semibold leading-tight tracking-tight text-[#141210]">{display.title}</DialogTitle>
+            <DialogTitle className="mt-5 text-left t-window text-[#141210]">{display.title}</DialogTitle>
             <p className="mt-3 text-[17px] font-medium text-[#141210]">{when}</p>
             {place ? <p className="mt-1 text-[16px] text-[#141210]">{place}</p> : null}
             {organizer ? <p className="mt-2 text-[14px] text-[#857B71]">Организатор: {organizer}</p> : null}
             {price && !booking.bookingPrice?.totalByn ? <p className="mt-1 text-[14px] text-[#857B71]">{price}</p> : null}
 
-            {isPending ? <p className="mt-3 text-[16px] text-[#5C544B]">{booking.campShiftId ? "Ожидаем ответа организатора, запись пока не подтверждена." : "Организатор подтвердит, и мы пришлём уведомление."}</p> : null}
-            {isConfirmed ? <p className="mt-3 text-[16px] text-[#5C544B]">Если планы изменились, предупредите организатора заранее.</p> : null}
+            {isPending && !past ? <p className="mt-3 text-[16px] text-[#5C544B]">{booking.campShiftId ? "Ожидаем ответа организатора, запись пока не подтверждена." : "Организатор подтвердит, и мы пришлём уведомление."}</p> : null}
+            {isConfirmed && !past ? <p className="mt-3 text-[16px] text-[#5C544B]">Если планы изменились, предупредите организатора заранее.</p> : null}
 
             {sessionChange && <div className="mt-4 space-y-2 rounded-2xl bg-[#FBF1E6] p-4 text-[15px]">
               <strong>Исходный сеанс отменён</strong>
@@ -158,10 +161,15 @@ export function BookingRecordCard({ booking }: Props) {
 
             {isCompleted && !hasFeedback ? (
               <div className="mt-4">
-                <FeedbackWidget bookingId={booking.id} onSubmitted={(rating) => { setHasFeedback(true); setFeedbackRating(rating); }} />
+                <FeedbackWidget bookingId={booking.id} onSubmitted={(rating, comment) => setSent({ rating, comment })} />
               </div>
             ) : null}
-            {isCompleted && hasFeedback && feedbackRating != null ? <p className="mt-3 text-[16px] text-[#5C544B]">Вы оценили на {feedbackRating} из 5</p> : null}
+            {isCompleted && hasFeedback && feedbackRating != null ? (
+              <div className="mt-4 flex flex-col gap-1.5">
+                <ReviewStars rating={feedbackRating} size="h-5 w-5" />
+                {feedbackComment ? <p className="text-[15px] leading-snug text-[#5C544B]">{feedbackComment}</p> : null}
+              </div>
+            ) : null}
             {booking.offerReview ? (
               <PublicVisitReview
                 endpoint={`/api/bookings/${encodeURIComponent(booking.id)}/public-review`}

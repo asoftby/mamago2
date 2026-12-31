@@ -302,7 +302,7 @@ export function OnboardingForm({
           Телефон (для связи)
         </label>
 
-        <p className="mb-2 text-[13px] leading-[1.4] text-[#5C544B]">
+        <p className="mb-2 text-sm leading-[1.4] text-[#5C544B]">
           Если этот номер уже подтверждён в аккаунте, повторное SMS не требуется.
           Подтверждение контактного номера также позволяет оставлять комментарии.
         </p>

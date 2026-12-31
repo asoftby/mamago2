@@ -126,7 +126,7 @@ test("prices: a free trial does not lower the starting price", () => {
   const pass = tariffOfKind("PASS", { id: "b", price: "120" });
   assert.ok(isFreeTrial(trial));
   assert.ok(!isFreeTrial(pass));
-  assert.match(classPriceFrom([trial, pass]), /^от 120,00/);
+  assert.match(classPriceFrom([trial, pass]), /^от 120 /);
   assert.equal(classPriceFrom([trial]), "Бесплатно");
   assert.equal(classPriceFrom([]), "");
   assert.equal(classTariffLabel(pass), "Абонемент: 8 занятий, 30 дней");

@@ -48,12 +48,6 @@ export default async function BusinessAccessRequestDetailPage({
 
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-3xl">
-      <Link
-        href={adminPath("/b2b/access-requests")}
-        className="text-sm text-primary hover:text-primary/80"
-      >
-        ← К списку заявок
-      </Link>
 
       {canReview && query.membership === "revoked" && (
         <p role="alert" className="text-sm text-destructive">
@@ -62,7 +56,7 @@ export default async function BusinessAccessRequestDetailPage({
       )}
 
       <div>
-        <h1 className="text-2xl md:text-xl font-bold">Заявка на доступ к бизнесу</h1>
+        <h1 className="t-page">Заявка на доступ к бизнесу</h1>
         <p className="text-gray-500 text-sm mt-1">
           {request.createdAt.toLocaleString("ru-RU")}
         </p>

@@ -1,4 +1,6 @@
+import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
 import Image from "next/image";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +28,71 @@ interface ArticleHeaderProps {
     alt: string;
     blurDataURL?: string;
   };
+}
+
+/** Строка «раздел · рубрика · дата» — одна для статей и Breaking News. */
+export function PublicationMetaRow({
+  lead,
+  leadHref,
+  leadClassName,
+  category,
+  categoryHref,
+  date,
+  editHref,
+}: {
+  lead: ReactNode;
+  leadHref?: string;
+  /** Свой цвет раздела (красный у Breaking News); по умолчанию — основной. */
+  leadClassName?: string;
+  category?: string | null;
+  categoryHref?: string | null;
+  date?: string | null;
+  editHref?: string;
+}) {
+  const journalClassName = cn("uppercase tracking-wide text-xs font-medium text-primary transition-colors hover:text-primary/80", leadClassName);
+  const categoryClassName = "text-foreground transition-colors hover:text-primary";
+  const dot = <span aria-hidden>·</span>;
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 mb-5 text-[13px] leading-none text-muted-foreground font-sans">
+      {leadHref ? (
+        <Link href={leadHref} className={journalClassName}>
+          {lead}
+        </Link>
+      ) : (
+        <span className={journalClassName}>{lead}</span>
+      )}
+      {category ? (
+        <>
+          {dot}
+          {categoryHref ? (
+            <Link href={categoryHref} className={categoryClassName}>
+              {category}
+            </Link>
+          ) : (
+            <span className={categoryClassName}>{category}</span>
+          )}
+        </>
+      ) : null}
+      {date ? (
+        <>
+          {dot}
+          <span className="text-foreground">{date}</span>
+        </>
+      ) : null}
+      {editHref ? (
+        // Своя строка: отступ сверху равен отступу до заголовка.
+        <span className="mt-4 basis-full">
+          <Link
+            href={editHref}
+            className="font-medium text-foreground underline underline-offset-4 decoration-foreground/45 transition-colors hover:text-primary hover:decoration-primary"
+          >
+            Редактировать
+          </Link>
+        </span>
+      ) : null}
+    </div>
+  );
 }
 
 export function ArticleHeader({
@@ -57,56 +124,21 @@ export function ArticleHeader({
   const showMeta =
     Boolean(journalHref || categoryLabel || formattedDate || editHref);
 
-  const journalClassName =
-    "uppercase tracking-wide text-xs font-medium text-primary transition-colors hover:text-primary/80";
-  const categoryClassName = "text-foreground transition-colors hover:text-primary";
-  const dot = <span aria-hidden>·</span>;
-
   return (
     <header className="mb-5 md:mb-6">
-      {/* Журнал · рубрика · дата — одной строкой */}
       {showMeta ? (
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 mb-5 text-[13px] leading-none text-muted-foreground font-sans">
-          {journalHref ? (
-            <Link href={journalHref} className={journalClassName}>
-              {journalLabel}
-            </Link>
-          ) : (
-            <span className={journalClassName}>{journalLabel}</span>
-          )}
-          {categoryLabel ? (
-            <>
-              {dot}
-              {categoryHref ? (
-                <Link href={categoryHref} className={categoryClassName}>
-                  {categoryLabel}
-                </Link>
-              ) : (
-                <span className={categoryClassName}>{categoryLabel}</span>
-              )}
-            </>
-          ) : null}
-          {formattedDate ? (
-            <>
-              {dot}
-              <span className="text-foreground">{formattedDate}</span>
-            </>
-          ) : null}
-          {editHref ? (
-            <Link
-              href={editHref}
-              className="ml-1.5 font-medium text-foreground underline underline-offset-4 decoration-foreground/45 transition-colors hover:text-primary hover:decoration-primary"
-            >
-              Редактировать
-            </Link>
-          ) : null}
-        </div>
+        <PublicationMetaRow
+          lead={journalLabel}
+          leadHref={journalHref}
+          category={categoryLabel}
+          categoryHref={categoryHref}
+          date={formattedDate}
+          editHref={editHref}
+        />
       ) : null}
 
       {/* Title */}
-      <h1
-        className="font-sans font-bold !text-[32px] leading-tight tracking-tight text-foreground mb-4"
-      >
+      <h1 className={cn(SECTION_TITLE_CLASS, "mb-4")}>
         {title}
       </h1>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { LineChart, ListOrdered, FileSearch } from "lucide-react";
+import { LineChart, ListOrdered, FileSearch } from "@/components/icons/solar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SeoPageHeader } from "@/components/admin/seo/primitives/SeoPageHeader";
 import { SeoEmptyState } from "@/components/admin/seo/primitives/SeoEmptyState";

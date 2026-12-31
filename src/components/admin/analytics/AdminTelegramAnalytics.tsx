@@ -14,22 +14,19 @@ const PERIODS: Array<{ value: TelegramAnalyticsPeriod; label: string }> = [
   { value: "30d", label: "30 дней" },
 ];
 
-function Metric({ label, value, note }: {
-  label: string; value: number | string; note?: string;
-}) {
+function Metric({ label, value }: { label: string; value: number | string; note?: string }) {
   return (
-    <div className="min-w-0 rounded-2xl border border-stone-200 bg-white p-4">
-      <p className="text-xs leading-5 text-stone-500">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums text-stone-950">
+    <div className="min-w-0 bg-white px-4 py-3">
+      <p className="text-sm leading-4 text-[#6F675F]">{label}</p>
+      <p className="mt-1 text-lg font-semibold tabular-nums text-[#141210]">
         {typeof value === "number" ? value.toLocaleString("ru-RU") : value}
       </p>
-      {note && <p className="mt-1 text-xs text-stone-500">{note}</p>}
     </div>
   );
 }
 
 function MetricGrid({ children }: { children: React.ReactNode }) {
-  return <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{children}</div>;
+  return <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-[#ECE6DD] bg-[#ECE6DD] xl:grid-cols-4 [&>*:last-child:nth-child(odd)]:col-span-2 xl:[&>*:last-child:nth-child(odd)]:col-span-1">{children}</div>;
 }
 
 function Section({ title, caption, children }: {
@@ -38,7 +35,7 @@ function Section({ title, caption, children }: {
   return (
     <section className="space-y-3">
       <div>
-        <h2 className="text-base font-semibold text-stone-900">{title}</h2>
+        <h2 className="t-section text-stone-900">{title}</h2>
         {caption && <p className="mt-0.5 text-sm text-stone-500">{caption}</p>}
       </div>
       {children}
@@ -131,7 +128,7 @@ function FamilyDashboard({ data }: { data: TelegramFamilyAnalytics }) {
         </p>
         {data.errorCodes.length > 0 && (
           <div className="rounded-2xl border border-stone-200 bg-white p-4">
-            <h3 className="mb-2 text-sm font-medium">Ошибки по кодам</h3>
+            <h3 className="t-card mb-2">Ошибки по кодам</h3>
             {data.errorCodes.map((item) => (
               <div key={item.code} className="flex justify-between gap-3 border-t py-2 text-sm">
                 <span className="break-all font-mono text-stone-600">{item.code}</span>

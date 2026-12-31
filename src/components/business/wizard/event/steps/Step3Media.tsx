@@ -1,5 +1,6 @@
 "use client";
 
+import { GalleryIcon, UploadIcon } from "@/components/icons/solar";
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import {
   Check,
@@ -7,8 +8,7 @@ import {
   ImagePlus,
   Loader2,
   Trash2,
-  Upload,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { uploadMediaFile } from "@/lib/uploads/uploadClient";
 import { toast } from "@/lib/toast";
 import { Input } from "@/components/ui/input";
@@ -16,14 +16,13 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { EventFormData } from "../types";
-import { MediaDropzone, type MediaDropzoneHandle } from "./MediaDropzone";
+import { MediaDropzone } from "./MediaDropzone";
 import { useMediaLibraryPager, type MediaLibraryPage } from "@/components/media/useMediaLibraryPager";
 import { useMediaLibraryScrollSentinel } from "@/components/media/useMediaLibraryScrollSentinel";
 import { MEDIA_PICKER_PAGE_SIZE } from "@/lib/media/mediaPickerConstants";
@@ -75,13 +74,6 @@ type PickerItem = {
   fromEntity?: boolean;
   showImportBadge?: boolean;
   isUsed?: boolean;
-};
-
-type NormalizedMediaImage = {
-  id: string;
-  url: string;
-  thumbnailUrl?: string | null;
-  alt?: string | null;
 };
 
 type ImportedMedia = {
@@ -144,22 +136,11 @@ function getMediaAssetPreviewUrl(asset: {
   return url;
 }
 
-function normalizeMediaImage(asset: PickerItem): NormalizedMediaImage | null {
-  const url = getMediaAssetPreviewUrl(asset);
-  if (!url) return null;
-  return {
-    id: asset.id,
-    url,
-    thumbnailUrl: asset.thumbnailUrl ?? null,
-    alt: asset.alt,
-  };
-}
-
 function ImportBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800",
+        "inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800",
         className,
       )}
     >
@@ -170,7 +151,7 @@ function ImportBadge({ className }: { className?: string }) {
 
 function MediaSourceBadge({ label }: { label: string }) {
   return (
-    <span className="inline-flex items-center rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-700">
+    <span className="inline-flex items-center rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700">
       {label}
     </span>
   );
@@ -294,16 +275,12 @@ export function Step3Media({
   const [coverPreview, setCoverPreview] = useState<string | null>(() =>
     data.coverImage ? getMediaAssetPreviewUrl({ id: data.coverImage }) : null,
   );
-  const [coverPreviewUnavailable, setCoverPreviewUnavailable] = useState(false);
-  const [isUploadingCover, setIsUploadingCover] = useState(false);
-  const [isDraggingCover, setIsDraggingCover] = useState(false);
   const [galleryItems, setGalleryItems] = useState<GalleryItem[]>([]);
   const [isDraggingGallery, setIsDraggingGallery] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [importedMedia, setImportedMedia] = useState<ImportedMedia>({ coverUrl: null, galleryUrls: [] });
   const [mediaStatus, setMediaStatus] = useState<MediaStatus>("empty");
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerMode, setPickerMode] = useState<"cover" | "gallery">("cover");
   const [pickerSelection, setPickerSelection] = useState<Set<string>>(() => new Set());
   const [entityPickerItems, setEntityPickerItems] = useState<PickerItem[]>([]);
   const [entityPickerLoading, setEntityPickerLoading] = useState(false);
@@ -319,7 +296,6 @@ export function Step3Media({
 
   const hasInitialized = useRef(false);
   const pendingGallerySyncRef = useRef<GalleryItem[] | null>(null);
-  const coverDropzoneRef = useRef<MediaDropzoneHandle | null>(null);
   const UPLOAD_TIMEOUT_MS = 120_000;
 
   function withUploadTimeout<T>(p: Promise<T>, label: string): Promise<T> {
@@ -362,10 +338,6 @@ export function Step3Media({
       setCoverPreview(null);
     }
   }, [data.coverImage, coverPreview]);
-
-  useEffect(() => {
-    setCoverPreviewUnavailable(false);
-  }, [coverPreview, data.coverImage]);
 
   useEffect(() => {
     setIsMounted(true);
@@ -465,7 +437,6 @@ export function Step3Media({
     onChange({ coverImage: primary, gallery });
     const primaryItem = items.find((item) => item.status === "done" && item.id === primary);
     setCoverPreview(primaryItem?.url ?? (primary ? getMediaAssetPreviewUrl({ id: primary }) : null));
-    setCoverPreviewUnavailable(false);
   }, [onChange]);
 
   // Never call parent onChange inside a setState updater — React may re-run
@@ -568,8 +539,16 @@ export function Step3Media({
     rootRef: pickerScrollRef,
   });
 
-  const openPicker = (mode: "cover" | "gallery") => {
-    setPickerMode(mode);
+  // Only photos that are not on the event yet: nothing to explain or disable.
+  const availableItems = useMemo(() => {
+    const added = new Set(galleryItems.map((item) => item.id));
+    return pickerItems.flatMap((item) => {
+      const url = added.has(item.id) ? "" : getMediaAssetPreviewUrl(item);
+      return url ? [{ ...item, url }] : [];
+    });
+  }, [pickerItems, galleryItems]);
+
+  const openPicker = () => {
     setPickerSelection(new Set());
     setPickerOpen(true);
     void loadEntityMedia();
@@ -578,58 +557,28 @@ export function Step3Media({
     });
   };
 
-  const togglePickerSelection = (item: PickerItem) => {
-    if (!normalizeMediaImage(item)) return;
-    if (pickerMode === "cover") {
-      setPickerSelection(new Set([item.id]));
-      return;
-    }
-
+  const togglePickerSelection = (id: string) => {
     setPickerSelection((prev) => {
       const next = new Set(prev);
-      if (next.has(item.id)) next.delete(item.id);
-      else next.add(item.id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   };
 
   const applyPickerSelection = () => {
-    const selectedItems = pickerItems
-      .filter((item) => pickerSelection.has(item.id))
-      .map((item) => ({ raw: item, normalized: normalizeMediaImage(item) }))
-      .filter((item): item is { raw: PickerItem; normalized: NormalizedMediaImage } => item.normalized !== null);
-    if (selectedItems.length === 0) {
-      toast.message("Выберите изображение");
+    const selected = availableItems.filter((item) => pickerSelection.has(item.id));
+    if (selected.length === 0) return;
+    const free = MAX_IMAGE_FILES - galleryItems.length;
+    if (selected.length > free) {
+      toast.error(`Можно добавить не больше ${MAX_IMAGE_FILES} изображений`);
       return;
     }
-
-    if (pickerMode === "cover") {
-      const first = selectedItems[0];
-      commitGalleryItems((prev) => {
-        const nextItem: GalleryItem = { id: first.raw.id, url: first.normalized.url, status: "done" };
-        return [nextItem, ...prev.filter((item) => item.id !== first.raw.id)];
-      });
-      setCoverPreview(first.normalized.url);
-      setCoverPreviewUnavailable(false);
-      setPickerOpen(false);
-      toast.success("Главное изображение выбрано");
-      return;
-    }
-
     commitGalleryItems((prev) => [
       ...prev,
-      ...selectedItems
-        .filter((item) => !prev.some((row) => row.id === item.raw.id))
-        .map((item) => ({
-          id: item.raw.id,
-          url: item.normalized.url,
-          status: "done" as const,
-        })),
+      ...selected.map((item) => ({ id: item.id, url: item.url, status: "done" as const })),
     ]);
     setPickerOpen(false);
-    toast.success(
-      selectedItems.length === 1 ? "Изображение добавлено" : `Добавлено изображений: ${selectedItems.length}`,
-    );
   };
 
   const applyImportedCover = async (url: string) => {
@@ -637,7 +586,6 @@ export function Step3Media({
     try {
       const cover = await importRemoteImage(url);
       setCoverPreview(cover.publicUrl);
-      setCoverPreviewUnavailable(false);
       setImportedAssetSourceById((prev) => ({ ...prev, [cover.mediaId]: cover.sourceUrl }));
       setImportedMediaIdBySourceUrl((prev) => ({ ...prev, [cover.sourceUrl]: cover.mediaId }));
       setChosenImportedCoverUrl(url);
@@ -707,35 +655,6 @@ export function Step3Media({
     }
   };
 
-  const handleCoverFilesSelect = async (files: File[]) => {
-    const file = files[0];
-    if (!file) return;
-    if (!validateUploadMimeType(file)) {
-      toast.error("Пожалуйста, выберите изображение");
-      return;
-    }
-    if (file.size > MAX_IMAGE_FILE_SIZE_MB * 1024 * 1024) {
-      toast.error(getFileTooLargeMessage());
-      return;
-    }
-
-    setIsUploadingCover(true);
-    try {
-      const uploadedImage = await withUploadTimeout(uploadEventMediaFile(file), "Обложка");
-      if (!uploadedImage) throw new Error("Failed to upload image");
-
-      setCoverPreview(uploadedImage.url);
-      setCoverPreviewUnavailable(false);
-      onChange({ coverImage: uploadedImage.id });
-      toast.success("Обложка загружена");
-    } catch (error) {
-      console.error("Cover upload error:", error);
-      toast.error(error instanceof Error ? error.message : "Ошибка загрузки обложки");
-    } finally {
-      setIsUploadingCover(false);
-    }
-  };
-
   const handleGalleryFilesSelect = async (files: FileList | File[]) => {
     const fileArray = Array.from(files);
     const remainingSlots = Math.max(0, MAX_IMAGE_FILES - galleryItems.length);
@@ -793,25 +712,6 @@ export function Step3Media({
     }
   };
 
-  const handleCoverRemove = () => {
-    if (!isEditable) return;
-    if (data.coverImage || coverPreview) {
-      if (data.coverImage && importedAssetSourceById[data.coverImage]) {
-        const sourceUrl = importedAssetSourceById[data.coverImage];
-        setChosenImportedCoverUrl((prev) => (prev === sourceUrl ? null : prev));
-        setImportedAssetSourceById((prev) => {
-          const next = { ...prev };
-          delete next[data.coverImage!];
-          return next;
-        });
-      }
-      setCoverPreview(null);
-      setCoverPreviewUnavailable(false);
-      onChange({ coverImage: null });
-      return;
-    }
-  };
-
   const handleGalleryRemove = (imageId: string) => {
     if (!isEditable) return;
     const sourceUrl = importedAssetSourceById[imageId];
@@ -831,8 +731,8 @@ export function Step3Media({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="mb-2 text-xl font-semibold">Медиа</h2>
-        <p className="text-[12px] text-muted-foreground">
+        <h2 className="t-section mb-2">Медиа</h2>
+        <p className="text-xs text-muted-foreground">
           Сначала выберите подходящее изображение из источника, затем при необходимости замените его.
         </p>
       </div>
@@ -852,11 +752,11 @@ export function Step3Media({
                 <div className="flex min-h-[220px] flex-col justify-between gap-4">
                   <div className="space-y-2">
                     <p className="text-sm font-medium text-sky-950">Загружаем изображение из источника</p>
-                    <p className="text-[12px] text-sky-900/75">
+                    <p className="text-xs text-sky-900/75">
                       Это может занять несколько секунд. Изображение появится автоматически.
                     </p>
                   </div>
-                  <div className="inline-flex w-fit items-center gap-2 rounded-full bg-sky-100 px-3 py-1 text-[12px] font-medium text-sky-800">
+                  <div className="inline-flex w-fit items-center gap-2 rounded-full bg-sky-100 px-3 py-1 text-xs font-medium text-sky-800">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     Загружаем...
                   </div>
@@ -877,10 +777,10 @@ export function Step3Media({
                 <div className="flex min-h-[220px] flex-col justify-between gap-4">
                   <div className="space-y-2">
                     <p className="text-sm font-medium text-sky-950">Постер найден в источнике</p>
-                    <p className="text-[12px] text-sky-900/75">
+                    <p className="text-xs text-sky-900/75">
                       Это изображение можно сразу использовать как главное фото события.
                     </p>
-                    <p className="text-[12px] text-sky-900/60">
+                    <p className="text-xs text-sky-900/60">
                       При применении изображение будет сохранено в медиатеку.
                     </p>
                   </div>
@@ -896,7 +796,7 @@ export function Step3Media({
                     </Button>
                   </div>
                   {chosenImportedCoverUrl === importedCoverCandidateUrl ? (
-                    <div className="inline-flex w-fit items-center gap-2 rounded-full bg-emerald-100 px-3 py-1 text-[12px] font-medium text-emerald-800">
+                    <div className="inline-flex w-fit items-center gap-2 rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-800">
                       <Check className="h-3.5 w-3.5" />
                       Главное фото выбрано из источника
                     </div>
@@ -912,7 +812,7 @@ export function Step3Media({
                 </div>
                 <div className="flex min-h-[220px] flex-col justify-center gap-2">
                   <p className="text-sm font-medium text-sky-950">Изображение не найдено</p>
-                  <p className="text-[12px] text-sky-900/75">
+                  <p className="text-xs text-sky-900/75">
                     Вы можете загрузить изображение вручную или выбрать из медиатеки.
                   </p>
                 </div>
@@ -928,7 +828,7 @@ export function Step3Media({
             <h3 className="text-sm font-semibold text-sky-950">Дополнительные изображения из источника</h3>
             <ImportBadge />
           </div>
-          <p className="mb-4 text-[12px] text-sky-900/75">
+          <p className="mb-4 text-xs text-sky-900/75">
             Изображения найдены в источнике. Их можно добавить в галерею в один клик.
           </p>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
@@ -977,134 +877,11 @@ export function Step3Media({
         </div>
       ) : null}
 
-      <div className="hidden" aria-hidden="true">
-        <h3 className="mb-2 text-sm font-medium">
-          Главное изображение <span className="text-red-500">*</span>
-        </h3>
-        <p className="mb-3 text-[12px] text-muted-foreground">Выберите обложку из источника, медиатеки или загрузите новый файл.</p>
-
-        <MediaDropzone
-          ref={coverDropzoneRef}
-          selectionMode="cover"
-          isEditable={isEditable}
-          isBusy={isUploadingCover}
-          isDragging={isDraggingCover}
-          onDraggingChange={setIsDraggingCover}
-          onFilesSelected={handleCoverFilesSelect}
-        >
-          {({ openFilePicker }) =>
-            isUploadingCover ? (
-              <div className="space-y-3">
-                <Loader2 className="mx-auto h-12 w-12 animate-spin text-primary" />
-                <p className="text-sm text-gray-600">Загрузка...</p>
-              </div>
-            ) : coverPreview || data.coverImage ? (
-              <div className="space-y-4">
-                <div className="relative inline-block">
-                  {(() => {
-                    const previewUrl =
-                      coverPreview || (data.coverImage ? getMediaAssetPreviewUrl({ id: data.coverImage }) : "");
-
-                    if (!previewUrl || coverPreviewUnavailable) {
-                      return (
-                        <div className="mx-auto flex h-40 w-40 flex-col items-center justify-center rounded-lg border-2 border-dashed border-amber-300 bg-amber-50 p-4 text-center">
-                          <p className="text-xs font-medium text-amber-900">
-                            Изображение недоступно
-                          </p>
-                          <p className="mt-1 text-[10px] text-amber-700">
-                            Выберите другое изображение из медиатеки или загрузите новый файл.
-                          </p>
-                        </div>
-                      );
-                    }
-
-                    return (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={previewUrl}
-                        alt="Cover preview"
-                        className="mx-auto h-40 w-40 rounded-lg object-cover"
-                        onError={() => {
-                          console.error("[EventWizardMedia] Cover image failed to load", {
-                            src: previewUrl,
-                            coverPreview,
-                            coverImage: data.coverImage,
-                          });
-                          setCoverPreviewUnavailable(true);
-                        }}
-                      />
-                    );
-                  })()}
-                  {isEditable ? (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleCoverRemove();
-                      }}
-                      className="absolute -right-2 -top-2 rounded-full bg-red-600 p-1 text-white hover:bg-red-700"
-                      type="button"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  ) : null}
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Button type="button" size="sm" variant="outline" disabled={!isEditable} onClick={(e) => {
-                    e.stopPropagation();
-                    openPicker("cover");
-                  }}>
-                    Выбрать из медиатеки
-                  </Button>
-                  <Button type="button" size="sm" variant="secondary" disabled={!isEditable} onClick={(e) => {
-                    e.stopPropagation();
-                    openFilePicker();
-                  }}>
-                    Загрузить новое
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="text-destructive hover:text-destructive"
-                    disabled={!isEditable}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleCoverRemove();
-                    }}
-                  >
-                    Удалить
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <Upload className="mx-auto h-12 w-12 text-gray-400" />
-                <p className="text-[12px] text-gray-600">Выберите главное изображение из медиатеки или загрузите файл</p>
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Button type="button" size="sm" variant="outline" disabled={!isEditable} onClick={(e) => {
-                    e.stopPropagation();
-                    openPicker("cover");
-                  }}>
-                    Выбрать из медиатеки
-                  </Button>
-                  <Button variant="business" type="button" size="sm" disabled={!isEditable} onClick={(e) => {
-                    e.stopPropagation();
-                    openFilePicker();
-                  }}>
-                    Загрузить файл
-                  </Button>
-                </div>
-              </div>
-            )
-          }
-        </MediaDropzone>
-      </div>
-
       <div>
         <h3 className="mb-2 text-sm font-medium">
           Фото события <span className="text-red-500">*</span>
         </h3>
-        <p className="mb-3 text-[12px] text-muted-foreground">
+        <p className="mb-3 text-xs text-muted-foreground">
           Первое фото используется как главное изображение и обложка. Перетащите другое фото на первое место, чтобы сменить обложку.
         </p>
 
@@ -1120,18 +897,20 @@ export function Step3Media({
             {({ openFilePicker }) => (
               <div className="space-y-4">
                 <ImagePlus className="mx-auto h-10 w-10 text-muted-foreground" />
-                <p className="text-[12px] text-gray-600">Шаг не будет пустым: можно взять изображения из медиатеки или загрузить файлы</p>
+                <p className="text-xs text-gray-600">Шаг не будет пустым: можно взять изображения из медиатеки или загрузить файлы</p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Button type="button" size="sm" variant="outline" disabled={!isEditable} onClick={(e) => {
+                  <Button type="button" className="h-11 px-5" variant="outline" disabled={!isEditable} onClick={(e) => {
                     e.stopPropagation();
-                    openPicker("gallery");
+                    openPicker();
                   }}>
+                    <GalleryIcon aria-hidden className="size-5" />
                     Выбрать из медиатеки
                   </Button>
-                  <Button variant="business" type="button" size="sm" disabled={!isEditable} onClick={(e) => {
+                  <Button variant="business" type="button" className="h-11 px-5" disabled={!isEditable} onClick={(e) => {
                     e.stopPropagation();
                     openFilePicker();
                   }}>
+                    <UploadIcon aria-hidden className="size-5" />
                     Загрузить файл
                   </Button>
                 </div>
@@ -1179,18 +958,20 @@ export function Step3Media({
           >
             {({ openFilePicker }) => (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-[12px] text-muted-foreground">Добавьте ещё фото или перетащите их сюда.</p>
+                <p className="text-xs text-muted-foreground">Добавьте ещё фото или перетащите их сюда.</p>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="outline" disabled={!isEditable} onClick={(e) => {
+                  <Button type="button" className="h-11 px-5" variant="outline" disabled={!isEditable} onClick={(e) => {
                     e.stopPropagation();
-                    openPicker("gallery");
+                    openPicker();
                   }}>
+                    <GalleryIcon aria-hidden className="size-5" />
                     Из медиатеки
                   </Button>
-                  <Button variant="business" type="button" size="sm" disabled={!isEditable} onClick={(e) => {
+                  <Button variant="business" type="button" className="h-11 px-5" disabled={!isEditable} onClick={(e) => {
                     e.stopPropagation();
                     openFilePicker();
                   }}>
+                    <UploadIcon aria-hidden className="size-5" />
                     Загрузить фото
                   </Button>
                 </div>
@@ -1209,75 +990,48 @@ export function Step3Media({
           onChange={(e) => onChange({ reelsUrl: e.target.value })}
           placeholder="https://youtube.com/... или https://instagram.com/..."
           disabled={!isEditable}
-          className="!text-[13px]"
+          className="!text-sm"
         />
-        <p className="mt-2 text-[12px] text-muted-foreground">Поддерживаются Instagram Reel/Post и YouTube watch, Shorts или embed. Ссылка добавляется только вручную.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Поддерживаются Instagram Reel/Post и YouTube watch, Shorts или embed. Ссылка добавляется только вручную.</p>
       </div>
 
-      <Dialog
-        open={pickerOpen}
-        onOpenChange={(open) => {
-          setPickerOpen(open);
-          if (!open) setPickerSelection(new Set());
-        }}
-      >
-        <DialogContent mobileSheet={false} className="flex max-h-[85vh] max-w-3xl flex-col gap-0 overflow-hidden p-0">
-          <DialogHeader className="px-6 pb-2 pt-6">
-            <DialogTitle>Выбрать фото события</DialogTitle>
-            <DialogDescription>
-              В этом окне объединены изображения из внутренней медиатеки и уже связанных с событием media assets.
-            </DialogDescription>
+      <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
+        <DialogContent className="flex max-h-[85dvh] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+          <DialogHeader className="px-5 pb-3 pt-5 text-left">
+            <DialogTitle>Фото из медиатеки</DialogTitle>
           </DialogHeader>
-          <div ref={pickerScrollRef} className="min-h-[220px] flex-1 overflow-y-auto px-6 pb-2">
+          <div ref={pickerScrollRef} className="min-h-[220px] flex-1 overflow-y-auto px-5 pb-4 pt-1">
             {pickerLoading ? (
               <div className="flex justify-center py-12">
                 <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
               </div>
-            ) : pickerItems.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                В медиатеке пока нет изображений. Загрузите файл и вернитесь к выбору.
+            ) : availableItems.length === 0 && !generalPager.hasMore ? (
+              <p className="py-12 text-center text-sm text-muted-foreground">
+                Новых фото здесь нет. Загрузите их с устройства.
               </p>
             ) : (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {pickerItems.map((item) => {
+                {availableItems.map((item) => {
                   const selected = pickerSelection.has(item.id);
-                  const normalized = normalizeMediaImage(item);
-                  const currentFieldIds = new Set(mergePrimaryWithGallery(data.coverImage, data.gallery));
-                  const selectedInCurrentField = currentFieldIds.has(item.id);
-                  const usedElsewhere = !selectedInCurrentField && (item.isUsed === true || item.fromEntity === true);
-                  const interactive = Boolean(normalized) && !selectedInCurrentField;
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      disabled={!interactive}
+                      aria-pressed={selected}
+                      aria-label={item.alt || item.title || "Фото"}
                       className={cn(
-                        "group relative aspect-square overflow-hidden rounded-lg border bg-muted focus:outline-none focus:ring-2 focus:ring-primary",
-                        usedElsewhere || selectedInCurrentField ? "border-brand" : "border-border",
-                        selected && interactive && "ring-2 ring-primary ring-offset-2",
-                        !interactive && "cursor-not-allowed opacity-40",
+                        "relative aspect-square overflow-hidden rounded-xl bg-muted outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                        selected && "ring-2 ring-primary ring-offset-2",
                       )}
-                      onClick={() => togglePickerSelection(item)}
+                      onClick={() => togglePickerSelection(item.id)}
                     >
-                      {normalized ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={normalized.url} alt={normalized.alt ?? ""} className="h-full w-full object-cover transition group-hover:opacity-90" />
-                      ) : null}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={item.url} alt="" className="h-full w-full object-cover" />
                       {selected ? (
-                        <div className="absolute inset-0 flex items-center justify-center bg-primary/20">
-                          <Check className="h-8 w-8 text-primary" />
-                        </div>
-                      ) : null}
-                      {selectedInCurrentField || usedElsewhere ? (
-                        <span className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-full bg-brand px-2 py-1 text-[11px] font-medium text-white shadow-sm">
-                          <Check className="h-3.5 w-3.5" />
-                          {selectedInCurrentField ? "Уже выбрано" : "Используется"}
+                        <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white">
+                          <Check className="h-4 w-4" />
                         </span>
                       ) : null}
-                      <div className="absolute inset-x-0 bottom-0 flex flex-wrap gap-1 bg-gradient-to-t from-black/60 to-transparent p-1.5">
-                        {item.fromEntity ? <MediaSourceBadge label="Используется" /> : null}
-                        {item.showImportBadge ? <ImportBadge /> : null}
-                      </div>
                     </button>
                   );
                 })}
@@ -1289,12 +1043,15 @@ export function Step3Media({
               </div>
             ) : null}
           </div>
-          <DialogFooter className="border-t px-6 py-4">
-            <Button type="button" variant="ghost" onClick={() => setPickerOpen(false)}>
-              Отмена
-            </Button>
-            <Button variant="business" type="button" onClick={applyPickerSelection} disabled={pickerSelection.size === 0}>
-              Добавить выбранные
+          <DialogFooter className="px-5 pb-5 pt-2">
+            <Button
+              variant="business"
+              type="button"
+              className="w-full"
+              onClick={applyPickerSelection}
+              disabled={pickerSelection.size === 0}
+            >
+              {pickerSelection.size > 1 ? `Добавить ${pickerSelection.size}` : "Добавить"}
             </Button>
           </DialogFooter>
         </DialogContent>

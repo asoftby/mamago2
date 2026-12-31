@@ -7,7 +7,7 @@ import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import Underline from "@tiptap/extension-underline";
 import { useEffect, type CSSProperties } from "react";
-import { Bold, Italic, Link2, List, ListOrdered, Redo, Underline as UnderlineIcon, Undo } from "lucide-react";
+import { Bold, Italic, Link2, List, ListOrdered, Redo, Underline as UnderlineIcon, Undo } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 interface RichTextEditorProps {

@@ -2,7 +2,7 @@
 export function StepHeading({ title, lead }: { title: string; lead?: React.ReactNode }) {
   return (
     <header>
-      <h1 className="m-0 text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">{title}</h1>
+      <h1 className="m-0 t-page text-[#141210]">{title}</h1>
       {lead && <p className="mt-2.5 max-w-[520px] text-[16px] leading-[1.45] text-[#5C544B]">{lead}</p>}
     </header>
   );
