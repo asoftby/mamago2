@@ -2,7 +2,7 @@
 
 import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import Link from "next/link";
-import { CalendarDays, Heart } from "lucide-react";
+import { CalendarDays, Heart } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { PublicationMediaColumn } from "@/components/media/PublicationMediaColumn";
 import { mapOfferPageMedia } from "@/lib/media/mapOfferPageMedia";

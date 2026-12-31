@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import Script from "next/script";
 
 const EMBED_SCRIPT_SRC = "https://www.instagram.com/embed.js";

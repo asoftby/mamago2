@@ -8,7 +8,7 @@ import {
   DollarSign,
   TrendingUp,
   Users,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { formatPrice } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";

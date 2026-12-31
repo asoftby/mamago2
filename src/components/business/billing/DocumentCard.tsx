@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Download } from "lucide-react";
+import { FileText, Download } from "@/components/icons/solar";
 import type { Invoice, Act } from "@/types/billing";
 import { getInvoiceStatusLabel, getActStatusLabel } from "@/types/billing";
 

@@ -12,7 +12,7 @@ import {
   StickyNote,
   Stethoscope,
   type LucideProps,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import {

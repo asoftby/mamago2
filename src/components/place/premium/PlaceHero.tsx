@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, Clock, Edit3, MapPin, MoreHorizontal, Star } from "lucide-react";
+import { ArrowLeft, ChevronRight, Clock, Edit3, MapPin, MoreHorizontal, Star } from "@/components/icons/solar";
 import { useBackLink } from "@/components/ui/back-button";
 import Link from "next/link";
 import Image from "next/image";

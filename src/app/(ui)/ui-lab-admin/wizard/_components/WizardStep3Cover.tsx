@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ImagePlus, Trash2, RefreshCw } from "lucide-react";
+import { ImagePlus, Trash2, RefreshCw } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 

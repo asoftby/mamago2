@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, createRef, useRef } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { InternationalPhoneInput } from "@/components/phone/InternationalPhoneInput";
 import { sameOriginUrl } from "@/lib/client/sameOriginUrl";

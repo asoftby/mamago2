@@ -1,5 +1,8 @@
 "use client";
 
+import { BookedStateLink } from "@/components/request/BookedState";
+import { pickDisplayedBooking, toBookedState, type BookedState, type OwnEventBooking } from "@/lib/event/ownEventBooking";
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import "@/styles/event-page.css";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -17,7 +20,8 @@ import { OfferPlace } from "./OfferPlace";
 import { OfferPromoCta } from "./OfferPromoCta";
 import { CampShiftBookingOverlay } from "./CampShiftBookingOverlay";
 import { ClassBookingOverlay } from "./ClassBookingOverlay";
-import { ClassGroupsSection } from "./class-card/ClassGroupsSection";
+import { ClassDecision } from "./class-card/ClassDecision";
+import type { ClassSlot } from "@/lib/offers/classUpcoming";
 import { ClassRequestOverlay } from "./class-card/ClassRequestOverlay";
 import { Button } from "@/components/ui/button";
 import type { ClassCard, ClassCardGroup } from "@/lib/offers/classCard";
@@ -146,6 +150,7 @@ export function OfferPageView({
   const [classBookingOpen, setClassBookingOpen] = useState(false);
   const [classRequestOpen, setClassRequestOpen] = useState(false);
   const [classBookingGroupId, setClassBookingGroupId] = useState<string | null>(null);
+  const [classSlot, setClassSlot] = useState<ClassSlot | null>(null);
   const [classFormOpen, setClassFormOpen] = useState(false);
   const takesClassRequests = classCard?.action === "REQUEST";
   const router = useRouter();
@@ -162,12 +167,18 @@ export function OfferPageView({
   const [inBirthdaySaved, setInBirthdaySaved] = useState(false);
   const [callModalOpen, setCallModalOpen] = useState(false);
 
+  // Свои заявки и диалог по этому предложению: приходят тем же запросом, что и «В план».
+  const [ownBookings, setOwnBookings] = useState<OwnEventBooking[]>([]);
+  const [threadId, setThreadId] = useState<string | null>(null);
+
   const loadIdeaStatus = useCallback(async () => {
     if (!shouldFetchOwnSaveStatus(isAuthenticated)) {
       setIsIdeaSaved(false);
       setInBirthdaySaved(false);
       setLocalSave(null);
       setPlanItemId(null);
+      setOwnBookings([]);
+      setThreadId(null);
       return;
     }
     try {
@@ -178,6 +189,8 @@ export function OfferPageView({
       const json = await res.json();
       setIsIdeaSaved(Boolean(json.isIdea));
       setInBirthdaySaved(Boolean(json.inBirthday));
+      setOwnBookings(Array.isArray(json.ownBookings) ? json.ownBookings : []);
+      setThreadId(typeof json.threadId === "string" ? json.threadId : null);
       setPlanItemId(typeof json.planItemId === "string" ? json.planItemId : null);
       setLocalSave(json.inPlan ? { kind: "plan", dateISO: json.planDate ?? null } : null);
     } catch {
@@ -452,6 +465,14 @@ export function OfferPageView({
   const actionData = hasReachablePrimaryAction || data.hasPrimaryAction === false
     ? data : { ...data, hasPrimaryAction: false };
 
+  const [messageOpen, setMessageOpen] = useState(false);
+  const requestWindowOpen = classBookingOpen || classFormOpen || classRequestOpen || messageOpen || Boolean(bookingShift);
+  const requestWindowWasOpen = useRef(false);
+  useEffect(() => {
+    if (requestWindowWasOpen.current && !requestWindowOpen) queueMicrotask(() => { void loadIdeaStatus(); });
+    requestWindowWasOpen.current = requestWindowOpen;
+  }, [requestWindowOpen, loadIdeaStatus]);
+
   const isSaved = isIdeaSaved || Boolean(localSave) || inBirthdaySaved;
   useRegisterHeaderSaveAction(isSaved, handleSave, data.title, { entityNoun: "предложением" });
   const isPlanSaved = localSave?.kind === "plan";
@@ -463,13 +484,21 @@ export function OfferPageView({
         publicationRef={{ publicationType: "OFFER", offerId: direct.offerId }}
         publicationTitle={direct.publicationTitle}
         brandName={direct.brandName}
+        open={messageOpen}
+        onOpenChange={setMessageOpen}
         className="flex h-14 w-full items-center justify-center gap-2 rounded-full border border-[rgba(20,18,16,0.18)] bg-transparent text-[15px] font-semibold text-[#141210] transition-colors hover:border-[#141210]"
       >
         Отправить заявку
       </DirectRequestCta>
     ) : null;
   const isPublicPage = presentation === "public";
-  const renderGroupCta = (group: ClassCardGroup | null) => hasReachablePrimaryAction ? (
+  const ownBooking = pickDisplayedBooking(ownBookings, new Date());
+  // Праздник оформляется в конструкторе — там статус свой.
+  const booked: BookedState | null = partyHref ? null
+    : ownBooking ? toBookedState(ownBooking)
+    : threadId ? { text: "Заявка отправлена — ждём ответа", shortText: "Заявка отправлена", href: `/me/direct/${threadId}` }
+    : null;
+  const renderGroupCta = (group: ClassCardGroup | null) => booked ? <BookedStateLink state={booked} className="w-full" /> : hasReachablePrimaryAction ? (
     <Button type="button" className="rounded-full" onClick={() => {
       setClassBookingGroupId(group?.id || null);
       handlePrimary();
@@ -507,9 +536,13 @@ export function OfferPageView({
             onSaveShift={openSaveForShift}
             onItemCta={handleItemCta}
             classGroupsSlot={classCard && classCard.groups.length > 0
-              ? <ClassGroupsSection card={classCard} renderCta={renderGroupCta} /> : undefined}
+              ? <ClassDecision card={classCard} groupId={classBookingGroupId} onGroupChange={setClassBookingGroupId}
+                  slot={classSlot} onSlotChange={setClassSlot} renderCta={renderGroupCta} /> : undefined}
+            classPricesShown={Boolean(classCard?.groups.length) &&
+              classCard!.groups.every((group) => group.tariffs.length > 0 || Boolean(group.priceFrom))}
             ctaRef={ctaRef}
-            directSlot={directSlot}
+            directSlot={booked ? null : directSlot}
+            booked={booked}
             ownerEditSlot={canEditOffer ? <OwnerOfferEditDropdown offerId={data.id} offerType={data.offerType} productType={data.productType} /> : undefined}
             afterAbout={<>
               {placeBlock}
@@ -536,7 +569,7 @@ export function OfferPageView({
 
             {data.openingHours && (
               <section aria-label="Режим работы предложения" className="border-y border-gray-200 py-5">
-                <h2 className="mb-3 text-lg font-semibold">Режим работы</h2>
+                <h2 className={`mb-3 ${BLOCK_HEADING}`}>Режим работы</h2>
                 <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-700">
                   {data.openingHours.lines.map((line) => <span key={line}>{line}</span>)}
                 </div>
@@ -579,7 +612,7 @@ export function OfferPageView({
           <RelatedOffersCarousel offers={otherOffers} citySlug={data.citySlug} />
         )}
 
-        {hasReachablePrimaryAction && data.promoCta && <OfferPromoCta {...data.promoCta} onPrimary={handlePrimary} />}
+        {hasReachablePrimaryAction && !booked && data.promoCta && <OfferPromoCta {...data.promoCta} onPrimary={handlePrimary} />}
         </OfferSupportingContentContainer>}
       </PageContainer>
 
@@ -591,7 +624,8 @@ export function OfferPageView({
         primaryHref={!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL"
           ? data.resolvedCta.externalTarget?.href : undefined}
         priceSuffix={stickyPriceSuffix}
-        hasPurchaseUrl={hasReachablePrimaryAction}
+        hasPurchaseUrl={hasReachablePrimaryAction && !booked}
+        bookedState={booked}
         onPrimary={handleStickyPrimary}
         isPrimaryLoading={isPrimaryLoading}
         onPlan={handleSave}
@@ -610,7 +644,7 @@ export function OfferPageView({
       )}
       <ClassBookingOverlay
         open={classBookingOpen}
-        onOpenChange={(open) => { setClassBookingOpen(open); if (!open) setClassBookingGroupId(null); }}
+        onOpenChange={setClassBookingOpen}
         initialGroupId={classBookingGroupId ?? undefined}
         offerId={data.id}
         offerTitle={data.title}
@@ -621,9 +655,10 @@ export function OfferPageView({
       {classCard && takesClassRequests ? (
         <ClassRequestOverlay
           open={classFormOpen}
-          onOpenChange={(open) => { setClassFormOpen(open); if (!open) setClassBookingGroupId(null); }}
+          onOpenChange={setClassFormOpen}
           card={classCard}
           groupId={classBookingGroupId}
+          slot={classSlot}
         />
       ) : null}
 
@@ -679,5 +714,5 @@ function OfferSectionNote({ text }: { text?: string }) {
 }
 
 function OfferSupportingContentContainer({ publicPage, children }: { publicPage: boolean; children: React.ReactNode }) {
-  return publicPage ? <Container className="space-y-14 py-14 md:space-y-16 md:py-16">{children}</Container> : <>{children}</>;
+  return publicPage ? <Container className="space-y-9 pb-9">{children}</Container> : <>{children}</>;
 }

@@ -1,9 +1,11 @@
 "use client";
 
 import { ActivityTicketCard, type ActivityTicketSource } from "./ActivityTicketCard";
+import { HEADING } from "@/components/activity/sheetUi";
+import { ModalBackButton } from "@/components/ui/modal-close-button";
 import { CollectionCover } from "@/components/ideas/CollectionCover";
 import * as React from "react";
-import { ArrowLeftIcon, CheckIcon, PlusIcon } from "@/components/icons/solar";
+import { CheckIcon, PlusIcon } from "@/components/icons/solar";
 import { SETTINGS_ERROR, SETTINGS_HINT, SETTINGS_INPUT, SETTINGS_LABEL } from "@/components/settings/settingsUi";
 import type { IdeaCollectionSelection, IdeaCollectionTarget } from "@/features/save/persistIdeaCollectionSelection";
 
@@ -82,16 +84,13 @@ export function IdeaCollectionStep({ title, ticket, isIdea, target, onBack, onRe
   const row = "flex min-h-[68px] w-full items-center gap-4 rounded-2xl text-left";
 
   return (
-    <div className="max-h-[85dvh] overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 text-[#141210]" aria-label="Выбор коллекции">
+    <div className="max-h-[85dvh] overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 text-[#141210]" aria-label="Выбор коллекции">
       {/* Стрелка назад и заголовок в одной строке, крестик окна — справа. */}
-      <div className="flex items-center gap-3 pr-12">
+      <div className="flex items-center gap-3">
         {onBack && (
-          <button type="button" onClick={onBack} aria-label="Назад"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]">
-            <ArrowLeftIcon className="h-5 w-5" />
-          </button>
+          <ModalBackButton onClick={onBack} />
         )}
-        <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.025em]">Куда сохранить?</h2>
+        <h2 className={HEADING}>Куда сохранить?</h2>
       </div>
       <div className="mt-4">
         <ActivityTicketCard source={ticket ?? { title }} />

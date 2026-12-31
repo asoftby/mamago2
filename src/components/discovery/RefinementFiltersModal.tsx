@@ -100,7 +100,7 @@ export function RefinementFiltersModal() {
         size="touch"
         className="shrink-0"
       />
-      <h2 className="flex-1 text-center text-[17px] font-semibold text-[#141210]">Фильтры</h2>
+      <h2 className="t-window flex-1 text-center text-[#141210]">Фильтры</h2>
       <span aria-hidden className="w-11" />
     </div>
   );

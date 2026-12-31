@@ -32,7 +32,7 @@ function CountBadge({ count, active }: { count: number; active: boolean }) {
   return (
     <span
       className={cn(
-        "rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none",
+        "rounded-full px-1.5 py-0.5 text-xs font-bold leading-none",
         active ? "bg-white/20 text-white" : "bg-stone-100 text-stone-600",
       )}
     >

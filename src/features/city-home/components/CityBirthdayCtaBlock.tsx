@@ -23,7 +23,7 @@ export function CityBirthdayCtaBlock({
         </h2>
         <Link
           href={href}
-          className="inline-flex h-11 shrink-0 items-center justify-center rounded-full bg-primary px-5 text-[15px] font-semibold text-white"
+          className="inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-primary px-5 text-[15px] font-semibold text-white"
         >
           Собрать праздник
         </Link>

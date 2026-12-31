@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findPath, findStopWord, hasContacts, sortComments, type Comment } from "./model";
+import { findPath, findStopWord, hasContacts, questionExample, sortComments, type Comment } from "./model";
 
 const c = (id: string, over: Partial<Comment> = {}): Comment => ({
   id, name: "А Б", time: "1 дн.", text: id, hearts: 0, status: "published", replies: [], ...over,
@@ -23,4 +23,11 @@ test("телефоны, ссылки и стоп-слова", () => {
   assert.ok(!hasContacts("Нам было 2 и 3 месяца"));
   assert.equal(findStopWord("тут и д и о т ы на кассе", ["идиот"]), "идиот");
   assert.equal(findStopWord("всё хорошо", ["идиот"]), undefined);
+});
+
+test("пример вопроса под тему страницы", () => {
+  assert.equal(questionExample("publication", "Как провести зимние выходные Для родителей"), "куда пойти, если на улице холодно?");
+  assert.equal(questionExample("place", "Лагерь «Сосны»"), "что взять ребёнку с собой на смену?");
+  assert.equal(questionExample("publication", "Персонажи и сезоны"), "а вы уже пробовали?");
+  assert.equal(questionExample("place", "Лесная поляна"), "где оставить коляску?");
 });

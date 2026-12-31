@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 export type CloseIconProps = {

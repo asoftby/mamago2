@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Sparkles } from "lucide-react";
+import { Sparkles } from "@/components/icons/solar";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { cn } from "@/lib/utils";
 import { familyFitBadgeLabel } from "@/lib/family/fitBadgeLabel";

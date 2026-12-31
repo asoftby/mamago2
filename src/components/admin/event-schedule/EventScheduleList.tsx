@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { EventScheduleCard } from "./EventScheduleCard";
 import { randomId } from "@/lib/utils/randomId";

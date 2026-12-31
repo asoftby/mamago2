@@ -48,7 +48,6 @@ export function ArticleDynamicAfishaCards({
         >
           <EventCard
             {...activityMockToEventCard(activity, citySlug)}
-            framing="poster"
             imageSizes={EVENT_LISTING_IMAGE_SIZES}
             imagePriority={index < 2}
           />

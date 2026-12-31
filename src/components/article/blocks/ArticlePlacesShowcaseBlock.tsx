@@ -1,6 +1,7 @@
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import Image from "next/image";
 import Link from "next/link";
-import { MapPin, ArrowRight } from "lucide-react";
+import { MapPin, ArrowRight } from "@/components/icons/solar";
 import { ArticleEmbeddedCardShell } from "./ArticleEmbeddedCardShell";
 
 export interface ShowcasePlace {
@@ -36,7 +37,7 @@ export function ArticlePlacesShowcaseBlock({
         <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70 mb-1.5">
           Подборка
         </p>
-        <h2 className="text-xl md:text-2xl font-semibold text-foreground leading-snug">
+        <h2 className={BLOCK_HEADING}>
           {title}
         </h2>
         {subtitle && (

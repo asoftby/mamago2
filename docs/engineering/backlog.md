@@ -6407,3 +6407,19 @@ distributor_company_id=550) и хотели бы уточнить несколь
 - Dependencies: нет.
 - Acceptance criteria: разрешённая продолжительность возвращает слоты, неразрешённая даёт 422; есть тест маршрута.
 - Source: сквозная проверка занятий.
+
+## [BACKLOG-261] Истории на главной: удалить, если не понадобятся
+
+- Status: OPEN
+- Priority: P3
+- Area: Главная / админка / техдолг
+- Added: 2026-12-31
+- Review date: 2027-01-31
+- Reason deferred: после редизайна на главной нет ленты историй; владелец решил пока скрыть раздел и удалить через месяц, если он точно не нужен.
+- Context: из меню админки убраны ссылки на `/admin/ranking/stories-intents`; сама страница открывается по прямому адресу.
+- Current state: `StoriesSection` нигде не подключён, но данные `HomeStoryItem` по-прежнему обновляются при изменении событий и предложений (`syncEventHomeStories`, `syncOfferHomeStoryPlacements`).
+- Scope удаления: `src/app/admin/ranking/stories-intents`, `src/app/admin/content/stories`, `src/features/stories/components/StoriesSection.tsx`, `src/server/stories`, вызовы синхронизации и их тесты. Перед удалением заново проверить использование.
+- Не удалять: погоду в шапке, срочные новости журнала, `src/lib/stories/ranges` и `getCityTimeZone` (используются по всему проекту).
+- Dependencies: решение владельца 2027-01-31; удаление таблиц `HomeStoryItem` и `StoryIntentConfig` только с отдельного разрешения на изменение базы.
+- Acceptance criteria: либо истории возвращены на сайт, либо код удалён, сборка и тесты проходят.
+- Source: аудит перед релизом 2.0.

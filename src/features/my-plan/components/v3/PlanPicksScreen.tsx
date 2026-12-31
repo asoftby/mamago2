@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { RefreshCw, X } from "lucide-react";
+import { RefreshCw, X } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { PLAN_FOCUS } from "./planChipStyles";

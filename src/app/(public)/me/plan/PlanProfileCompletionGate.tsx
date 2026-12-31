@@ -6,6 +6,7 @@ import { toast } from "@/lib/toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ProfileCompletionFlow } from "@/components/post-auth/ProfileCompletionFlow";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { DESKTOP_MEDIA } from "@/components/ui/overlay-layout";
 import {
   finishPostAuthOnboarding,
   resolvePostAuthFlow,
@@ -22,7 +23,7 @@ import { useAuthMe } from "@/lib/auth/useAuthMe";
  */
 export function PlanProfileCompletionGate() {
   const router = useRouter();
-  const isMobile = !useMediaQuery("(min-width: 640px)");
+  const isMobile = !useMediaQuery(DESKTOP_MEDIA);
   const [dismissed, setDismissed] = useState(false);
   const [gateResolved, setGateResolved] = useState(false);
   const [shouldOpen, setShouldOpen] = useState(false);

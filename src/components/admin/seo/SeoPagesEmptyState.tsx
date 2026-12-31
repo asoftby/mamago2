@@ -1,4 +1,4 @@
-import { FileStack } from "lucide-react";
+import { FileStack } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { SeoEmptyState } from "./primitives/SeoEmptyState";
 

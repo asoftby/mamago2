@@ -118,8 +118,8 @@ assert.match(
 );
 assert.match(
   placeReviews,
-  /text-\[26px\] leading-tight sm:text-\[30px\]/,
-  "Place Reviews heading must be responsive instead of fixed/nowrap",
+  /<h2 className=\{BLOCK_HEADING\}>/,
+  "Place Reviews heading comes from the shared block heading",
 );
 assert.match(
   placeReviews,

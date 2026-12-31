@@ -10,7 +10,7 @@ import { AccountRow, ACCOUNT_ROW } from "@/components/account/AccountRow";
 import { ProfileLogout } from "@/components/account/ProfileLogout";
 import { PROFILE_GROUP, ProfileCabinets, profileCabinets } from "@/components/account/ProfileCabinets";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
-import { PERSONA_TINTS } from "@/features/city-home/lib/homeFamily";
+import { PERSONA_TINTS } from "@/components/family/PersonCircle";
 import { resolveHasBusinessProfile } from "@/lib/account/isBusinessAccountRole";
 import { useProfileDropdownHandlers } from "@/lib/account/useProfileDropdownHandlers";
 

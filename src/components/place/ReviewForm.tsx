@@ -3,7 +3,7 @@
 import { StarRating } from "@/components/ui/stars";
 import { useState } from "react";
 import { reviewConflictMessage } from "@/lib/feedback/reviewTarget";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";

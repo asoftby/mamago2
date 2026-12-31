@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -16,37 +16,48 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
+import type { ModerationQueueTableItem } from "./ModerationQueueTable";
 
-type ModerationKind = "PLACE" | "PLACE_UPDATE" | "EVENT" | "OFFER";
+type ModerationKind = ModerationQueueTableItem["kind"];
+type Action = "APPROVE" | "REJECT" | "NEEDS_REVISION";
 
 type Props = {
-  item: {
-    id: string;
-    moderationId: string;
-    kind: ModerationKind;
-    title: string;
-    reviewHref: string;
-  };
+  item: ModerationQueueTableItem;
   onResolved: (rowKey: string) => void;
 };
 
-function getModerationEndpoint(item: Props["item"]): string {
-  if (item.kind === "PLACE") {
-    return `/api/admin/moderation/places/${item.moderationId}`;
+const ENDPOINTS = {
+  PLACE: "places",
+  PLACE_UPDATE: "revisions",
+  EVENT: "events",
+  OFFER: "offers",
+  REVIEW: "reviews/event-reviews",
+  PLACE_REVIEW: "reviews/place-reviews",
+} as const;
+
+/** У отзывов свои адреса и формат решения — всё различие собрано здесь. */
+function buildRequest(item: Props["item"], action: Action, reason?: string) {
+  const url = `/api/admin/moderation/${ENDPOINTS[item.kind as keyof typeof ENDPOINTS]}/${item.moderationId}`;
+  if (item.kind === "REVIEW") {
+    const body = action === "APPROVE"
+      ? { action: "publish", version: item.version }
+      : { action: "reject", version: item.version, reason: reason?.trim() };
+    return { url, method: "PATCH", body };
   }
-  if (item.kind === "PLACE_UPDATE") {
-    return `/api/admin/moderation/revisions/${item.moderationId}`;
+  if (item.kind === "PLACE_REVIEW") {
+    return { url, method: "PATCH", body: { status: action === "APPROVE" ? "PUBLISHED" : "HIDDEN" } };
   }
-  if (item.kind === "EVENT") {
-    return `/api/admin/moderation/events/${item.moderationId}`;
-  }
-  return `/api/admin/moderation/offers/${item.moderationId}`;
+  const comment = action === "REJECT"
+    ? reason?.trim() || "Отклонено модератором."
+    : action === "NEEDS_REVISION" ? reason?.trim() : undefined;
+  return { url, method: "POST", body: { action, comment } };
 }
 
 function getRejectPlaceholder(kind: ModerationKind): string {
   if (kind === "PLACE") return "Например: недостаточно данных для публикации.";
   if (kind === "PLACE_UPDATE") return "Например: правки требуют доработки перед публикацией.";
   if (kind === "EVENT") return "Например: событие не прошло проверку качества.";
+  if (kind === "REVIEW" || kind === "PLACE_REVIEW") return "Например: отзыв не о посещении.";
   return "Например: предложение не соответствует правилам публикации.";
 }
 
@@ -58,24 +69,19 @@ export function ModerationQueueRowActions({ item, onResolved }: Props) {
   const [revisionReason, setRevisionReason] = useState("");
   const [rejectReason, setRejectReason] = useState("");
 
-  const endpoint = useMemo(() => getModerationEndpoint(item), [item]);
+  // Правку опубликованного предложения решают только после сравнения «было — стало».
+  const reviewOnly = item.kind === "OFFER_UPDATE";
+  const isReview = item.kind === "REVIEW" || item.kind === "PLACE_REVIEW";
 
-  const handleModeration = async (action: "APPROVE" | "REJECT" | "NEEDS_REVISION", reason?: string) => {
+  const handleModeration = async (action: Action, reason?: string) => {
     setIsSubmitting(true);
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+      const { url, method, body } = buildRequest(item, action, reason);
+      const response = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({
-          action,
-          comment:
-            action === "REJECT"
-              ? reason?.trim() || "Отклонено модератором."
-              : action === "NEEDS_REVISION" ? reason?.trim() : undefined,
-        }),
+        body: JSON.stringify(body),
       });
 
       const json = await response.json().catch(() => ({}));
@@ -85,7 +91,7 @@ export function ModerationQueueRowActions({ item, onResolved }: Props) {
 
       onResolved(`${item.kind}:${item.id}`);
       router.refresh();
-      toast.success(action === "APPROVE" ? "Публикация одобрена" : action === "NEEDS_REVISION" ? "Публикация возвращена на доработку" : "Публикация отклонена");
+      toast.success(isReview ? (action === "APPROVE" ? "Отзыв опубликован" : "Отзыв отклонён") : action === "APPROVE" ? "Публикация одобрена" : action === "NEEDS_REVISION" ? "Публикация возвращена на доработку" : "Публикация отклонена");
       if (action === "NEEDS_REVISION") {
         setRevisionOpen(false);
         setRevisionReason("");
@@ -110,31 +116,35 @@ export function ModerationQueueRowActions({ item, onResolved }: Props) {
         >
           Открыть
         </Link>
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => void handleModeration("APPROVE")}
-          disabled={isSubmitting}
-          className="min-w-[112px]"
-        >
-          {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          Опубликовать
-        </Button>
-        {item.kind === "OFFER" ? (
-          <Button type="button" size="sm" variant="outline" disabled={isSubmitting} onClick={() => setRevisionOpen(true)}>
-            Запросить правки
-          </Button>
-        ) : null}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={isSubmitting}
-          onClick={() => setRejectOpen(true)}
-          className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-        >
-          Отклонить
-        </Button>
+        {reviewOnly ? null : (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void handleModeration("APPROVE")}
+              disabled={isSubmitting}
+              className="min-w-[112px]"
+            >
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              Опубликовать
+            </Button>
+            {item.kind === "OFFER" ? (
+              <Button type="button" size="sm" variant="outline" disabled={isSubmitting} onClick={() => setRevisionOpen(true)}>
+                Запросить правки
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={isSubmitting}
+              onClick={() => setRejectOpen(true)}
+              className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+            >
+              Отклонить
+            </Button>
+          </>
+        )}
       </div>
 
       <AlertDialog open={revisionOpen} onOpenChange={setRevisionOpen}>
@@ -169,7 +179,7 @@ export function ModerationQueueRowActions({ item, onResolved }: Props) {
       <AlertDialog open={rejectOpen} onOpenChange={setRejectOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Отклонить публикацию?</AlertDialogTitle>
+            <AlertDialogTitle>{isReview ? "Отклонить отзыв?" : "Отклонить публикацию?"}</AlertDialogTitle>
             <AlertDialogDescription>
               Запись уйдёт из очереди модерации. Причину можно оставить коротко, без лишней формальности.
             </AlertDialogDescription>
@@ -187,7 +197,7 @@ export function ModerationQueueRowActions({ item, onResolved }: Props) {
               className="min-h-[88px] resize-none"
             />
             <p className="text-xs text-gray-500">
-              Если поле оставить пустым, будет использована короткая системная причина.
+              {item.kind === "REVIEW" ? "Причина обязательна." : item.kind === "PLACE_REVIEW" ? "Отзыв будет скрыт, причина не сохраняется." : "Если поле оставить пустым, будет использована короткая системная причина."}
             </p>
           </div>
 
@@ -197,7 +207,7 @@ export function ModerationQueueRowActions({ item, onResolved }: Props) {
               type="button"
               size="sm"
               variant="destructive"
-              disabled={isSubmitting}
+              disabled={isSubmitting || (item.kind === "REVIEW" && !rejectReason.trim())}
               onClick={() => void handleModeration("REJECT", rejectReason)}
             >
               {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}

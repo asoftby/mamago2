@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 type ScrollEdge = "none" | "left" | "right" | "both";

@@ -48,10 +48,10 @@ export function DepositTopUpModal({ balance, onClose }: DepositTopUpModalProps) 
 
   return (
     <div
-      className="biz-sheet fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center"
+      className="biz-sheet fixed inset-0 z-50 flex items-end justify-center bg-black/40 lg:items-center"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="flex w-full max-w-[520px] flex-col rounded-t-[20px] bg-white shadow-2xl sm:rounded-[20px] max-h-[90vh]">
+      <div className="flex w-full flex-col rounded-t-[20px] bg-white shadow-2xl lg:max-w-[520px] lg:rounded-[20px] max-h-[90vh]">
 
         {/* ── Header (fixed) ── */}
         <div className="flex shrink-0 items-center justify-between border-b border-[#ECE6DD] px-6 py-4">

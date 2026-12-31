@@ -1,7 +1,7 @@
 import { Label } from "@/components/ui/typography";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/solar";
 
 /** Результат `useAutoSlug` — без импорта typeof для стабильных типов. */
 export type DiscoveryAutoSlugBinding = {

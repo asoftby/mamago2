@@ -1,5 +1,5 @@
 import { MediaAssetKind } from "@prisma/client";
-import { Image, Video, FileText } from "lucide-react";
+import { Image, Video, FileText } from "@/components/icons/solar";
 import { resolveDisplayFileType } from "@/lib/media/resolveDisplayFileType";
 
 interface MediaKindBadgeProps {

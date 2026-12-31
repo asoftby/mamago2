@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, FileText, CheckCircle2 } from "lucide-react";
+import { Building2, FileText, CheckCircle2 } from "@/components/icons/solar";
 
 interface RequisitesEmptyStateProps {
   onFillRequisites: () => void;

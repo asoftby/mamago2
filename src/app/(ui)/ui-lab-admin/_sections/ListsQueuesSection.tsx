@@ -1,6 +1,6 @@
 import { SectionWrapper } from "../_components/SectionWrapper";
 import { PatternBlock } from "../_components/PatternBlock";
-import { AlertTriangle, Clock, CheckCircle } from "lucide-react";
+import { AlertTriangle, Clock, CheckCircle } from "@/components/icons/solar";
 
 export function ListsQueuesSection() {
   return (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-import { LogOut } from "lucide-react";
+import { LogOut } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import {
   accountDropdownIconClass,

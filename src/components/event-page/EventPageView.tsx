@@ -35,11 +35,9 @@ import { EventDecisionPanel, EventHeading, formatSessionShort } from "./EventDec
 import { EventStickyActionBar } from "./EventStickyActionBar";
 import {
   bookingForSession,
-  bookingStateShortText,
-  bookingStateText,
-  MY_BOOKINGS_HREF,
   pickDisplayedBooking,
   type OwnEventBooking,
+  toBookedState,
 } from "@/lib/event/ownEventBooking";
 import { EventSimpleBookingModal } from "./EventSimpleBookingModal";
 import { SimilarEventsList } from "./SimilarEventsList";
@@ -129,17 +127,7 @@ export function EventPageView({
     () => (isAuthenticated ? pickDisplayedBooking(ownBookings, new Date()) : null),
     [isAuthenticated, ownBookings],
   );
-  const bookedState = useMemo(
-    () =>
-      displayedBooking
-        ? {
-            text: bookingStateText(displayedBooking),
-            shortText: bookingStateShortText(displayedBooking),
-            href: MY_BOOKINGS_HREF,
-          }
-        : null,
-    [displayedBooking],
-  );
+  const bookedState = useMemo(() => (displayedBooking ? toBookedState(displayedBooking) : null), [displayedBooking]);
   const getSessionBooking = useCallback(
     (sessionId: string) => (isAuthenticated ? bookingForSession(ownBookings, sessionId) : null),
     [isAuthenticated, ownBookings],

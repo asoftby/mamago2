@@ -1,6 +1,6 @@
 import { SectionWrapper } from "../_components/SectionWrapper";
 import { PatternBlock } from "../_components/PatternBlock";
-import { Search, Bell, User, Menu } from "lucide-react";
+import { Search, Bell, User, Menu } from "@/components/icons/solar";
 
 export function HeaderSection() {
   return (

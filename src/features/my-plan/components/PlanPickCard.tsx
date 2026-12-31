@@ -2,7 +2,7 @@
 
 import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import type { ReactNode } from "react";
-import { Check, Heart } from "lucide-react";
+import { Check, Heart } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { PLAN_FOCUS } from "./v3/planChipStyles";

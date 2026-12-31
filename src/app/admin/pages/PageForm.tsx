@@ -6,7 +6,7 @@ import { PageType, PageStatus, PageVisibility } from "@prisma/client";
 import { toast } from "sonner";
 import { generateSlugFromTitle } from "@/lib/pages/validation";
 import { getPagePublicPath, getPagePublicUrl } from "@/lib/pagePublicUrl";
-import { Save, Eye, Archive, X } from "lucide-react";
+import { Save, Eye, Archive, X } from "@/components/icons/solar";
 
 type PageFormProps = {
   mode: "create" | "edit";

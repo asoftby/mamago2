@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MapPin, Pencil, Trash2 } from "lucide-react";
+import { MapPin, Pencil, Trash2 } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { formatAgeKeysShort } from "@/lib/config/ages";
 

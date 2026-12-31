@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis } from "@/components/icons/solar";
 import { BOTTOM_BAR, BOTTOM_ICON, BOTTOM_TAB } from "@/components/mobile/bottomBar";
+import { BellBadge } from "@/components/site/header/BellBadge";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import {
   BUSINESS_BOOKINGS_HREF,
@@ -24,12 +25,14 @@ const TAB = cn(BOTTOM_TAB, "focus-visible:ring-[#0369A1]");
 const ACTIVE = "text-[#0369A1]";
 const TABS = businessNavigation.flatMap((item) => (item.type === "item" && BUSINESS_TAB_HREFS.includes(item.href) ? [item] : []));
 
+/** Тот же значок, что на колокольчике; словами — для чтения с экрана. */
 function Badge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span className="absolute -right-3 -top-1 min-w-[18px] rounded-full bg-red-500 px-1 text-center text-[11px] font-semibold leading-[18px] text-white" aria-label={`Требуют ответа: ${count}`}>
-      {count > 99 ? "99+" : count}
-    </span>
+    <>
+      <BellBadge count={count} className="-right-2.5 -top-1.5" />
+      <span className="sr-only">Требуют ответа: {count}</span>
+    </>
   );
 }
 

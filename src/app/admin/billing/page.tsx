@@ -1,7 +1,7 @@
 import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
 import { getBillingOverview, getBusinessesRequiringAttention } from "@/server/services/billing/billingAdmin.service";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "@/components/icons/solar";
 import { AdminStats } from "@/components/admin/AdminStats";
 import Link from "next/link";
 import { formatDateTime } from "@/lib/business/billing";

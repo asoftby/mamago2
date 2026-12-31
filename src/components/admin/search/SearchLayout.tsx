@@ -37,7 +37,7 @@ export function SearchLayout({ children }: SearchLayoutProps) {
     <div className="min-h-dvh min-w-0 bg-gray-50">
       {/* Header */}
       <div className="border-b border-gray-200 bg-white">
-        <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+        <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 sm:py-6">
           <div className="flex min-w-0 items-center justify-between">
             <div className="min-w-0">
               <h1 className="t-page text-gray-900">Поиск</h1>
@@ -45,7 +45,7 @@ export function SearchLayout({ children }: SearchLayoutProps) {
           </div>
 
           {/* Tabs Navigation */}
-          <div className="-mx-4 -mb-px mt-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          <div className="-mx-4 -mb-px mt-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:-mx-6 sm:px-6">
             <nav className="flex w-max min-w-full snap-x snap-proximity gap-2 sm:gap-6" aria-label="Tabs">
               {tabs.map((tab) => {
                 const isActive = isActiveTab(tab.href);
@@ -72,7 +72,7 @@ export function SearchLayout({ children }: SearchLayoutProps) {
       </div>
 
       {/* Content */}
-      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-6">
         {children}
       </div>
     </div>

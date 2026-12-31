@@ -8,16 +8,17 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { addDaysLocal, getLocalDateKey } from "@/lib/date/localDateKey";
 import { cn } from "@/lib/utils";
 
-/** Сколько дней видно сразу; остальные — через «Другая дата». */
-const DAY_TILES = 5;
+/** Мест в сетке дней. Если дат больше, последнее занимает «Другая дата». */
+const DAY_SLOTS = 6;
 
 const CHOICE = "border-0 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#141210]";
 export const choice = (on: boolean) => cn(CHOICE, on ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9] text-[#141210]");
 export const PILL = "h-12 rounded-full px-5 text-[16px] font-semibold";
 export const LABEL = "mb-2.5 mt-[22px] text-[17px] font-semibold";
 export const QUIET = "min-h-11 w-full rounded-full text-[16px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]";
-export const HEADING = "pr-12 text-[30px] font-semibold leading-tight tracking-[-0.025em] text-[#141210]";
-export const BODY = "min-w-0 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5";
+/** Строка шапки стоит вровень с крестиком: отступ 16px и высота 40px, как у него. */
+export const HEADING = "t-window flex min-h-10 items-center pr-12 text-[#141210]";
+export const BODY = "min-w-0 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4";
 export const PRIMARY = "mt-6 h-[60px] w-full rounded-full bg-[#EF8759] text-[17px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#141210] disabled:bg-[#8A8179]";
 
 export function dayName(iso: string): { name: string; sub: string } {
@@ -42,7 +43,8 @@ export function DayTiles({ options, value, onPick }: { options: string[]; value:
     );
   }
   // Выбранный в календаре день встаёт на место последней плитки.
-  const tiles = options.slice(0, DAY_TILES);
+  const more = options.length > DAY_SLOTS;
+  const tiles = options.slice(0, more ? DAY_SLOTS - 1 : DAY_SLOTS);
   if (value && !tiles.includes(value)) tiles[tiles.length - 1] = value;
   return (
     <div role="group" aria-label="День" className="mt-4 grid grid-cols-3 gap-2.5">
@@ -56,7 +58,7 @@ export function DayTiles({ options, value, onPick }: { options: string[]; value:
           </button>
         );
       })}
-      {options.length > DAY_TILES && (
+      {more && (
         <button type="button" onClick={() => setCalendar(true)}
           className={cn(choice(false), "h-16 rounded-[18px] px-3.5 text-left text-[15px] font-semibold leading-tight")}>
           Другая дата

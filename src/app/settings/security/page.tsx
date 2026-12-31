@@ -1,4 +1,4 @@
-import { Lock, Mail, Smartphone } from "lucide-react";
+import { Lock, Mail, Smartphone } from "@/components/icons/solar";
 import { SettingsLinkRow } from "@/components/settings/SettingsLinkRow";
 import { SettingsScaffold } from "@/components/settings/SettingsScaffold";
 import { requireSettingsContext } from "@/lib/settings/resolveSettingsContext";

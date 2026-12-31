@@ -3,7 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ExternalLink, Mail, Building2, MapPin, Hash, Pencil } from "lucide-react";
+import { ExternalLink, Mail, Building2, MapPin, Hash, Pencil } from "@/components/icons/solar";
 import Link from "next/link";
 import { getPlaceCompletion } from "@/components/business/wizard/place/completion";
 import type { PlaceFormData } from "@/components/business/wizard/place/types";
@@ -76,7 +76,7 @@ export function PlaceModerationSidebar({
           <CardContent>
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-2xl font-bold text-gray-900">
+                <span className="t-page font-bold text-gray-900">
                   {completion.percent}%
                 </span>
               </div>

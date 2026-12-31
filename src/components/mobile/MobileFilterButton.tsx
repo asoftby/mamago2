@@ -42,10 +42,9 @@ export function MobileFilterButton({ intent, className }: MobileFilterButtonProp
     >
       <TuningIcon className="h-5 w-5" />
 
+      {/* Точка, а не число: цифры в шапке остаются только у уведомлений. */}
       {activeCount > 0 && (
-        <span aria-hidden className="absolute -right-[3px] -top-[3px] flex h-[21px] min-w-[21px] items-center justify-center rounded-full bg-[#EF8759] px-1 text-[13px] font-semibold text-white">
-          {activeCount}
-        </span>
+        <span aria-hidden className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#EF8759]" />
       )}
     </button>
   );

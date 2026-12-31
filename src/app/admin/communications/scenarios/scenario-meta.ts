@@ -1,4 +1,4 @@
-import { Bell, Clock3, Lock, Mail, Send, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Bell, Clock3, Lock, Mail, Send, ShieldCheck, type LucideIcon } from "@/components/icons/solar";
 
 /**
  * Тип триггера определяет, какие параметры показываются на странице сценария:

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { getActionCenterData, getContentQueuesData } from "./dashboardData";
-import { getReviewsPendingCount } from "./getReviewsPendingCount";
+import { countPendingReviews } from "./getReviewsPendingCount";
 
 async function main() {
   const url = new URL(process.env.DATABASE_URL ?? "invalid:");
@@ -13,7 +13,7 @@ async function main() {
   const place = await prisma.place.create({
     data: { title: marker, shortDesc: "fixture", createdByUserId: user.id, status: "PUBLISHED" },
   });
-  const before = await getReviewsPendingCount();
+  const before = await countPendingReviews();
 
   const legacy = (status: "PENDING" | "PUBLISHED") => prisma.placeReview.create({
     data: { placeId: place.id, source: "MAMAGO", authorName: "Fixture", rating: 5, status, publishedAt: new Date() },
@@ -41,7 +41,7 @@ async function main() {
     await submitted("PLACE", { publicationConsentAt: null });
 
     const expected = before + 4;
-    assert.equal(await getReviewsPendingCount(), expected);
+    assert.equal(await countPendingReviews(), expected);
     assert.equal((await getActionCenterData()).find((item) => item.id === "pending-reviews")?.count, expected);
     assert.equal((await getContentQueuesData()).find((item) => item.id === "reviews")?.count, expected);
   } finally {

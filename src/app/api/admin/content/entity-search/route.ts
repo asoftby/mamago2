@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ActivityType } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireAdminOrModerator } from "@/lib/article/requireAdminOrModerator";
+import { getPublicActivityDetailWhere, getPublicPublishedArticleWhere, getReleaseScopedPublicOfferWhere, getPublicRouteIndexWhere, getPublicPublishedPlaceWhere } from "@/server/public/publicContentVisibility";
 import type { ArticleBlockEntityType } from "@/lib/publications/articleMvp";
 
 const VALID_TYPES: ArticleBlockEntityType[] = ["EVENT", "PLACE", "OFFER", "ROUTE", "ARTICLE"];
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get("q")?.trim() ?? "";
   const type = req.nextUrl.searchParams.get("type") as ArticleBlockEntityType | null;
 
-  if (!type || !VALID_TYPES.includes(type)) {
+  if (type && !VALID_TYPES.includes(type)) {
     return NextResponse.json(
       { error: `type must be one of: ${VALID_TYPES.join(", ")}` },
       { status: 400 },
@@ -27,107 +28,56 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    if (type === "PLACE") {
-      const rows = await prisma.place.findMany({
-        where: { title: { contains: q, mode: "insensitive" } },
-        select: { id: true, title: true, slug: true },
-        take: 10,
-        orderBy: { title: "asc" },
-      });
-      return NextResponse.json({
-        results: rows.map((r) => ({ id: r.id, type: "PLACE", title: r.title, slug: r.slug })),
-      });
-    }
-
-    if (type === "EVENT") {
-      const rows = await prisma.activity.findMany({
-        where: {
-          type: ActivityType.EVENT,
-          title: { contains: q, mode: "insensitive" },
-        },
-        select: {
-          id: true,
-          title: true,
-          slug: true,
-          place: { select: { city: { select: { name: true } } } },
-        },
-        take: 10,
-        orderBy: { title: "asc" },
-      });
-      return NextResponse.json({
-        results: rows.map((r) => ({
-          id: r.id,
-          type: "EVENT",
-          title: r.title,
-          slug: r.slug,
-          subtitle: r.place?.city?.name ?? undefined,
-        })),
-      });
-    }
-
-    if (type === "OFFER") {
-      const rows = await prisma.offer.findMany({
-        where: { title: { contains: q, mode: "insensitive" } },
-        select: {
-          id: true,
-          title: true,
-          slug: true,
-          place: { select: { city: { select: { name: true } } } },
-        },
-        take: 10,
-        orderBy: { title: "asc" },
-      });
-      return NextResponse.json({
-        results: rows.map((r) => ({
-          id: r.id,
-          type: "OFFER",
-          title: r.title,
-          slug: r.slug,
-          subtitle: r.place?.city?.name ?? undefined,
-        })),
-      });
-    }
-
-    if (type === "ROUTE") {
-      const rows = await prisma.route.findMany({
-        where: { title: { contains: q, mode: "insensitive" } },
-        select: {
-          id: true,
-          title: true,
-          slug: true,
-          city: { select: { name: true } },
-        },
-        take: 10,
-        orderBy: { title: "asc" },
-      });
-      return NextResponse.json({
-        results: rows.map((r) => ({
-          id: r.id,
-          type: "ROUTE",
-          title: r.title,
-          slug: r.slug,
-          subtitle: r.city?.name ?? undefined,
-        })),
-      });
-    }
-
-    // ARTICLE
-    const rows = await prisma.article.findMany({
-      where: { title: { contains: q, mode: "insensitive" } },
-      select: { id: true, title: true, slug: true },
-      take: 10,
-      orderBy: { title: "asc" },
-    });
-    return NextResponse.json({
-      results: rows.map((r) => ({
-        id: r.id,
-        type: "ARTICLE",
-        title: r.title,
-        slug: r.slug ?? undefined,
-      })),
-    });
+    // Без type — один поиск сразу по всем типам.
+    const groups = await Promise.all(
+      (type ? [type] : VALID_TYPES).map((kind) => search(kind, q, type ? 10 : 5)),
+    );
+    return NextResponse.json({ results: groups.flat() });
   } catch (e) {
     console.error("[entity-search]", e);
     return NextResponse.json({ results: [] });
   }
+}
+
+/** `hidden` — читатель не увидит карточку: черновик, снято с публикации или прошло. */
+async function search(type: ArticleBlockEntityType, q: string, take: number) {
+  const title = { contains: q, mode: "insensitive" as const };
+  const orderBy = { title: "asc" as const };
+  const withCity = { id: true, title: true, slug: true, city: { select: { name: true } } } as const;
+  const viaPlace = { id: true, title: true, slug: true, place: { select: { city: { select: { name: true } } } } } as const;
+
+  const rows: Array<{ id: string; title: string; slug: string | null; city: string | undefined }> =
+    type === "PLACE"
+      ? (await prisma.place.findMany({ where: { title }, select: withCity, take, orderBy })).map((r) => ({ ...r, city: r.city?.name }))
+      : type === "EVENT"
+        ? (await prisma.activity.findMany({ where: { type: ActivityType.EVENT, title }, select: viaPlace, take, orderBy })).map((r) => ({ ...r, city: r.place?.city?.name }))
+        : type === "OFFER"
+          ? (await prisma.offer.findMany({ where: { title }, select: viaPlace, take, orderBy })).map((r) => ({ ...r, city: r.place?.city?.name }))
+          : type === "ROUTE"
+            ? (await prisma.route.findMany({ where: { title }, select: withCity, take, orderBy })).map((r) => ({ ...r, city: r.city?.name }))
+            : (await prisma.article.findMany({ where: { title }, select: withCity, take, orderBy })).map((r) => ({ ...r, city: r.city?.name }));
+  if (!rows.length) return [];
+
+  const id = { in: rows.map((r) => r.id) };
+  const select = { id: true } as const;
+  const visible =
+    type === "PLACE"
+      ? await prisma.place.findMany({ where: { AND: [{ id }, getPublicPublishedPlaceWhere()] }, select })
+      : type === "EVENT"
+        ? await prisma.activity.findMany({ where: { id, ...getPublicActivityDetailWhere() }, select })
+        : type === "OFFER"
+          ? await prisma.offer.findMany({ where: { id, ...getReleaseScopedPublicOfferWhere() }, select })
+          : type === "ROUTE"
+            ? await prisma.route.findMany({ where: { id, ...getPublicRouteIndexWhere() }, select })
+            : await prisma.article.findMany({ where: { id, ...getPublicPublishedArticleWhere() }, select });
+  const visibleIds = new Set(visible.map((r) => r.id));
+
+  return rows.map((r) => ({
+    id: r.id,
+    type,
+    title: r.title,
+    slug: r.slug ?? undefined,
+    subtitle: r.city,
+    hidden: !visibleIds.has(r.id),
+  }));
 }

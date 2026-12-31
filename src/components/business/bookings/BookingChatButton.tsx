@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Loader2, X } from "lucide-react";
+import { ChevronLeft, Loader2, X } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { ChatIcon } from "@/components/icons/solar";
 
@@ -29,7 +29,7 @@ const MAX_LEN = 2000;
 const iconClass =
   "flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210]";
 const wideClass =
-  "inline-flex h-12 w-full items-center justify-center rounded-[22px] border border-[#CFC8BF] bg-white px-6 text-[15px] font-semibold text-[#141210] transition hover:bg-[#FBF8F4]";
+  "inline-flex h-12 w-full items-center justify-center rounded-[22px] border border-[#CFC8BF] bg-white px-6 text-sm font-semibold text-[#141210] transition hover:bg-[#FBF8F4]";
 
 export function BookingChatButton({
   booking,
@@ -62,7 +62,7 @@ export function BookingChatButton({
   if (booking.directAvailable === false) {
     if (iconOnly) return null;
     return (
-      <p className="text-center text-[13px] text-[#6F675F]">
+      <p className="text-center text-sm text-[#6F675F]">
         Сообщения клиентам для этого типа публикаций сейчас отключены платформой. Свяжитесь по телефону.
       </p>
     );
@@ -143,7 +143,7 @@ export function BookingChatComposer({
             type="button"
             onClick={onBack}
             disabled={submitting}
-            className="inline-flex h-10 items-center gap-1 rounded-full pl-2 pr-4 text-[15px] font-semibold text-[#141210] transition hover:bg-[#F6F1E9] disabled:opacity-60"
+            className="inline-flex h-10 items-center gap-1 rounded-full pl-2 pr-4 text-sm font-semibold text-[#141210] transition hover:bg-[#F6F1E9] disabled:opacity-60"
           >
             <ChevronLeft className="h-5 w-5" />
             Заявка
@@ -161,9 +161,9 @@ export function BookingChatComposer({
         <h3 className="t-card mt-5 text-[#141210]">
           Написать клиенту
         </h3>
-        <div className="mt-2 text-[15px] text-[#5C544B]">
+        <div className="mt-2 text-sm text-[#5C544B]">
           {booking.customerName ? `Заявка от ${booking.customerName}` : null}
-          {subtitle ? <span className="block text-[13px] text-[#6F675F]">{subtitle}</span> : null}
+          {subtitle ? <span className="block text-sm text-[#6F675F]">{subtitle}</span> : null}
         </div>
 
         <textarea
@@ -172,14 +172,14 @@ export function BookingChatComposer({
           rows={7}
           ref={fieldRef}
           placeholder="Например: здравствуйте! Подтверждаем возможность записи, уточните, пожалуйста…"
-          className="mt-5 w-full resize-none rounded-[22px] border border-[#ECE6DD] bg-[#FBF8F4] p-4 text-[15px] text-[#141210] outline-none focus:border-[#CFC8BF]"
+          className="mt-5 w-full resize-none rounded-[22px] border border-[#ECE6DD] bg-[#FBF8F4] p-4 text-sm text-[#141210] outline-none focus:border-[#CFC8BF]"
         />
-        <p className="mt-3 text-[13px] leading-5 text-[#6F675F]">
+        <p className="mt-3 text-sm leading-5 text-[#6F675F]">
           Клиент получит уведомление и ответит в личных сообщениях. Не отправляйте телефоны и ссылки на внешние
           мессенджеры — такие сообщения отмечаются системой безопасности.
         </p>
         {error ? (
-          <p role="alert" className="mt-3 rounded-[18px] bg-red-50 px-3 py-2 text-[13px] text-red-700">
+          <p role="alert" className="mt-3 rounded-[18px] bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
           </p>
         ) : null}

@@ -13,7 +13,7 @@ import {
   Send,
   Share2,
   XCircle,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type {

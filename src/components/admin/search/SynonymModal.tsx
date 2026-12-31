@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -167,7 +167,7 @@ export function SynonymModal({
                   className="w-full outline-none text-sm"
                 />
               </div>
-              <p className="text-[13px] text-stone-500">
+              <p className="text-sm text-stone-500">
                 Введите слова через запятую. Например: &quot;кино&quot;, &quot;кинотеатр&quot;, &quot;синема&quot;.
               </p>
             </div>

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 
 export function JournalNewsOverlay({ children }: { children: React.ReactNode }) {
   const router = useRouter();

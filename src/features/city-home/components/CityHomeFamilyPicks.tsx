@@ -22,6 +22,7 @@ import { homeCatalogEvent, homeSelectionMode } from "../lib/homeInteractionTelem
 import { getSharedFamilyHomeCache, clearSharedFamilyHomeCache, readHomeDismissals, HOME_DISMISS_TTL_MS } from "../lib/familyHomeCache";
 import { homeAgeLabel, minskPlanDate, type HomeFamilyContext } from "../lib/familyHome";
 import { homeRecommendationLabel } from "../lib/homeRecommendationLabel";
+import type { InitialFamily } from "@/server/family/homeFamily";
 import type { HomeFamilyDelivery } from "@/server/services/recommendations/familyPicks/delivery";
 import { postFamilyPicks as post } from "../lib/familyPicksRequest";
 import { loadHomePublicFallback } from "../lib/loadHomePublicFallback";
@@ -31,9 +32,11 @@ import type { ActivityMock } from "@/types/activity";
 const HOME_EVENT_ROWS = 6;
 
 /** One read-only family recommendation feed. Audience filtering belongs in the header/catalog. */
-export function CityHomeFamilyPicks({ citySlug, initialContext, blockedLandings }: {
+export function CityHomeFamilyPicks({ citySlug, initialContext, initial, blockedLandings }: {
   citySlug: string;
   initialContext: HomeFamilyContext;
+  /** Первая подборка, собранная сервером под семью из cookie. */
+  initial?: { delivery: HomeFamilyDelivery; family: InitialFamily } | null;
   blockedLandings?: readonly EventLanding[];
 }) {
   const router = useRouter();
@@ -49,8 +52,8 @@ export function CityHomeFamilyPicks({ citySlug, initialContext, blockedLandings 
     ? JSON.stringify([...applied.age].sort())
     : "[]";
   const actor = initialContext.actorId!;
-  const [data, setData] = useState<HomeFamilyDelivery | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [data, setData] = useState<HomeFamilyDelivery | null>(initial?.delivery ?? null);
+  const [state, setState] = useState<"loading" | "ready" | "error">(initial ? "ready" : "loading");
   const [fallbackEvents, setFallbackEvents] = useState<ActivityMock[] | null>(null);
   const [impressed, setImpressed] = useState(new Set<string>());
   const cache = useRef(getSharedFamilyHomeCache<HomeFamilyDelivery>(actor));
@@ -62,6 +65,7 @@ export function CityHomeFamilyPicks({ citySlug, initialContext, blockedLandings 
   const initialSignatureRef = useRef(initialContext.signature);
   const signedContext = useRef<HomeFamilyContext | null>(initialContext);
   const allowedActor = useRef(false);
+  const seed = useRef(initial);
 
   const load = useCallback(async (options?: { keepCurrent?: boolean }) => {
     if (!mounted.current || !allowedActor.current || selectedPersonaIdsKey === null) return;
@@ -153,6 +157,13 @@ export function CityHomeFamilyPicks({ citySlug, initialContext, blockedLandings 
     mounted.current = true;
     allowedActor.current = !auth.isLoading && auth.user?.id === actor;
     for (const entry of readHomeDismissals(actor)) cache.current.dismiss(entry.id, entry.at + HOME_DISMISS_TTL_MS, entry.selectedChildId ?? null);
+    // Серверная подборка ложится в тот же кэш: load() найдёт её и не пойдёт в сеть.
+    if (seed.current) {
+      const { delivery, family: seeded } = seed.current;
+      cache.current.set(delivery.context, citySlug,
+        "personas:" + JSON.stringify([...seeded.selectedPersonaIds].sort()) + ":ages:[]", delivery);
+      seed.current = null;
+    }
     // First render can start immediately. Subsequent header changes are
     // coalesced so rapidly toggled personas do not trigger costly ranking runs.
     const delayMs = hasScheduledInitialLoad.current ? 180 : 0;
@@ -167,7 +178,7 @@ export function CityHomeFamilyPicks({ citySlug, initialContext, blockedLandings 
       controller.current?.abort();
       liveCache.begin();
     };
-  }, [actor, load, auth.isLoading, auth.user?.id]);
+  }, [actor, load, auth.isLoading, auth.user?.id, citySlug]);
 
   useEffect(() => {
     // Returning from another tab/app may invalidate event availability.
@@ -204,7 +215,7 @@ export function CityHomeFamilyPicks({ citySlug, initialContext, blockedLandings 
   useEffect(() => {
     const authorized = !auth.isLoading && auth.user?.id === actor;
     allowedActor.current = authorized;
-    if (!authorized) {
+    if (!authorized && !auth.isLoading) {
       controller.current?.abort();
       cache.current.cancel();
       setData(null);
@@ -223,18 +234,19 @@ export function CityHomeFamilyPicks({ citySlug, initialContext, blockedLandings 
     void load();
   }, [initialContext, initialContext.signature, load]);
 
-  const actorMatches = !auth.isLoading && auth.user?.id === actor;
-  const headerAudience = { personas: family?.personas ?? [], selectedPersonaIds: family?.selectedPersonaIds ?? [], manualAgeRanges: applied.age };
+  const actorMatches = auth.isLoading ? Boolean(initial) : auth.user?.id === actor;
+  const audience = family && !family.loading ? family : initial?.family;
+  const headerAudience = { personas: audience?.personas ?? [], selectedPersonaIds: audience?.selectedPersonaIds ?? [], manualAgeRanges: applied.age };
   const safeFallbackEvents = fallbackEvents === null ? null : homeAgeEligible(fallbackEvents, headerAudience,
     event => ({ ageFrom: event.ageFrom, ageTo: event.ageTo, agePolicy: event.agePolicy }));
-  const title = whereToGoTitle(family?.personas ?? [], family?.selectedPersonaIds ?? [], getCityLocativePhrase(citySlug));
+  const title = whereToGoTitle(headerAudience.personas, headerAudience.selectedPersonaIds, getCityLocativePhrase(citySlug));
   const frame = { title, citySlug, blockedLandings };
 
   if (!actorMatches || (state === "loading" && !data)) {
     return <HomeEventsSection {...frame}>
       {[0, 1, 2, 3].map(id => <div key={id} className={HOME_CARD_SHELL} aria-busy="true">
         {id === 0 && <span role="status" className="sr-only">Подбираем события…</span>}
-        <div className="aspect-square animate-pulse rounded-[18px] bg-muted" />
+        <div className="aspect-[4/5] animate-pulse rounded-[18px] bg-muted" />
         <div className="mt-3 h-10 rounded bg-muted/50" />
       </div>)}
     </HomeEventsSection>;
@@ -244,7 +256,7 @@ export function CityHomeFamilyPicks({ citySlug, initialContext, blockedLandings 
       status={safeFallbackEvents.length === 0 ? <p role="status" className="py-6 text-sm text-muted-foreground">В этой подборке пока нет подходящих событий.</p> : null}>
       {safeFallbackEvents.slice(0, HOME_EVENT_ROWS).map((event, index) => (
         <div key={event.id} className={HOME_CARD_SHELL}>
-          <EventCard {...activityMockToEventCard(event, citySlug)} cta={null} coverRatio="1/1"
+          <EventCard {...activityMockToEventCard(event, citySlug)} cta={null}
             imageSizes={HOME_CARD_IMAGE_SIZES} imagePriority={index < 2} />
         </div>
       ))}
@@ -299,7 +311,7 @@ export function FamilyHomeResults({ title, blockedLandings, data, context, cityS
               }
             }}>
               <EventCard id={item.id} title={item.title} href={item.href} imageUrl={item.imageUrl} imagePriority={index < 2}
-                coverRatio="1/1" imageSizes={HOME_CARD_IMAGE_SIZES}
+                imageSizes={HOME_CARD_IMAGE_SIZES}
                 categoryLabel={item.categoryName ?? undefined}
                 metaLabel={[homeAgeLabel(item) === "Возраст уточняется" ? null : homeAgeLabel(item), formatRuShortDayMonth(item.startsAt), note].filter(Boolean).join(" · ")}
                 priceLabel={formatEventCardPrice(item) ?? undefined}

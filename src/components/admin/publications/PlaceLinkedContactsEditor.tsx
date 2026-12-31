@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import type { Place } from "@prisma/client";
 import { PlaceInstagramField, PlacePhoneWebsiteFields } from "@/components/business/wizard/place/steps/placeContactFields";

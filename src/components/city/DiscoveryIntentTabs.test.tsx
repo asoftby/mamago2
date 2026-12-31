@@ -31,7 +31,7 @@ function assertVariantMarkup(html: string, currentIntent: "classes" | null) {
   );
 
   // 2. classes/birthday открыты в релизе 2.0; routes не входит в primary navigation.
-  for (const [label, href] of [["Занятия", "/minsk/classes"], ["Праздник", "/minsk/birthday"]]) {
+  for (const [label, href] of [["Занятия", "/minsk/classes"], ["Праздники", "/minsk/birthday"]]) {
     assert.equal(findEnclosingTag(html, `alt="${label}"`), "link", `${label} must be a link`);
     assert.ok(html.includes(`href="${href}"`), `${label} must keep its href`);
   }
@@ -78,7 +78,7 @@ function assertCompactMarkup(html: string, currentIntent: "classes" | null) {
   assert.ok(html.includes('href="/minsk/blog"'), "journal must link to the city blog");
 
   // 2. classes/birthday без href; routes отсутствует в primary navigation.
-  for (const label of ["Занятия", "Праздник"]) {
+  for (const label of ["Занятия", "Праздники"]) {
     assert.equal(findEnclosingTagByText(html, label), "link", `${label} must be a link`);
   }
   assert.ok(!html.includes(">Маршруты<"), "routes must not render in compact primary navigation");

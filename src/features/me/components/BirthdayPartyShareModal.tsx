@@ -13,7 +13,7 @@ import {
   MessageCircle,
   Send,
   Share2,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 

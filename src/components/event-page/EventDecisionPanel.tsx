@@ -1,10 +1,11 @@
 "use client";
 
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
+import { CardChips } from "@/components/article/collection/CollectionCardParts";
 import { ReputationLine } from "@/components/reputation/ReputationLine";
 import { DISCUSSIONS_COUNT } from "@/features/discussions/count";
 import "@/styles/event-page.css";
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { ClockIcon, PhoneIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { formatCompactPrice } from "@/components/shared/PublicationPriceDisplay";
@@ -12,6 +13,7 @@ import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { pluralRu } from "@/lib/event/pluralRu";
 import type { EventPageData, EventPageSession } from "@/lib/event/eventPageTypes";
 import { DEFAULT_TZ } from "@/server/geo/geoConstants";
+import { BookAgain, BookedStateLink } from "@/components/request/BookedState";
 import type { OwnEventBooking } from "@/lib/event/ownEventBooking";
 import { OwnerEditDropdown } from "./OwnerEditDropdown";
 import { EventSimpleBookingModal } from "./EventSimpleBookingModal";
@@ -75,15 +77,10 @@ function useCountdown(targetIso?: string) {
 }
 
 export function EventHeading({ data }: { data: Pick<EventPageData, "categoryLabel" | "ageFromBadge" | "title"> & Partial<Pick<EventPageData, "factChips">> }) {
-  const chip = "inline-flex h-[30px] items-center rounded-full px-3 text-[14px] font-semibold";
   return (
     <div className="min-w-0 [overflow-wrap:anywhere]">
-      <div className="flex flex-wrap items-center gap-2">
-        {data.categoryLabel && <span className={cn(chip, "bg-[#FFE8DC] text-[#A84A22]")}>{data.categoryLabel}</span>}
-        {data.ageFromBadge && <span className={cn(chip, "bg-[#F6F1E9] text-[#141210]")}>{data.ageFromBadge}</span>}
-        {/* Формат, если событие не обычное офлайн. */}
-        {data.factChips?.[0] && <span className={cn(chip, "bg-[#F6F1E9] text-[#141210]")}>{data.factChips[0].label}</span>}
-      </div>
+      {/* Формат — если событие не обычное офлайн. */}
+      <CardChips category={data.categoryLabel} rest={[data.ageFromBadge, data.factChips?.[0]?.label]} />
       <h1 className="mt-3 t-page text-[#141210]">{data.title}</h1>
       <ReputationLine discussionsCount={DISCUSSIONS_COUNT} className="mt-2" />
     </div>
@@ -141,7 +138,7 @@ export function EventDecisionPanel({
         </blockquote>
       )}
 
-      <h2 className="mb-3 mt-[22px] text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">Когда</h2>
+      <h2 className={`mb-3 mt-[22px] ${BLOCK_HEADING}`}>Когда</h2>
       {sessions.length === 0 ? (
         <p className="text-[15px] text-[#5C544B]">Расписание уточняется. Сохраните событие, чтобы не потерять.</p>
       ) : (
@@ -226,13 +223,7 @@ export function EventDecisionPanel({
           </button>
         )}
         {data.cta.simpleBooking && bookedState && (
-          <Link
-            href={bookedState.href}
-            data-testid="event-booked-state"
-            className="flex min-h-14 min-w-[220px] flex-1 items-center justify-center rounded-full border border-primary bg-[#FFE8DC] px-5 py-2 text-center text-[15px] font-semibold leading-snug text-[#141210]"
-          >
-            {bookedState.text}
-          </Link>
+          <BookedStateLink state={bookedState} testId="event-booked-state" className="min-w-[220px] flex-1" />
         )}
       </div>
 
@@ -258,13 +249,7 @@ export function EventDecisionPanel({
           )}
 
       {data.cta.simpleBooking && bookedState && onBookOther && (
-        <button
-          type="button"
-          onClick={() => setBookingOpen(true)}
-          className="mt-3 self-start text-[14px] font-medium text-[rgba(20,18,16,0.65)] underline underline-offset-4 hover:text-[#141210]"
-        >
-          Записаться на другое время
-        </button>
+        <BookAgain label="Записаться на другое время" onClick={() => setBookingOpen(true)} />
       )}
 
         {data.cta.simpleBooking && (

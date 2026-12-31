@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/icons/solar";
 import { activityTypeLabelRu } from "@/lib/activity/activityTypeLabelsRu";
 import type { PlanItemWithActivity } from "../types/event";
 import { formatActivityAddressLine } from "../lib/formatActivityAddress";

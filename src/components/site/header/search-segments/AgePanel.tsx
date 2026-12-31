@@ -217,7 +217,7 @@ export function AgePanel({
       {childrenChips}
       {items.length ? (
         <>
-          <h3 className="mb-3 text-sm font-medium text-gray-900">Возраст детей</h3>
+          {chipClass ? null : <h3 className="mb-3 text-sm font-medium text-gray-900">Возраст детей</h3>}
           <ChipsRow layout="masonry" aria-label="Возраст детей" items={items} />
         </>
       ) : null}

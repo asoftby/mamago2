@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "@/components/icons/solar";
 import { useState } from "react";
 
 interface TechnicalInfoDisclosureProps {

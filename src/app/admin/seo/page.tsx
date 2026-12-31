@@ -1,8 +1,11 @@
 import { AdminStats } from "@/components/admin/AdminStats";
+import { deriveOrganicRecovery } from "@/lib/admin/growthDashboardViewModel";
+import { getSnapshotKpis } from "@/server/ops/read/getSnapshotKpis";
+import { OrganicRecoveryBlock } from "../_components/growth/OrganicRecoveryBlock";
 import Link from "next/link";
 import prisma from "@/lib/prisma";
 import { getGscAnalytics } from "@/lib/admin/seo/data/gscAnalytics";
-import { AlertTriangle, ChevronRight } from "lucide-react";
+import { AlertTriangle, ChevronRight } from "@/components/icons/solar";
 import { SeoDashboardSection } from "@/components/admin/seo/SeoDashboardSection";
 import { SeoPageHeader } from "@/components/admin/seo/primitives/SeoPageHeader";
 import { SeoEmptyState } from "@/components/admin/seo/primitives/SeoEmptyState";
@@ -28,6 +31,7 @@ export default async function AdminSeoOverviewPage() {
   const session = await resolveSeoMarketSession();
   const summary = await getSeoDashboardSummary(session.filter);
   const gsc = await getGscAnalytics(prisma);
+  const organic = deriveOrganicRecovery(await getSnapshotKpis());
 
   const weekFrom = startOfWeekMonday(new Date());
   const weekTo = addDays(weekFrom, 7);
@@ -95,7 +99,7 @@ export default async function AdminSeoOverviewPage() {
           <p className="mt-1 text-xs text-gray-500">
             Высокий потенциал: {trends.highPotentialCount}
           </p>
-          <p className="mt-1 text-[11px] text-gray-400">
+          <p className="mt-1 text-xs text-gray-400">
             Источник: поиск внутри mamaGo
           </p>
           <Link
@@ -160,6 +164,8 @@ export default async function AdminSeoOverviewPage() {
         )}
       </SeoDashboardSection>
 
+      <OrganicRecoveryBlock model={organic} />
+
       <SeoDashboardSection title="Google Search Console" description="Поисковый трафик всей property · выбранный SEO-рынок не фильтрует эти данные">
         <p className="text-sm text-gray-600">{gsc?.property ?? "Интеграция выключена или property не настроена"}</p>
         {gsc?.metrics ? <>
@@ -172,7 +178,7 @@ export default async function AdminSeoOverviewPage() {
               ["CTR, %", gsc.metrics.ctr === null ? null : Math.round(gsc.metrics.ctr * 10000) / 100, gsc.metrics.ctrDeltaPp, "п.п."],
               ["Позиция", gsc.metrics.position === null ? null : Math.round(gsc.metrics.position * 10) / 10, gsc.metrics.positionDelta, "к предыдущим 7 дням"],
             ].map(([label, value, delta, unit]) => <div key={String(label)} className="rounded-xl border border-gray-200 bg-white p-4">
-              <dt className="text-sm text-gray-500">{label}</dt><dd className="text-2xl font-semibold tabular-nums">{value ?? "—"}</dd>
+              <dt className="text-sm text-gray-500">{label}</dt><dd className="t-page font-semibold tabular-nums">{value ?? "—"}</dd>
               <dd className="text-xs text-gray-500">{delta === null ? "Нет сравнения" : `${delta} ${unit}`}</dd>
             </div>)}
           </dl>

@@ -809,6 +809,10 @@
   .threadWrapPersonal {
     padding-bottom: 72px;
   }
+  /* открытый чат: вместо нижнего меню кабинета — поле ввода */
+  :global(body):has(.page .inputBar) :global([data-biz-bottom-bar]) {
+    display: none;
+  }
 }
 .page .pillSolid {
   color: #fff;

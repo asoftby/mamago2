@@ -60,7 +60,7 @@ export function PublicationAnalyticsDrawer({
       title="Отчёт по публикации"
       subtitle={
         publication ? (
-          <span className="mt-0.5 block truncate text-[12px] text-gray-500">
+          <span className="mt-0.5 block truncate text-xs text-gray-500">
             {publication.title}
           </span>
         ) : undefined

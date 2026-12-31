@@ -121,9 +121,13 @@ export interface OfferPageData {
    */
   /** Category fields of a party service (characters, fillings, allergens…): label + text rows. */
   partyServiceDetails?: Array<{ label: string; value: string }>;
+  /** Тексты, которые бизнес написал о празднике: программа, состав, условия. */
+  partyTexts?: Partial<Record<"program" | "included" | "note" | "prepaymentTerms" | "cancellationTerms", string>>;
   packageComposition?: {
     included: Array<{ id: string; title: string; ruleLabel: string }>;
-    addons: Array<{ id: string; title: string; priceDeltaLabel: string | null }>;
+    /** Версия условий дополнений — с ней выбор уходит в заявку. */
+    revision?: string | null;
+    addons: Array<{ id: string; title: string; priceDeltaLabel: string | null; priceDeltaByn?: string | null; durationMinutes?: number | null; maxQuantity?: number; category?: string }>;
   };
   citySlug: string;
   slug: string;

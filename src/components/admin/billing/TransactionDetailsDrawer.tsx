@@ -188,7 +188,7 @@ export function TransactionDetailsDrawer({
                 </div>
                 <TransactionStatusBadge status={transaction.status as BillingTransactionStatus} />
               </div>
-              <p className="text-3xl font-bold text-gray-900 mb-2">
+              <p className="t-page font-bold text-gray-900 mb-2">
                 <TransactionAmount amount={transaction.amount} currency={transaction.currency} />
               </p>
               <p className="text-sm text-gray-600">{transaction.description}</p>

@@ -1,7 +1,7 @@
  
 import { useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
 import { applyEventLandingParams, eventListingFilterHref, legacyEventLandingRedirect, parseEventLandingPath, type EventLanding } from "@/lib/discovery/eventLandings";
-import { useMemo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, createElement, useContext, useMemo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   useSearchParams,
   useRouter,
@@ -385,7 +385,19 @@ export function getModalFilterCount(filters: DiscoveryFilters): number {
   );
 }
 
+type LocalFilters = { value: DiscoveryFilters; onChange: (next: DiscoveryFilters) => void };
+const LocalFiltersContext = createContext<LocalFilters | null>(null);
+
+/**
+ * Те же окно и чипы фильтров, но поверх состояния блока, а не адреса страницы:
+ * афиша внутри статьи фильтруется на месте и не перезагружает статью.
+ */
+export function LocalDiscoveryFilters({ value, onChange, children }: LocalFilters & { children: React.ReactNode }) {
+  return createElement(LocalFiltersContext.Provider, { value: { value, onChange } }, children);
+}
+
 export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding[]) {
+  const local = useContext(LocalFiltersContext);
   const router = useRouter();
   const pathname = usePathname();
   const resolvedEventDetail = useResolvedEventDetail(pathname);
@@ -529,11 +541,12 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
   }, []);
 
   const applied = useMemo(() => {
+    if (local) return local.value;
     if (optimisticFilters && !optimisticFiltersSettled(optimisticFilters, appliedFromUrl)) {
       return optimisticFilters;
     }
     return resolvedApplied;
-  }, [optimisticFilters, appliedFromUrl, resolvedApplied]);
+  }, [local, optimisticFilters, appliedFromUrl, resolvedApplied]);
 
   /** Сохраняем фильтры раздела при просмотре списка discovery */
   useEffect(() => {
@@ -581,6 +594,7 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
   const patchFilters = useCallback(
     (patch: Partial<DiscoveryFilters>) => {
       const next = mergeDiscoveryPatch(applied, patch);
+      if (local) return local.onChange(next);
       clearOverlayFailsafe();
       setOptimisticFilters(next);
       if (writeTimerRef.current) clearTimeout(writeTimerRef.current);
@@ -594,7 +608,7 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
         scheduleOverlayFailsafe();
       }, WRITE_DEBOUNCE_MS);
     },
-    [router, pathname, searchParams, applied, appliedFromUrl, cityForSession, clearOverlayFailsafe, scheduleOverlayFailsafe, clearSessionForCurrentRoute, blockedEventLandings],
+    [router, pathname, searchParams, applied, appliedFromUrl, cityForSession, clearOverlayFailsafe, scheduleOverlayFailsafe, clearSessionForCurrentRoute, blockedEventLandings, local],
   );
 
   const actions = useMemo(
@@ -608,12 +622,14 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
        * filters. Persist only the age facet; preserve catalog-specific choices.
        */
       persistPersonaAudience: (age: string[]) => {
+        if (local) return;
         const previous = loadDiscoveryFiltersSession(cityForSession, "kuda") ?? defaultFilters;
         saveDiscoveryFiltersSession(cityForSession, "kuda", mergeCatalogPersonaAge(previous, age));
       },
       /** Немедленная запись в URL (реактивные фильтры), с дебаунсом 150мс */
       setDraft: patchFilters,
       resetAll: () => {
+        if (local) return local.onChange(defaultFilters);
         if (writeTimerRef.current) {
           clearTimeout(writeTimerRef.current);
           writeTimerRef.current = null;
@@ -635,6 +651,7 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
         scheduleOverlayFailsafe();
       },
       resetKey: (key: keyof DiscoveryFilters) => {
+        if (local) return local.onChange({ ...applied, [key]: defaultFilters[key] });
         if (writeTimerRef.current) {
           clearTimeout(writeTimerRef.current);
           writeTimerRef.current = null;
@@ -658,6 +675,7 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
         next: DiscoveryFilters,
         pathnameOverride?: string,
       ) => {
+        if (local) return local.onChange(next);
         if (writeTimerRef.current) {
           clearTimeout(writeTimerRef.current);
           writeTimerRef.current = null;
@@ -710,6 +728,7 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
       cityForSession,
       clearOverlayFailsafe,
       scheduleOverlayFailsafe,
+      local,
     ],
   );
 

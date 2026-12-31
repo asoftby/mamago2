@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, ExternalLink, Loader2, Plus, RefreshCw, Rocket, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, Loader2, Plus, RefreshCw, Rocket, Trash2 } from "@/components/icons/solar";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { EmailTemplateStatusBadge } from "@/components/admin/email-studio/EmailTemplateStatusBadge";
 import { Button } from "@/components/ui/button";

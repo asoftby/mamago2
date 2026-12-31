@@ -1,6 +1,6 @@
 "use client";
 
-import { Baby, UserRound } from "lucide-react";
+import { Baby, UserRound } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 type Variant = "child" | "adult";

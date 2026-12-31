@@ -51,12 +51,12 @@ function Skeleton() {
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="flex flex-col items-center gap-3 p-8 text-center">
-      <p className="text-[14px] font-medium text-gray-700">Не удалось загрузить отчёт</p>
-      <p className="font-mono text-[12px] text-gray-400">{message}</p>
+      <p className="text-sm font-medium text-gray-700">Не удалось загрузить отчёт</p>
+      <p className="font-mono text-xs text-gray-400">{message}</p>
       <button
         type="button"
         onClick={onRetry}
-        className="mt-1 rounded-lg border border-gray-200 px-4 py-1.5 text-[13px] font-medium text-gray-600 transition-colors hover:bg-gray-50"
+        className="mt-1 rounded-lg border border-gray-200 px-4 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-50"
       >
         Повторить
       </button>
@@ -67,17 +67,17 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
 function MetricTile({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50/60 p-3 text-center">
-      <p className="text-[20px] font-semibold tabular-nums text-gray-900">
+      <p className="text-lg font-semibold tabular-nums text-gray-900">
         {value.toLocaleString("ru-RU")}
       </p>
-      <p className="mt-0.5 text-[11px] text-gray-500">{label}</p>
+      <p className="mt-0.5 text-xs text-gray-500">{label}</p>
     </div>
   );
 }
 
 function RateRow({ label, value }: { label: string; value: number | null }) {
   return (
-    <div className="flex items-center justify-between border-b border-gray-50 py-1.5 text-[13px] last:border-0">
+    <div className="flex items-center justify-between border-b border-gray-50 py-1.5 text-sm last:border-0">
       <span className="text-gray-600">{label}</span>
       <span className="tabular-nums font-medium text-gray-900">{pct(value)}</span>
     </div>
@@ -155,8 +155,8 @@ export function PublicationAnalyticsDetails({
         <>
           {/* Заголовок публикации */}
           <div className="rounded-xl border border-gray-100 bg-gray-50/60 p-3">
-            <p className="truncate text-[14px] font-semibold text-gray-900">{title}</p>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500">
+            <p className="truncate text-sm font-semibold text-gray-900">{title}</p>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
               <span>{ENTITY_TYPE_LABEL_RU[data.entityType] ?? data.entityType}</span>
               {data.cityName && (
                 <>
@@ -182,7 +182,7 @@ export function PublicationAnalyticsDetails({
 
           {/* Конверсия */}
           <section className="rounded-xl border border-gray-100 p-3">
-            <h3 className="text-[12px] font-semibold text-gray-900">Конверсия</h3>
+            <h3 className="text-xs font-semibold text-gray-900">Конверсия</h3>
             <div className="mt-1">
               <RateRow label="Открытие / показ" value={data.rates.openRate} />
               <RateRow label="Сохранение / открытие" value={data.rates.saveRate} />
@@ -193,11 +193,11 @@ export function PublicationAnalyticsDetails({
 
           {/* Целевые действия (CTA breakdown) */}
           <section className="rounded-xl border border-gray-100 p-3">
-            <h3 className="text-[12px] font-semibold text-gray-900">
+            <h3 className="text-xs font-semibold text-gray-900">
               Целевые действия — {data.metrics.ctaClicks.toLocaleString("ru-RU")}
             </h3>
             {data.ctaBreakdown.length === 0 ? (
-              <p className="mt-2 text-[12px] text-gray-400">
+              <p className="mt-2 text-xs text-gray-400">
                 Целевых действий за выбранный период не зафиксировано
               </p>
             ) : (
@@ -205,7 +205,7 @@ export function PublicationAnalyticsDetails({
                 {data.ctaBreakdown.map((row) => (
                   <li
                     key={row.action ?? "(none)"}
-                    className="flex items-center justify-between border-b border-gray-50 py-1.5 text-[13px] last:border-0"
+                    className="flex items-center justify-between border-b border-gray-50 py-1.5 text-sm last:border-0"
                   >
                     <span className="text-gray-700">{row.label}</span>
                     <span className="tabular-nums font-medium text-gray-900">
@@ -218,7 +218,7 @@ export function PublicationAnalyticsDetails({
           </section>
 
           {error && (
-            <p className="font-mono text-[10px] text-gray-400">предупреждение: {error}</p>
+            <p className="font-mono text-xs text-gray-400">предупреждение: {error}</p>
           )}
         </>
       ) : null}

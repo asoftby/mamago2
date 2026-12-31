@@ -8,6 +8,7 @@
  */
 const CTA_TARGET_ACTION_LABELS: Record<string, string> = {
   call: "Нажали на телефон",
+  route: "Построили маршрут",
   website: "Перешли на сайт",
   instagram: "Открыли Instagram",
   buy: "Перешли к покупке билета",

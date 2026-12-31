@@ -79,7 +79,7 @@ export function DashboardClient({ data, verification, reputation }: {
 
           {data.freeBoost ? (
             <section aria-label="Бесплатное продвижение" className="flex items-center justify-between gap-3 rounded-[20px] bg-[#F6F1E9] px-5 py-4">
-              <p className="text-[15px] text-[#141210]">Одну публикацию можно поднять бесплатно на 24 часа</p>
+              <p className="text-sm text-[#141210]">Одну публикацию можно поднять бесплатно на 24 часа</p>
               <BoostLauncher className={`${DASHBOARD_PILL} shrink-0 bg-white`}>Выбрать</BoostLauncher>
             </section>
           ) : null}

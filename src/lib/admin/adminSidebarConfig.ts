@@ -15,7 +15,7 @@ import {
   Server,
   Settings,
   Sparkles,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { DISCUSSIONS_ENABLED } from "@/features/discussions/enabled";
 
 // Меню построено от ежедневной работы: сначала то, что ждёт решения, настройки в конце.
@@ -33,8 +33,8 @@ export const GROUP_REVIEW: AdminSidebarGroup = {
   label: "Проверка",
   icon: Shield,
   children: [
-    { id: "moderation-queue", label: "Публикации", href: adminPath("/moderation/queue"), matchers: [{ type: "prefix", value: adminPath("/moderation/queue") }], badgeCountKey: "queueTotal" },
-    { id: "moderation-reviews", label: "Отзывы", href: adminPath("/moderation/reviews"), matchers: [{ type: "prefix", value: adminPath("/moderation/reviews") }], badgeCountKey: "reviewsPendingCount" },
+    { id: "moderation-queue", label: "Очередь", href: adminPath("/moderation/queue"), matchers: [{ type: "prefix", value: adminPath("/moderation/queue") }], badgeCountKey: "queueTotal" },
+    { id: "moderation-reviews", label: "Отзывы", href: adminPath("/moderation/reviews"), matchers: [{ type: "prefix", value: adminPath("/moderation/reviews") }] },
     ...(DISCUSSIONS_ENABLED ? [{ id: "moderation-discussions", label: "Обсуждения", href: adminPath("/moderation/discussions"), matchers: [{ type: "prefix" as const, value: adminPath("/moderation/discussions") }] }] : []),
     { id: "b2b-requests", label: "Заявки бизнеса", href: adminPath("/b2b/requests"), matchers: [{ type: "prefix", value: adminPath("/b2b/requests") }], badgeCountKey: "b2bPendingVerificationCount" },
     { id: "b2b-access-requests", label: "Запросы доступа", href: adminPath("/b2b/access-requests"), matchers: [{ type: "prefix", value: adminPath("/b2b/access-requests") }] },
@@ -137,9 +137,9 @@ export const GROUP_GROWTH: AdminSidebarGroup = {
       id: "showcase",
       label: "Витрина",
       icon: Sparkles,
-      href: adminPath("/ranking/stories-intents"),
+      // «Истории на главной» скрыты до решения в BACKLOG-261.
+      href: adminPath("/ranking/telegram"),
       children: [
-        { id: "ranking-stories-intents", label: "Истории на главной", href: adminPath("/ranking/stories-intents"), matchers: [{ type: "prefix", value: adminPath("/ranking/stories-intents") }] },
         { id: "ranking-telegram", label: "Telegram-подборка", href: adminPath("/ranking/telegram"), matchers: [{ type: "prefix", value: adminPath("/ranking/telegram") }] },
         { id: "discovery-occasions", label: "Поводы", href: adminPath("/discovery/occasions"), matchers: [{ type: "prefix", value: adminPath("/discovery/occasions") }] },
       ],

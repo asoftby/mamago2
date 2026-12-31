@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, Loader2, Search } from "lucide-react";
+import { AlertCircle, Loader2, Search } from "@/components/icons/solar";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -266,7 +266,7 @@ export function AdminPlaceGroupManager({
                     </p>
                     <Badge
                       variant="outline"
-                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${getPlaceStatusPresentation(place.status).className}`}
+                      className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${getPlaceStatusPresentation(place.status).className}`}
                     >
                       {getPlaceStatusPresentation(place.status).label}
                     </Badge>

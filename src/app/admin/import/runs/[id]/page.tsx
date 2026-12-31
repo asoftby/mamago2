@@ -143,8 +143,6 @@ export default async function RunDetailPage({
       {/* Breadcrumb */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2 text-sm text-gray-500">
-          <Link href="/admin/import/runs" className="hover:text-gray-700">← Запуски</Link>
-          <span>/</span>
           <span className="text-gray-900 font-medium">{run.source.name}</span>
           {run.isArchived && (
             <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-500">
@@ -201,7 +199,7 @@ export default async function RunDetailPage({
             { label: "Ошибок", value: run.totalErrors, color: run.totalErrors > 0 ? "text-red-600" : "text-gray-400" },
           ].map((s) => (
             <div key={s.label} className="rounded-lg border border-gray-100 bg-gray-50 p-3 text-center">
-              <div className={`text-xl font-bold tabular-nums ${s.color}`}>{s.value}</div>
+              <div className={`text-lg font-bold tabular-nums ${s.color}`}>{s.value}</div>
               <div className="text-xs text-gray-400 mt-0.5">{s.label}</div>
             </div>
           ))}

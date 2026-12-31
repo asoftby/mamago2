@@ -4,7 +4,7 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, CheckCircle2, Edit } from "lucide-react";
+import { AlertCircle, CheckCircle2, Edit } from "@/components/icons/solar";
 import { getStepsForOfferType, isStepComplete, getMissingFieldsForStep, getStepNumber } from "../offerWizardSteps.config";
 import type { OfferFormData, OfferWizardStepKey, OfferWizardVariant } from "../types";
 import type { ValidationResult } from "../validation";

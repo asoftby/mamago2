@@ -1,4 +1,4 @@
-import { MapPin } from "lucide-react";
+import { MapPin } from "@/components/icons/solar";
 import { ArticleEmbeddedCardShell } from "./ArticleEmbeddedCardShell";
 import { ARTICLE_CARD_PRIMARY_CTA } from "./articleCardCta";
 

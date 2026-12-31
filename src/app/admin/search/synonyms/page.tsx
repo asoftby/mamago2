@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { SearchLayout } from "@/components/admin/search/SearchLayout";
-import { ArrowRight, Plus, Edit, Trash2 } from "lucide-react";
+import { ArrowRight, Plus, Edit, Trash2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { SynonymModal } from "@/components/admin/search/SynonymModal";
 import type { SearchSynonym } from "@/types/search-synonym";
@@ -136,15 +136,15 @@ export default function SynonymsPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="bg-white rounded-2xl border border-gray-200 p-6">
             <p className="text-sm text-gray-600">Групп синонимов</p>
-            <p className="text-3xl font-bold text-gray-900 mt-2">{synonyms.length}</p>
+            <p className="t-page font-bold text-gray-900 mt-2">{synonyms.length}</p>
           </div>
           <div className="bg-white rounded-2xl border border-gray-200 p-6">
             <p className="text-sm text-gray-600">Всего синонимов</p>
-            <p className="text-3xl font-bold text-gray-900 mt-2">{totalTargets}</p>
+            <p className="t-page font-bold text-gray-900 mt-2">{totalTargets}</p>
           </div>
           <div className="bg-white rounded-2xl border border-gray-200 p-6">
             <p className="text-sm text-gray-600">Активных групп</p>
-            <p className="text-3xl font-bold text-gray-900 mt-2">{activeSynonyms.length}</p>
+            <p className="t-page font-bold text-gray-900 mt-2">{activeSynonyms.length}</p>
           </div>
         </div>
 

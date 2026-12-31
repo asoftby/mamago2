@@ -27,7 +27,7 @@ const NOT_SAVED = "Не удалось сохранить. Попробуйте 
 
 const PICK = "h-12 text-[16px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759] focus-visible:ring-offset-2";
 const picked = (on: boolean) => (on ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9] text-[#141210]");
-const TITLE = "text-[26px] font-semibold leading-tight tracking-tight text-[#141210]";
+const TITLE = "t-window text-[#141210]";
 const INPUT = "box-border h-14 w-full shrink-0 rounded-[18px] border border-[#CFC8BF] px-4 text-[18px] outline-none focus-visible:border-[#EF8759] focus-visible:ring-2 focus-visible:ring-[#EF8759]";
 const SUBMIT = "h-14 w-full shrink-0 rounded-full bg-[#EF8759] text-[17px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#141210] disabled:opacity-40";
 

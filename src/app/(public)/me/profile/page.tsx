@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Gift } from "lucide-react";
+import { ArrowRight, Gift } from "@/components/icons/solar";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
 import { prisma } from "@/lib/prisma";

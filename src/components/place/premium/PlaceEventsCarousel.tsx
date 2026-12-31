@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Calendar, MapPin } from "lucide-react";
+import { ChevronLeft, ChevronRight, Calendar, MapPin } from "@/components/icons/solar";
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";

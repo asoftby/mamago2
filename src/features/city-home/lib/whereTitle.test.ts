@@ -16,7 +16,12 @@ const title = (ids: string[], when = "") => whereToGoTitle(family, ids, "в Ми
 assert.equal(title([]), "Куда сходить с ребёнком в Минске");
 assert.equal(title(["b"]), "Куда сходить со Степаном в Минске");
 assert.equal(title(["a", "b"], " сегодня"), "Куда сходить с Соней и Степаном в Минске сегодня");
-assert.equal(title(["me"]), "Куда сходить в Минске");
+assert.equal(title(["me"]), "Куда сходить в Минске без детей");
+assert.equal(title(["me"], " сегодня"), "Куда сходить в Минске без детей сегодня");
+assert.equal(
+  whereToGoTitle([...family, { id: "w", kind: "adult", displayName: "Аня" }], ["me", "w"], "в Минске"),
+  "Куда сходить в Минске без детей",
+);
 assert.equal(title(["me", "b"]), "Куда сходить со Степаном в Минске");
 assert.equal(title(["me", "a", "b"]), "Куда сходить с Соней и Степаном в Минске");
 assert.equal(

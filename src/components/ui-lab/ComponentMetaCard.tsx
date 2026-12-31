@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Copy, Check } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, Check } from "@/components/icons/solar";
 import type { ComponentMetaCardProps, ComponentStatus } from "./types";
 
 const STATUS_CONFIG: Record<ComponentStatus, { label: string; className: string }> = {

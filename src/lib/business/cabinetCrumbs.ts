@@ -28,7 +28,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   promotion: "Продвижение",
   campaigns: "Кампании",
   placements: "Размещения",
-  billing: "Финансы",
+  billing: "Тариф и оплата",
   invoice: "Счёт",
   plan: "Тариф",
   documents: "Документы",
@@ -86,12 +86,7 @@ function stripCabinetPrefix(pathname: string): string {
 /** Разделы без собственного экрана: выше них — сразу главная кабинета. */
 const NO_PAGE_SEGMENTS = new Set(["publications", "documents", "invoice"]);
 
-/** «Моя команда» открывается из настроек — «назад» возвращает туда. */
-const PARENT_OVERRIDES: Record<string, string> = { team: "/settings" };
-
 function getParentPath(segments: string[]): string {
-  const override = segments.length === 1 ? PARENT_OVERRIDES[segments[0]!] : undefined;
-  if (override) return override;
   const parent = segments.slice(0, -1);
   while (parent.length) {
     const last = parent[parent.length - 1]!;
@@ -156,9 +151,8 @@ export function buildBusinessCabinetNavModel(
       continue;
     }
 
-    const hasLaterLabeled = segments
-      .slice(i + 1)
-      .some((s) => !isDynamicIdSegment(s));
+    // Ниже есть ещё экран (в том числе карточка по id) — крошка ведёт в список.
+    const hasLaterLabeled = i < segments.length - 1 && !NO_PAGE_SEGMENTS.has(segment);
 
     const crumb: BusinessCabinetCrumb = {
       label: labelForSegment(segment),

@@ -23,7 +23,7 @@ const ERRORS: Record<string, string> = {
 
 type Confirmation = { path: "pro-payment" | "pro-grant"; body: object; lines: string[]; success: string };
 
-export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid }: {
+export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid, embedded }: {
   businessId: string;
   term: AdminProTerm;
   plans: AdminProPlan[];
@@ -31,6 +31,8 @@ export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid
   defaultPlanId?: string;
   /** Called after a confirmed bank payment, not after a free grant. */
   onPaid?: () => void;
+  /** Внутри модального окна: без своей рамки и заголовка. */
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"payment" | "grant" | null>(null);
@@ -118,10 +120,10 @@ export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid
   }
 
   return (
-    <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-6" aria-labelledby="admin-pro-title">
+    <section className={embedded ? "space-y-4" : "space-y-4 rounded-lg border border-gray-200 bg-white p-6"} aria-label="Тариф PRO">
       <div>
-        <h2 id="admin-pro-title" className="t-section">Тариф PRO</h2>
-        <p className="mt-1 text-sm text-gray-600">
+        {embedded ? null : <h2 className="t-section mb-1">Тариф PRO</h2>}
+        <p className="text-sm text-gray-600">
           {term ? `${term.trial ? "Бесплатный доступ" : "Оплаченный доступ"} до ${formatAdminDateTime(term.until)}` : "Сейчас действует FREE."}
         </p>
       </div>

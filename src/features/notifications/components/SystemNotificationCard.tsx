@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 

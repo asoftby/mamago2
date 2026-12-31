@@ -40,7 +40,7 @@ export function ContentLifecycleStatusBadge({
         <span
           key={item.label}
           className={cn(
-            "inline-flex items-center text-[12px] leading-none text-muted-foreground",
+            "inline-flex items-center text-xs leading-none text-muted-foreground",
             item.className,
           )}
         >

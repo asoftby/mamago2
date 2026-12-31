@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Users, Pencil, Plus } from "lucide-react";
+import { Users, Pencil, Plus } from "@/components/icons/solar";
 import { Surface } from "@/components/ui/surface";
 import { H2, BodyMuted } from "@/components/ui/typography";
 import { useRouter } from "next/navigation";

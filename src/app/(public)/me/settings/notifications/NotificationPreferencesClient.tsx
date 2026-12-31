@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import { ChannelChips } from "@/components/settings/ChannelChips";
 import { toast } from "@/lib/toast";
 import type { NotificationChannel, NotificationType } from "@prisma/client";

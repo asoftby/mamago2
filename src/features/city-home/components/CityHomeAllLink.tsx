@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 /** «[все события]» → «Все события» для aria-label круглой мобильной кнопки. */

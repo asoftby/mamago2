@@ -18,10 +18,9 @@ assert.doesNotMatch(quick, /useRouter|router\.(push|replace)|window\.location/);
 // Selection keeps coordinates: the resolved location (lat/lng) is what gets saved.
 assert.match(quick, /lat: resolvedLocation\.lat,[\s\S]*?lng: resolvedLocation\.lng,/);
 
-// Article place picker: draft is a distinct, non-alarming state; "Место недоступно" only for truly unavailable.
-assert.match(picker, /preview\.availability === "draft"/);
-assert.match(picker, /Черновик: связь сохранена/);
-assert.match(picker, /preview\.availability === "unavailable"/);
+// Article place picker: a card readers will not see says so, calmly.
+assert.match(picker, /не видно читателям/);
+assert.match(picker, /читатели эту карточку не увидят/);
 // entityType/entityId are never reset by showing a preview.
 assert.doesNotMatch(picker, /onChangeId\(""\)/);
 

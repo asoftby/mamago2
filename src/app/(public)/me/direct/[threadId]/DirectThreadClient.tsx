@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, MessageSquare } from "lucide-react";
+import { ArrowUp, MessageSquare } from "@/components/icons/solar";
 import { DirectActorType } from "@prisma/client";
 import type { UnifiedConversationDetail } from "@/server/services/direct/directConversation.service";
 import { BackButton } from "@/components/ui/back-button";

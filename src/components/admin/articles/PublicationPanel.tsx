@@ -1,26 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { ExternalLink, Loader2 } from "lucide-react";
+import { ExternalLink, Loader2 } from "@/components/icons/solar";
 import { ContentStatus, type GeoScope } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { DateTimeField } from "@/components/ui/date-time-field";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { ChoiceSelect } from "@/components/ui/card-select";
 import { UserAuthorPicker } from "@/components/admin/publications/UserAuthorPicker";
 import {
   PublicationGeoScopeField,
   type PublicationGeoScopeCity,
 } from "@/components/admin/publications/PublicationGeoScopeField";
-import { useHydrated } from "@/hooks/use-hydrated";
-import { cn } from "@/lib/utils";
 import { resolveArticlePublicationActionPolicy } from "./articlePublicationActionPolicy";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -164,7 +157,6 @@ export function PublicationPanel({
   geoScopeError,
   onGeoScopeErrorClear,
 }: PublicationPanelProps) {
-  const hydrated = useHydrated();
   const showGeoScopeField = onGeoScopeChange != null;
   const actionPolicy = resolveArticlePublicationActionPolicy({
     status,
@@ -230,52 +222,24 @@ export function PublicationPanel({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label>Статус</Label>
-            {hydrated ? (
-              <Select value={status} onValueChange={(v) => onStatusChange(v as ContentStatus)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {statusOptions.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {STATUS_LABEL[s] ?? s}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <div
-                className={cn(
-                  "flex h-9 min-w-[10rem] items-center rounded-md border border-input",
-                  "bg-muted/40 px-3 text-sm text-muted-foreground animate-pulse",
-                )}
-                aria-hidden
-              >
-                …
-              </div>
-            )}
+            <ChoiceSelect
+              title="Статус"
+                value={status}
+                onChange={(v) => onStatusChange(v as ContentStatus)}
+                options={statusOptions.map((s) => ({ value: s, label: STATUS_LABEL[s] ?? s }))}
+              />
           </div>
         </div>
 
         {/* ── Даты ── */}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label>Запланировано (scheduledAt)</Label>
-            <Input
-              type="datetime-local"
-              value={scheduledAtLocal}
-              onChange={(e) => onScheduledAtChange(e.target.value)}
-              disabled={actionsBusy}
-            />
+            <Label>Запланировано</Label>
+            <DateTimeField aria-label="Запланировано" value={scheduledAtLocal} onChange={onScheduledAtChange} disabled={actionsBusy} />
           </div>
           <div className="space-y-2">
-            <Label>Опубликовано (publishedAt)</Label>
-            <Input
-              type="datetime-local"
-              value={publishedAtLocal}
-              onChange={(e) => onPublishedAtChange(e.target.value)}
-              disabled={actionsBusy}
-            />
+            <Label>Опубликовано</Label>
+            <DateTimeField aria-label="Опубликовано" value={publishedAtLocal} onChange={onPublishedAtChange} disabled={actionsBusy} />
           </div>
         </div>
 

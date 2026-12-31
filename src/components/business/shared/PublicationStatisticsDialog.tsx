@@ -15,6 +15,7 @@ import type { PublicationBookingCounts } from "@/lib/business/publicationBooking
 import { BusinessAnalyticsPeriod } from "../analytics/BusinessAnalyticsPeriod";
 import { BUSINESS_METRIC_LABELS, BUSINESS_METRIC_KEYS, BusinessAnalyticsMetrics, type BusinessMetricKey } from "../analytics/BusinessAnalyticsMetrics";
 import { BoostPanel } from "@/components/business/promotion/BoostLauncher";
+import { statisticsHint } from "@/lib/business/statisticsHint";
 import { statisticsRows } from "@/lib/business/statisticsRows";
 import { fetchStatistics } from "@/lib/business/statisticsCache";
 import { pluralize } from "@/lib/formatters/pluralize";
@@ -49,38 +50,48 @@ const shortDay = (day: string) => new Date(day).toLocaleDateString("ru-RU", { da
 const num = (value: number) => value.toLocaleString("ru-RU");
 
 /** Для бизнеса: главное число с графиком и три действия. Подробности видит только админка. */
-function Summary({ data, promoted }: { data: Detail; promoted: PromotionSpan[] }) {
+function Summary({ data, promoted, onPromote }: { data: Detail; promoted: PromotionSpan[]; onPromote?: () => void }) {
   const { metrics, audience, bookings } = data;
   const before = audience?.previousOpens ?? 0;
   const change = before ? Math.round(((metrics.opens - before) / before) * 100) : 0;
   const people = audience?.visitors ?? 0;
+  const today = minskDateKey(new Date());
+  const hint = statisticsHint({
+    days: data.daily.length, impressions: metrics.impressions, opens: metrics.opens,
+    contacts: metrics.ctaClicks + bookings.requests,
+    canBoost: Boolean(onPromote) && !promoted.some(p => p.from <= today && today <= p.to),
+  });
+  const hintButton = "flex min-h-11 shrink-0 items-center rounded-full px-5 text-sm font-semibold ";
   const context = [
     people > 0 && pluralize(people, ["человек", "человека", "человек"]),
     metrics.impressions > 0 && pluralize(metrics.impressions, ["показ", "показа", "показов"]),
   ].filter(Boolean).join(" · ");
   return <>
     <section className="rounded-[22px] bg-white p-5">
-      <p className="text-[15px] text-[#6F675F]">Просмотры</p>
+      <p className="text-sm text-[#6F675F]">Просмотры</p>
       <div className="flex items-center gap-3">
-        <p className="text-[44px] font-semibold leading-tight tabular-nums text-[#141210]">{num(metrics.opens)}</p>
-        {change !== 0 && <span className="text-[13px] text-[#6F675F]">
+        <p className="t-page font-semibold leading-tight tabular-nums text-[#141210]">{num(metrics.opens)}</p>
+        {change !== 0 && <span className="text-sm text-[#6F675F]">
           <span className={change > 0 ? "text-[#1E7A46]" : "text-[#9B1C31]"}>{change > 0 ? "+" : ""}{change}%</span> к прошлому периоду
         </span>}
       </div>
-      {context && <p className="text-[14px] text-[#6F675F]">{context}</p>}
+      {context && <p className="text-sm text-[#6F675F]">{context}</p>}
       {/* За один день график повторил бы крупную цифру. Новый период начинается без выбранного дня. */}
       {data.daily.length > 1 && <StatisticsChart key={data.range.start + data.range.end} daily={data.daily} promoted={promoted} />}
     </section>
+    {hint && <section className="flex flex-wrap items-center gap-3 rounded-[22px] bg-white p-4 pl-5">
+      <p className="min-w-[12rem] flex-1 text-sm text-[#141210]">{hint.text}</p>
+      {hint.action === "boost"
+        ? <button type="button" onClick={onPromote} className={hintButton + BOOST_TONE}>Продвигать</button>
+        : <a href={`/business/${data.entityType.toLowerCase()}s/${encodeURIComponent(data.entityId)}/edit`} className={hintButton + "bg-[#F6F1E9] text-[#141210]"}>Редактировать</a>}
+    </section>}
     <dl className="divide-y divide-[#ECE6DD] rounded-[22px] bg-white px-5">
-      {statisticsRows(metrics, bookings.requests, data.ctaBreakdown).map(({ label, value }) => {
-        const note = label === "Нажатия на CTA" && metrics.opens > 0
-          ? (metrics.ctaClicks / metrics.opens * 100).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + "% из просмотров" : null;
-        return (
+      {statisticsRows(metrics, bookings.requests, data.ctaBreakdown).map(({ label, value }) => (
         <div key={label} className="flex items-center justify-between gap-3 py-3.5">
-          <dt className="text-[15px] text-[#141210]">{label}{note && <span className="block text-[13px] text-[#6F675F]">{note}</span>}</dt>
-          <dd className="text-[20px] font-semibold tabular-nums text-[#141210]">{num(value)}</dd>
-        </div>);
-      })}
+          <dt className="text-sm text-[#141210]">{label}</dt>
+          <dd className="text-lg font-semibold tabular-nums text-[#141210]">{num(value)}</dd>
+        </div>
+      ))}
     </dl>
   </>;
 }
@@ -125,8 +136,8 @@ function PromotionHistory({ entityType, entityId, viewer, version = 0, onPromote
   const heading = <>
     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand/10"><BoltIcon className="h-6 w-6 text-brand" /></span>
     <span className="min-w-0 flex-1">
-      <span className="block text-[16px] font-semibold text-[#141210]">Результаты продвижения</span>
-      <span className="block text-[13px] leading-snug text-[#6F675F]">Тут будет видна разница между обычным размещением и продвижением</span>
+      <span className="block text-base font-semibold text-[#141210]">Результаты продвижения</span>
+      <span className="block text-sm leading-snug text-[#6F675F]">Тут будет видна разница между обычным размещением и продвижением</span>
     </span>
   </>;
   const content = (
@@ -135,7 +146,7 @@ function PromotionHistory({ entityType, entityId, viewer, version = 0, onPromote
         : !page ? <p aria-busy="true" className="text-sm text-[#6F675F]">Загрузка…</p>
         : <>
           <PromotionResultsSection periods={page.periods.map(p => ({ ...p, startAt: new Date(p.startAt), endAt: new Date(p.endAt), measuredUntil: new Date(p.measuredUntil) }))} repeatPromotionHref={viewer === "business" ? "/dashboard" : undefined} startIndex={(cursors.length - 1) * page.pageSize} hideHeading
-            emptyAction={onPromote && <button type="button" onClick={onPromote} className={`mt-4 h-12 w-full rounded-full text-[16px] font-semibold ${BOOST_TONE}`}>Продвигать</button>}/>
+            emptyAction={onPromote && <button type="button" onClick={onPromote} className={`mt-4 h-12 w-full rounded-full text-base font-semibold ${BOOST_TONE}`}>Продвигать</button>}/>
           {(cursors.length > 1 || page.nextCursor) && <div className="flex justify-between gap-3 text-sm">
             <button type="button" className="underline disabled:opacity-40" disabled={cursors.length === 1} onClick={() => setCursors(prev => prev.slice(0, -1))}>Новее</button>
             <button type="button" className="underline disabled:opacity-40" disabled={!page.nextCursor} onClick={() => { if (page.nextCursor) setCursors(prev => [...prev, page.nextCursor]); }}>Старше</button>
@@ -207,13 +218,13 @@ function Details({ title, entityType, entityId, initialSelection, viewer = "busi
       </div>
       {custom && selection.from && <div className="flex justify-center">
         <button type="button" aria-label="Сбросить даты" onClick={() => select(DEFAULT_BUSINESS_STATS_SELECTION)}
-          className="flex h-10 items-center gap-2 rounded-full bg-[#141210] pl-4 pr-3 text-[15px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-brand">
+          className="flex h-10 items-center gap-2 rounded-full bg-[#141210] pl-4 pr-3 text-sm font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-brand">
           {shortDay(selection.from)}{selection.to !== selection.from && " – " + shortDay(selection.to!)} <CloseIcon className="h-4 w-4" />
         </button>
       </div>}
       {error ? <div role="alert" className="rounded-[18px] border border-red-200 p-4 text-sm text-red-700">{error} {retryButton}</div>
         : !data ? <div aria-busy="true" className="animate-pulse rounded-[22px] bg-[#F6F1E9] p-8 text-sm text-[#6F675F]">Загрузка статистики…</div>
-        : <Summary data={data} promoted={promoted} />}
+        : <Summary data={data} promoted={promoted} onPromote={entityType === "PLACE" ? undefined : () => setView("boost")} />}
       {entityType !== "PLACE" && <PromotionHistory entityType={entityType} entityId={entityId} viewer={viewer} version={boosted} onSpans={setPromoted} onPromote={() => setView("boost")}/>}
     </div>
   </>;

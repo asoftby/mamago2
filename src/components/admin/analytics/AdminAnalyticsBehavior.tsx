@@ -173,7 +173,7 @@ export function AdminAnalyticsBehavior({
                 max={maxTime}
               />
             ))}
-            <p className="pt-2 text-[11px] text-gray-400">
+            <p className="pt-2 text-xs text-gray-400">
               Число уникальных идентификаторов сессий меньше числа действий.
             </p>
           </div>
@@ -203,13 +203,13 @@ export function AdminAnalyticsBehavior({
       >
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-xl border border-gray-100 bg-gray-50/90 px-3 py-2">
-            <p className="text-[11px] font-medium text-gray-500">На сегодня</p>
+            <p className="text-xs font-medium text-gray-500">На сегодня</p>
             <p className="text-lg font-semibold tabular-nums text-gray-900">
               {pct(data.planning.sameDayShare)}
             </p>
           </div>
           <div className="rounded-xl border border-gray-100 bg-gray-50/90 px-3 py-2">
-            <p className="text-[11px] font-medium text-gray-500">На завтра</p>
+            <p className="text-xs font-medium text-gray-500">На завтра</p>
             <p className="text-lg font-semibold tabular-nums text-gray-900">
               {data.planning.nextDayShare == null
                 ? "—"
@@ -217,13 +217,13 @@ export function AdminAnalyticsBehavior({
             </p>
           </div>
           <div className="rounded-xl border border-gray-100 bg-gray-50/90 px-3 py-2">
-            <p className="text-[11px] font-medium text-gray-500">Заранее</p>
+            <p className="text-xs font-medium text-gray-500">Заранее</p>
             <p className="text-lg font-semibold tabular-nums text-gray-900">
               {pct(data.planning.advanceShare)}
             </p>
           </div>
           <div className="rounded-xl border border-gray-100 bg-gray-50/90 px-3 py-2">
-            <p className="text-[11px] font-medium text-gray-500">На выходные</p>
+            <p className="text-xs font-medium text-gray-500">На выходные</p>
             <p className="text-lg font-semibold tabular-nums text-gray-900">
               {pct(data.planning.weekendShare)}
             </p>
@@ -408,7 +408,7 @@ function GapList({
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50/50 p-3">
       <p className="text-xs font-semibold text-gray-900">{title}</p>
-      <p className="mt-0.5 text-[11px] text-gray-500">{hint}</p>
+      <p className="mt-0.5 text-xs text-gray-500">{hint}</p>
       <ul className="mt-2 space-y-2">
         {rows.length === 0 ? (
           <li className="text-xs text-gray-500">Нет подходящих публикаций</li>
@@ -419,10 +419,10 @@ function GapList({
               className="border-b border-gray-100 pb-2 text-xs last:border-0 last:pb-0"
             >
               <p className="font-medium leading-snug text-gray-900">{r.title}</p>
-              <p className="text-[10px] text-gray-500">
+              <p className="text-xs text-gray-500">
                 {r.entityType} · доля {(r.rate * 100).toFixed(1)}%
               </p>
-              <p className="text-[11px] text-gray-600">
+              <p className="text-xs text-gray-600">
                 {aLabel}: {r.metricA.toLocaleString("ru-RU")} · {bLabel}:{" "}
                 {r.metricB.toLocaleString("ru-RU")}
               </p>

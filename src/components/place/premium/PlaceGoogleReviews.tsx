@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Star, ExternalLink } from "lucide-react";
+import { Star, ExternalLink } from "@/components/icons/solar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import type { StoredGoogleReview } from "@/types/google-places";

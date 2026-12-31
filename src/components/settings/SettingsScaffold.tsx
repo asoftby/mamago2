@@ -46,7 +46,7 @@ export function SettingsScaffold(props: {
       title={props.title}
       maxWidthClassName={props.maxWidthClassName}
       backHref={props.currentSectionId === "home" ? (props.context.surfaceScope === "ADMIN" ? "/admin" : "/me") : homeHref}
-      backLabel={props.currentSectionId === "home" && props.context.surfaceScope === "ADMIN" ? "Админка" : props.currentSectionId === "home" ? "К профилю" : "К настройкам"}
+      backLabel={props.currentSectionId === "home" && props.context.surfaceScope === "ADMIN" ? "Администраторская" : props.currentSectionId === "home" ? "К профилю" : "К настройкам"}
     >
       {sections}
     </SettingsPageLayout>

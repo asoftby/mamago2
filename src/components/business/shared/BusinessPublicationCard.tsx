@@ -3,10 +3,10 @@
 import { BOOST_TONE } from "@/components/business/dashboard/dashboardPill";
 import { useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/icons/solar";
 import Link from "next/link";
 import Image from "next/image";
-import { CalendarPlus, TrendingUp, Users } from "lucide-react";
+import { CalendarPlus, TrendingUp, Users } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { isAppMediaUrl } from "@/lib/media/isAppMediaUrl";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
@@ -128,7 +128,7 @@ function MetricCell({
         {icon}
         <span className="text-xs font-medium">{label}</span>
       </div>
-      <p className="text-[22px] font-bold leading-none tracking-tight text-[#141210]">
+      <p className="t-page font-bold leading-none tracking-tight text-[#141210]">
         {value}
       </p>
       {delta ? (

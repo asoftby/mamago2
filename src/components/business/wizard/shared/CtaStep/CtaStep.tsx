@@ -8,7 +8,7 @@ import {
   Info,
   ListChecks,
   Phone,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { StableCardSelector, StableCardSelectorSmall } from "@/components/ui/stable-card-selector";

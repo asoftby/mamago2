@@ -1,18 +1,15 @@
 import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType } from "react";
 import {
-  Banknote,
-  Clock,
-  ExternalLink,
-  Info,
   Instagram,
+  Telegram,
+  Tiktok,
+  Vk,
+  Link2,
   Mail,
-  Map as MapIcon,
-  MapPin,
-  Phone,
-  Send,
+  Route,
   Youtube,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { SharedContactsData } from "@/domain/contacts/structuredContacts";
 import { formatSharedPrice, type SharedPriceData } from "@/domain/pricing/structuredPrice";
@@ -26,56 +23,36 @@ import {
 } from "@/server/services/openingHours/openingHours.utils";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
-import { CopyCoordinatesButton } from "./CopyCoordinatesButton";
+import { ContactLinks, type ContactLink } from "./ContactLinks";
 import { OpeningHoursSchedule } from "./OpeningHoursSchedule";
+import { ArticleCalloutBlock } from "./ArticleCalloutBlock";
 import type { ArticleInfoData, ArticleInfoLocation } from "@/lib/publications/articleMvp";
 
 const DAY: Record<(typeof OPENING_HOURS_DAYS)[number], string> = { MON: "Понедельник", TUE: "Вторник", WED: "Среда", THU: "Четверг", FRI: "Пятница", SAT: "Суббота", SUN: "Воскресенье" };
 const WEEKDAY_FULL: Record<(typeof OPENING_HOURS_DAYS)[number], string> = { MON: "понедельник", TUE: "вторник", WED: "среда", THU: "четверг", FRI: "пятница", SAT: "суббота", SUN: "воскресенье" };
 const SOCIAL_LABEL: Record<SharedContactsData["socials"][number]["kind"], string> = { instagram: "Instagram", telegram: "Telegram", vk: "ВКонтакте", tiktok: "TikTok", youtube: "YouTube", other: "Ссылка" };
 
-function VkIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M3.5 7.5h3c.3 3.3 1.8 5.6 3 6.2V7.5h2.9v4.4c1.2-.2 2.5-1.9 2.9-4.4h2.9c-.3 2.6-1.7 4.4-2.7 5.2 1 .6 2.6 2.2 3.2 4.8h-3.2c-.5-1.7-1.7-3-3.1-3.2v3.2h-.5c-4.1 0-7.1-2.9-8.4-10z" />
-    </svg>
-  );
-}
-
 const SOCIAL_ICON: Record<SharedContactsData["socials"][number]["kind"], ComponentType<{ className?: string }>> = {
   instagram: Instagram,
-  telegram: Send,
-  vk: VkIcon,
-  tiktok: ExternalLink,
+  telegram: Telegram,
+  vk: Vk,
+  tiktok: Tiktok,
   youtube: Youtube,
-  other: ExternalLink,
+  other: Link2,
 };
 
-function Shell({ icon, title, meta, children }: { icon: ReactNode; title: string; meta?: string; children: ReactNode }) {
-  return (
-    <section className="not-prose my-8 rounded-2xl border border-border bg-surface-subtle p-5 shadow-sm md:my-10 md:p-6">
-      <div className="mb-4 flex items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">{icon}</span>
-        <h2 className="font-serif text-xl tracking-tight md:text-2xl">{title}</h2>
-        <span className="h-px min-w-4 flex-1 bg-border" />
-        {meta && <span className="whitespace-nowrap font-mono text-[10.5px] uppercase tracking-[0.1em] text-muted-foreground">{meta}</span>}
-      </div>
-      {children}
-    </section>
-  );
-}
+const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 
-const pill = "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:border-foreground/40";
-const pillPrimary = "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-3 text-xs font-medium !text-white transition-colors hover:bg-primary-hover hover:!text-white focus-visible:!text-white [&_svg]:!text-white";
-
-function Row({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 border-t border-border py-3 first:border-t-0 first:pt-0">
-      <span className="order-first w-full shrink-0 pt-0.5 font-mono text-[9.5px] uppercase tracking-[0.1em] text-muted-foreground sm:order-none sm:w-[74px]">{label}</span>
-      <span className="min-w-0 flex-1 break-words text-[15px]">{children}</span>
-      {action && <span className="flex w-full shrink-0 flex-wrap items-center justify-start gap-2 sm:w-auto sm:justify-end">{action}</span>}
-    </div>
-  );
+function contactLinks(website: string | undefined, email: string | undefined, socials: SharedContactsData["socials"]): ContactLink[] {
+  return [
+    ...(website ? [{ href: website, label: "Сайт", detail: bare(website), icon: <Link2 className="size-5" /> }] : []),
+    ...(email ? [{ href: `mailto:${email}`, label: `Написать на ${email}`, detail: email, icon: <Mail className="size-[22px]" /> }] : []),
+    ...socials.map((social) => {
+      const Icon = SOCIAL_ICON[social.kind];
+      const label = SOCIAL_LABEL[social.kind];
+      return { href: social.url, label, detail: social.kind === "other" ? bare(social.url) : label, icon: <Icon className="size-5" /> };
+    }),
+  ];
 }
 
 function contactMapHref(data: Pick<SharedContactsData, "address" | "coordinates" | "mapUrl">): string | null {
@@ -88,152 +65,6 @@ function contactMapHref(data: Pick<SharedContactsData, "address" | "coordinates"
   // by letting Google Maps resolve the free-text address itself.
   if (data.address) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.address)}`;
   return null;
-}
-
-export function ArticleContactsBlock({ data }: { data: SharedContactsData }) {
-  const mapHref = contactMapHref(data);
-  if (!data.address && !data.email && !data.website && !mapHref && data.phones.length === 0 && data.socials.length === 0) return null;
-  return (
-    <Shell icon={<Phone className="h-[18px] w-[18px]" />} title="Контакты">
-      <div>
-        {data.address && (
-          <Row
-            label="Адрес"
-            action={
-              <>
-                {data.coordinates && <CopyCoordinatesButton value={`${data.coordinates.latitude}, ${data.coordinates.longitude}`} />}
-                {mapHref && (
-                  <a href={mapHref} target="_blank" rel="noreferrer" className={pill}>
-                    <MapIcon className="h-3.5 w-3.5" />Маршрут
-                  </a>
-                )}
-              </>
-            }
-          >
-            <span className="font-semibold">{publicAddress(data.address)}</span>
-            {data.coordinates && (
-              <small className="mt-0.5 block text-xs text-muted-foreground">{data.coordinates.latitude}, {data.coordinates.longitude}</small>
-            )}
-          </Row>
-        )}
-        {!data.address && mapHref && (
-          <Row label="Адрес">
-            <a className="underline underline-offset-2" href={mapHref} target="_blank" rel="noreferrer">Открыть на карте</a>
-          </Row>
-        )}
-        {data.phones.map((phone, index) => (
-          <Row
-            key={`${phone.value}-${index}`}
-            label={phone.label || "Телефон"}
-            action={
-              <a href={`tel:${phone.value}`} className={pillPrimary}>
-                <Phone className="h-3.5 w-3.5" />Позвонить
-              </a>
-            }
-          >
-            <span className="font-mono text-[14.5px]">{phone.value}</span>
-          </Row>
-        ))}
-        {data.email && (
-          <Row
-            label="Почта"
-            action={
-              <a href={`mailto:${data.email}`} className={pill}>
-                <Mail className="h-3.5 w-3.5" />Написать
-              </a>
-            }
-          >
-            <span className="font-mono text-[14.5px]">{data.email}</span>
-          </Row>
-        )}
-        {data.website && (
-          <Row label="Сайт">
-            <a href={data.website} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1.5 break-all font-semibold text-brand">
-              {data.website}<ExternalLink className="h-3.5 w-3.5 shrink-0" />
-            </a>
-          </Row>
-        )}
-        {data.socials.length > 0 && (
-          <Row label="Соцсети">
-            <span className="flex flex-wrap gap-1.5">
-              {data.socials.map((social, index) => {
-                const Icon = SOCIAL_ICON[social.kind];
-                return (
-                  <a
-                    key={`${social.url}-${index}`}
-                    href={social.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={SOCIAL_LABEL[social.kind]}
-                    aria-label={SOCIAL_LABEL[social.kind]}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-border !text-foreground/80 !no-underline transition-colors hover:border-foreground hover:!text-foreground"
-                  >
-                    <Icon className="h-4 w-4" />
-                  </a>
-                );
-              })}
-            </span>
-          </Row>
-        )}
-      </div>
-    </Shell>
-  );
-}
-
-function pluralizeItems(count: number): string {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return "позиция";
-  if ([2, 3, 4].includes(mod10) && ![12, 13, 14].includes(mod100)) return "позиции";
-  return "позиций";
-}
-
-export function ArticlePriceBlock({ data }: { data: SharedPriceData }) {
-  const summary = formatSharedPrice(data);
-  if (!summary && data.items.length === 0 && !data.note.trim()) return null;
-  return (
-    <Shell
-      icon={<Banknote className="h-[18px] w-[18px]" />}
-      title="Стоимость"
-      meta={data.items.length > 0 ? `${data.items.length} ${pluralizeItems(data.items.length)}` : undefined}
-    >
-      <div>
-        {data.items.length > 0 ? (
-          data.items.map((item) => (
-            <div key={item.id} className="flex items-baseline gap-3 border-t border-border py-3 first:border-t-0 first:pt-0">
-              <span className="min-w-0">
-                <span className="text-[15px] font-medium">{item.label}</span>
-                {item.description && <small className="mt-0.5 block text-xs text-muted-foreground">{item.description}</small>}
-              </span>
-              <span className="mb-1 h-0 flex-1 border-b border-dotted border-border" />
-              <span
-                className={cn(
-                  "whitespace-nowrap font-mono text-base font-semibold",
-                  /бесплатно|free/i.test(item.price) && "text-success",
-                )}
-              >
-                {item.price}
-                {item.unit && (
-                  <em className="ml-1 text-[11px] font-normal not-italic text-muted-foreground">
-                    {renderCurrencyText(normalizeUiCurrencyText(item.unit), { iconSize: "sm" })}
-                  </em>
-                )}
-              </span>
-            </div>
-          ))
-        ) : summary ? (
-          <p className={cn("text-lg font-semibold", data.mode === "FREE" && "text-success")}>
-            {renderCurrencyText(summary, { iconSize: "text" })}
-          </p>
-        ) : null}
-        {data.note.trim() && (
-          <p className="mt-3 flex items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-            <Info className="h-3.5 w-3.5 shrink-0" />{data.note}
-          </p>
-        )}
-      </div>
-    </Shell>
-  );
 }
 
 function intervals(items: Array<{ startTime: string; endTime: string }>) {
@@ -287,86 +118,6 @@ function weeklyDayRows(data: SharedOpeningHoursData, todayDate: string): WeeklyD
   });
 }
 
-export function ArticleOpeningHoursBlock({ data, now = new Date() }: { data: SharedOpeningHoursData; now?: Date }) {
-  const hasWeekly = data.rules.some((rule) => rule.isOpen);
-  if (data.mode === "WEEKLY" && !hasWeekly && data.exceptions.length === 0 && !data.note) return null;
-
-  if (data.mode !== "WEEKLY") {
-    const modeLabel = data.mode === "ALWAYS_OPEN" ? "Круглосуточно" : data.mode === "BY_APPOINTMENT" ? "По предварительной записи" : "Временно закрыто";
-    return (
-      <Shell icon={<Clock className="h-[18px] w-[18px]" />} title="Режим работы">
-        <div className="flex items-center gap-3 rounded-2xl border border-border bg-background p-4">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-            <Clock className="h-[22px] w-[22px]" />
-          </span>
-          <span>
-            <span className="block font-serif text-2xl tracking-tight">{modeLabel}</span>
-            {data.note && <span className="mt-1 block text-sm text-muted-foreground">{data.note}</span>}
-          </span>
-        </div>
-      </Shell>
-    );
-  }
-
-  const { isOpen, caption: bannerCaption, todayDate } = weeklyStatusSummary(data, now);
-
-  return (
-    <Shell icon={<Clock className="h-[18px] w-[18px]" />} title="Режим работы">
-      <div>
-        <div className={cn("mb-4 flex items-center gap-2.5 rounded-[13px] px-3.5 py-3", isOpen ? "bg-success/10" : "bg-surface-hover")}>
-          <span className={cn("h-[7px] w-[7px] shrink-0 rounded-full", isOpen ? "bg-success shadow-[0_0_0_3px_rgba(22,163,74,0.18)]" : "bg-muted-foreground/40")} />
-          <b className={cn("text-[14.5px] font-semibold", isOpen ? "text-success" : "text-foreground")}>
-            {isOpen ? "Открыто сейчас" : "Закрыто сейчас"}
-          </b>
-          {bannerCaption && <span className="text-[13px] text-muted-foreground">· {bannerCaption}</span>}
-        </div>
-
-        <OpeningHoursSchedule>
-          {weeklyDayRows(data, todayDate).map((row) => (
-            <div key={row.day} className="flex items-baseline gap-3 border-t border-border py-3 first:border-t-0 first:pt-0">
-              <span className={cn("shrink-0 text-[14.5px] sm:w-[7rem]", row.isToday ? "font-bold" : "font-medium")}>
-                {DAY[row.day]}
-                {row.isToday && (
-                  <span className="ml-2 rounded-full bg-brand-soft px-1.5 py-0.5 align-middle font-mono text-[8.5px] font-semibold uppercase tracking-wide text-brand">
-                    сегодня
-                  </span>
-                )}
-              </span>
-              <span className="mb-1 h-0 flex-1 border-b border-dotted border-border" />
-              <span
-                className={cn(
-                  "min-w-0 max-w-[55%] text-right font-mono text-sm sm:max-w-none sm:whitespace-nowrap",
-                  !row.isOpen ? "font-normal text-muted-foreground" : row.isToday ? "font-semibold text-brand" : "font-medium",
-                )}
-              >
-                {!row.isOpen ? "выходной" : row.allDay ? "Круглосуточно" : intervals(row.intervals)}
-              </span>
-            </div>
-          ))}
-
-          {data.exceptions.length > 0 && (
-            <div className="mt-3 border-t border-border pt-3">
-              <p className="mb-2 text-sm font-medium">Особые даты</p>
-              {data.exceptions.map((item) => (
-                <div key={item.date} className="flex justify-between gap-3 text-sm">
-                  <span>{item.date}</span>
-                  <span>{item.isClosed ? "Закрыто" : item.allDay ? "Круглосуточно" : intervals(item.intervals)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {data.note && <p className="mt-3 text-sm text-muted-foreground">{data.note}</p>}
-        </OpeningHoursSchedule>
-      </div>
-    </Shell>
-  );
-}
-
-function isContactsDataEmpty(data: SharedContactsData | undefined): boolean {
-  if (!data) return true;
-  return !data.address && !data.email && !data.website && !contactMapHref(data) && data.phones.length === 0 && data.socials.length === 0;
-}
-
 function isPriceDataEmpty(data: SharedPriceData | undefined): boolean {
   if (!data) return true;
   return !formatSharedPrice(data) && data.items.length === 0 && !data.note.trim();
@@ -375,6 +126,114 @@ function isPriceDataEmpty(data: SharedPriceData | undefined): boolean {
 function isOpeningHoursDataEmpty(data: SharedOpeningHoursData | undefined): boolean {
   if (!data) return true;
   return data.mode === "WEEKLY" && !data.rules.some((rule) => rule.isOpen) && data.exceptions.length === 0 && !data.note;
+}
+
+const ROUND = "flex size-11 shrink-0 items-center justify-center rounded-full bg-white !text-[#141210] !no-underline transition-colors hover:bg-[#ECE6DD]";
+
+/** Примечание — та же врезка «Информация», что и в тексте статьи. */
+const Note = ({ text }: { text: string }) => <ArticleCalloutBlock variant="info" text={text} className="!mb-0 !mt-2 !bg-transparent !p-3 border border-[#E6DED0] [&_div]:!text-[13px] [&_p]:!m-0 !gap-1.5 [&>svg]:!mt-1 [&>svg]:!size-[13px]" />;
+
+const dayValue = (row: WeeklyDayRow) => !row.isOpen ? "выходной" : row.allDay ? "Круглосуточно" : intervals(row.intervals);
+
+/** Соседние дни с одинаковыми часами — одной строкой: «Вторник – пятница». */
+function groupedDays(rows: WeeklyDayRow[]) {
+  const groups: Array<{ first: WeeklyDayRow; last: WeeklyDayRow; isToday: boolean }> = [];
+  for (const row of rows) {
+    const group = groups.at(-1);
+    if (group && dayValue(group.last) === dayValue(row) &&
+        OPENING_HOURS_DAYS.indexOf(row.day) === OPENING_HOURS_DAYS.indexOf(group.last.day) + 1) {
+      group.last = row;
+      group.isToday ||= row.isToday;
+    } else groups.push({ first: row, last: row, isToday: row.isToday });
+  }
+  return groups;
+}
+
+/** Каждый промежуток — отдельной строкой, чтобы время не разрывалось. */
+const timeLines = (value: string) => value.split(", ").map((part) => <span key={part} className="block whitespace-nowrap">{part}</span>);
+
+const exceptionDate = (date: string) =>
+  new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+
+function HoursRows({ data, todayDate }: { data: SharedOpeningHoursData; todayDate: string }) {
+  return (
+    <div className="pb-2">
+      {groupedDays(weeklyDayRows(data, todayDate)).map(({ first, last, isToday }) => (
+        <div key={first.day} className={cn("flex justify-between gap-3 py-1 text-sm", isToday && "font-semibold")}>
+          <span>{first === last ? DAY[first.day] : `${DAY[first.day]} – ${DAY[last.day].toLowerCase()}`}</span>
+          <span className={cn("text-right", !first.isOpen && "text-[#6F675F]")}>{timeLines(dayValue(first))}</span>
+        </div>
+      ))}
+      {data.exceptions.map((item) => (
+        <div key={item.date} className="flex justify-between gap-3 py-1 text-sm text-[#B4481F]">
+          <span>{exceptionDate(item.date)}</span>
+          <span className="text-right">{timeLines(item.isClosed ? "закрыто" : item.allDay ? "Круглосуточно" : intervals(item.intervals))}</span>
+        </div>
+      ))}
+      {data.note && <Note text={data.note} />}
+    </div>
+  );
+}
+
+function Hours({ data, now }: { data: SharedOpeningHoursData; now: Date }) {
+  if (data.mode !== "WEEKLY") {
+    return (
+      <div>
+        <span className="sr-only">Режим работы: </span>
+        <p className="!m-0 text-base font-semibold">{data.mode === "ALWAYS_OPEN" ? "Круглосуточно" : data.mode === "BY_APPOINTMENT" ? "По записи" : "Временно закрыто"}</p>
+        {data.note && <Note text={data.note} />}
+      </div>
+    );
+  }
+  const { isOpen, caption, todayDate } = weeklyStatusSummary(data, now);
+  return (
+    <OpeningHoursSchedule summary={
+      <span className="flex min-w-0 items-start gap-2.5">
+        <span aria-hidden="true" className={cn("mt-[7px] size-2.5 shrink-0 rounded-full", isOpen ? "bg-success" : "bg-destructive")} />
+        <span className="min-w-0">
+          <span className="sr-only">Режим работы: </span>
+          <span className="block text-base font-semibold">{isOpen ? "Открыто сейчас" : "Закрыто сейчас"}</span>
+          {caption && <span className="block text-sm text-[#6F675F]">{caption}</span>}
+        </span>
+      </span>
+    }>
+      <HoursRows data={data} todayDate={todayDate} />
+    </OpeningHoursSchedule>
+  );
+}
+
+function Price({ data }: { data: SharedPriceData }) {
+  const summary = formatSharedPrice(data);
+  return (
+    <div>
+      <p className="sr-only">Стоимость</p>
+      {data.items.length > 0 ? data.items.map((item) => (
+        <div key={item.id} className="flex items-baseline justify-between gap-3 py-1.5">
+          <span className="min-w-0 text-[15px]">
+            {item.label}
+            {item.description && <small className="block text-sm text-[#6F675F]">{item.description}</small>}
+          </span>
+          <span className={cn("whitespace-nowrap text-[22px] font-semibold", /бесплатно|free/i.test(item.price) && "text-success")}>
+            {item.price}
+            {item.unit && <span className="ml-1">{renderCurrencyText(normalizeUiCurrencyText(item.unit), { iconSize: "text" })}</span>}
+          </span>
+        </div>
+      )) : summary ? (
+        <p className={cn("!m-0 text-[22px] font-semibold", data.mode === "FREE" && "text-success")}>{renderCurrencyText(summary, { iconSize: "text" })}</p>
+      ) : null}
+      {data.note.trim() && <Note text={data.note} />}
+    </div>
+  );
+}
+
+/** Линия отрыва билета с двумя вырезами по краям. */
+function Perforation() {
+  return (
+    <div aria-hidden="true" className="relative -mx-4 border-t-2 border-dashed border-[#DDD3C4]">
+      <span className="absolute -left-1.5 -top-[7px] size-3 rounded-full bg-white" />
+      <span className="absolute -right-1.5 -top-[7px] size-3 rounded-full bg-white" />
+    </div>
+  );
 }
 
 /**
@@ -387,6 +246,7 @@ export function ArticleInfoCard({
   contacts,
   price,
   openingHours,
+  now = new Date(),
 }: {
   data?: ArticleInfoData;
   /** @deprecated legacy/live-place compatibility */
@@ -395,6 +255,7 @@ export function ArticleInfoCard({
   price?: SharedPriceData;
   /** @deprecated legacy/live-place compatibility */
   openingHours?: SharedOpeningHoursData;
+  now?: Date;
 }) {
   const resolved: ArticleInfoData = data ?? {
     locations: contacts && (contacts.address || contacts.coordinates || contacts.mapUrl) ? [{
@@ -410,208 +271,58 @@ export function ArticleInfoCard({
     ...(price ? { price } : {}),
     ...(openingHours ? { openingHours } : {}),
   };
-  const resolvedContacts: SharedContactsData = {
-    phones: resolved.phones,
-    email: resolved.email,
-    website: resolved.website,
-    socials: resolved.socials,
-  };
-  price = resolved.price;
-  openingHours = resolved.openingHours;
-  contacts = resolvedContacts;
-  const hasContacts = !isContactsDataEmpty(contacts);
-  const hasPrice = !isPriceDataEmpty(price);
-  const hasHours = !isOpeningHoursDataEmpty(openingHours);
-  const hasAddressBand = resolved.locations.length > 0;
-  if (!hasContacts && !hasPrice && !hasHours && !hasAddressBand) return null;
+  const { locations, phones, email, website, socials } = resolved;
+  const hasPrice = !isPriceDataEmpty(resolved.price);
+  const hasHours = !isOpeningHoursDataEmpty(resolved.openingHours);
+  const hasLinks = Boolean(website || email || socials.length);
+  if (!hasPrice && !hasHours && !hasLinks && !locations.length && !phones.length) return null;
 
-  const priceSummary = hasPrice && price ? formatSharedPrice(price) : null;
-
-  const hasPhonesBand = hasContacts && contacts && contacts.phones.length > 0;
-  const hasLinksBand = hasContacts && contacts && Boolean(contacts.website || contacts.email || contacts.socials.length > 0);
+  const hasTop = hasHours || hasPrice;
+  const hasBottom = hasLinks || locations.length > 0 || phones.length > 0;
 
   return (
-    <section className="not-prose my-8 overflow-hidden rounded-2xl border border-border bg-surface-subtle font-sans shadow-sm md:my-10">
-      {(hasHours || hasPrice) && (
-        <div className={cn("grid grid-cols-1", hasHours && hasPrice && "sm:grid-cols-2")}>
-          {hasHours && openingHours && (
-            <div className={cn("p-5 md:p-6", hasPrice && "border-b border-border sm:border-b-0 sm:border-r")}>
-              <div className="mb-3 font-mono text-[9.5px] uppercase tracking-[0.13em] text-muted-foreground">Режим работы</div>
-              {openingHours.mode === "WEEKLY" ? (
-                (() => {
-                  const { isOpen, caption, todayDate } = weeklyStatusSummary(openingHours, new Date());
-                  return (
-                    <div>
-                      <div className={cn("mb-3 flex items-center gap-2 rounded-lg px-2.5 py-2", isOpen ? "bg-success/10" : "bg-surface-hover")}>
-                        <span className={cn("h-[6px] w-[6px] shrink-0 rounded-full", isOpen ? "bg-success shadow-[0_0_0_3px_rgba(22,163,74,0.18)]" : "bg-muted-foreground/40")} />
-                        <b className={cn("text-[12.5px] font-semibold", isOpen ? "text-success" : "text-foreground")}>
-                          {isOpen ? "Открыто сейчас" : "Закрыто сейчас"}
-                        </b>
-                        {caption && <span className="text-[12px] text-muted-foreground">· {caption}</span>}
-                      </div>
-                      <OpeningHoursSchedule>{weeklyDayRows(openingHours, todayDate).map((row) => (
-                        <div key={row.day} className="flex items-baseline gap-3 border-t border-border py-2 first:border-t-0 first:pt-0">
-                          <span className={cn("shrink-0 text-[13.5px]", row.isToday ? "font-bold text-foreground" : "font-medium text-foreground/80")}>
-                            {DAY[row.day]}
-                          </span>
-                          <span className="mb-1 h-0 flex-1 border-b border-dotted border-border" />
-                          <span
-                            className={cn(
-                              "min-w-0 max-w-[55%] text-right font-mono text-[13px] sm:max-w-none sm:whitespace-nowrap",
-                              !row.isOpen ? "font-normal text-muted-foreground" : row.isToday ? "font-semibold text-brand" : "font-medium",
-                            )}
-                          >
-                            {!row.isOpen ? "выходной" : row.allDay ? "Круглосуточно" : intervals(row.intervals)}
-                          </span>
-                        </div>
-                      ))}
-                      {openingHours.exceptions.length > 0 && (
-                        <div className="mt-3 border-t border-border pt-3">
-                          <p className="mb-2 text-xs font-medium text-muted-foreground">Особые даты</p>
-                          {openingHours.exceptions.map((item) => (
-                            <div key={item.date} className="flex justify-between gap-3 text-xs">
-                              <span>{item.date}</span>
-                              <span>{item.isClosed ? "Закрыто" : item.allDay ? "Круглосуточно" : intervals(item.intervals)}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                      {openingHours.note && <p className="mt-3 text-xs text-muted-foreground">{openingHours.note}</p>}
-                      </OpeningHoursSchedule>
-                    </div>
-                  );
-                })()
-              ) : (
-                <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                    <Clock className="h-5 w-5" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-xl font-semibold tracking-tight">
-                      {openingHours.mode === "ALWAYS_OPEN" ? "Круглосуточно" : openingHours.mode === "BY_APPOINTMENT" ? "По записи" : "Временно закрыто"}
-                    </span>
-                    {openingHours.note && <span className="mt-0.5 block text-xs text-muted-foreground">{openingHours.note}</span>}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-          {hasPrice && price && (
-            <div className="p-5 md:p-6">
-              <div className="mb-3 font-mono text-[9.5px] uppercase tracking-[0.13em] text-muted-foreground">Стоимость</div>
-              {price.items.length > 0 ? (
-                price.items.map((item) => (
-                  <div key={item.id} className="flex items-baseline gap-3 border-t border-border py-2.5 first:border-t-0 first:pt-0">
-                    <span className="min-w-0">
-                      <span className="text-[14px] font-medium">{item.label}</span>
-                      {item.description && <small className="mt-0.5 block text-[11px] text-muted-foreground">{item.description}</small>}
-                    </span>
-                    <span className="mb-1 h-0 flex-1 border-b border-dotted border-border" />
-                    <span
-                      className={cn(
-                        "whitespace-nowrap font-mono text-[13.5px] font-semibold",
-                        /бесплатно|free/i.test(item.price) && "text-success",
-                      )}
-                    >
-                      {item.price}
-                      {item.unit && (
-                        <em className="ml-1 text-[10.5px] font-normal not-italic text-muted-foreground">
-                          {renderCurrencyText(normalizeUiCurrencyText(item.unit), { iconSize: "sm" })}
-                        </em>
-                      )}
-                    </span>
-                  </div>
-                ))
-              ) : priceSummary ? (
-                <p className={cn("text-base font-semibold", price.mode === "FREE" && "text-success")}>
-                  {renderCurrencyText(priceSummary, { iconSize: "text" })}
-                </p>
-              ) : null}
-              {price.note.trim() && (
-                <p className="mt-3 flex items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-                  <Info className="h-3.5 w-3.5 shrink-0" />{price.note}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+    <section className="not-prose my-8 font-sans text-[#141210] md:my-10">
+      <div className="flex flex-col gap-4 rounded-[24px] bg-[#F6F1E9] p-4">
+        {hasHours && resolved.openingHours && <Hours data={resolved.openingHours} now={now} />}
+        {hasPrice && resolved.price && <Price data={resolved.price} />}
+        {hasTop && hasBottom && <Perforation />}
 
-      {hasAddressBand && (
-        <div className="border-t border-border px-5 py-3.5 md:px-6">
-          <div className="mb-2 font-mono text-[9.5px] uppercase tracking-[0.13em] text-muted-foreground">{resolved.locations.length > 1 ? "Адреса" : "Адрес"}</div>
-          <div className="divide-y divide-border">
-            {resolved.locations.map((location: ArticleInfoLocation) => {
+        {locations.length > 0 && (
+          <div className="flex flex-col gap-3">
+            <p className="sr-only">{locations.length > 1 ? "Адреса" : "Адрес"}</p>
+            {locations.map((location: ArticleInfoLocation) => {
               const mapHref = contactMapHref(location);
-              return <div key={location.id} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
-                <span className="flex min-w-0 flex-1 items-start gap-2 text-[14.5px]">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-                  <span className="min-w-0 break-words">
-                    {location.label && <strong className="mb-0.5 block font-medium">{location.label}</strong>}
+              return (
+                <div key={location.id} className="flex items-center justify-between gap-3">
+                  <p className="!m-0 min-w-0 break-words text-[15px]">
                     {location.address && <span className="block">{publicAddress(location.address)}</span>}
-                  </span>
-                </span>
-                <span className="flex flex-wrap items-center gap-2 sm:shrink-0">
-                  {location.coordinates && <CopyCoordinatesButton value={`${location.coordinates.latitude}, ${location.coordinates.longitude}`} />}
-                  {mapHref && <a href={mapHref} target="_blank" rel="noreferrer" className="inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-background px-2.5 text-xs font-medium !text-foreground !no-underline transition-colors hover:border-foreground/40"><ExternalLink className="h-[13px] w-[13px]" />Как добраться</a>}
-                </span>
-              </div>;
+                    {location.label && <span className="block text-[13px] text-[#6F675F]">{location.label}</span>}
+                  </p>
+                  {mapHref && <a href={mapHref} target="_blank" rel="noreferrer" aria-label="Как добраться" className={ROUND}><Route className="size-5" /></a>}
+                </div>
+              );
             })}
           </div>
-        </div>
-      )}
+        )}
 
-      {hasPhonesBand && contacts && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3 md:px-6">
-          <span className="mr-1 font-mono text-[9.5px] uppercase tracking-[0.13em] text-muted-foreground">Телефоны</span>
-          {contacts.phones.map((phone, index) => (
-            <a
-              key={`${phone.value}-${index}`}
-              href={`tel:${phone.value}`}
-              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-border px-3 font-mono text-[13px] font-medium !text-foreground !no-underline transition-colors hover:border-foreground/40"
-            >
-              <Phone className="h-3.5 w-3.5 text-muted-foreground" />
-              {phone.value}
-              {phone.label && <span className="text-[11px] font-sans font-normal text-muted-foreground">{phone.label}</span>}
-            </a>
-          ))}
-        </div>
-      )}
+        {phones.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {phones.map((phone, index) => (
+              <a key={`${phone.value}-${index}`} href={`tel:${phone.value}`} className="flex items-center justify-between gap-3 !text-[#141210] !no-underline">
+                <span className="min-w-0">
+                  <span className="block whitespace-nowrap text-[17px] font-semibold">{phone.value}</span>
+                  {phone.label && <span className="block text-[13px] text-[#6F675F]">{phone.label}</span>}
+                </span>
+                <span className={cn("flex h-11 shrink-0 items-center rounded-full px-4 text-sm font-semibold", index === 0 ? "bg-[#E86A3A] text-white" : "bg-white")}>
+                  Позвонить
+                </span>
+              </a>
+            ))}
+          </div>
+        )}
 
-      {hasLinksBand && contacts && (
-        <div className="flex flex-wrap items-center gap-3 border-t border-border px-5 py-3 md:px-6">
-          {contacts.website && (
-            <a href={contacts.website} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1.5 break-all font-mono text-[13px] font-semibold !text-brand !no-underline">
-              {contacts.website}<ExternalLink className="h-3.5 w-3.5 shrink-0" />
-            </a>
-          )}
-          {contacts.email && (
-            <a href={`mailto:${contacts.email}`} className="font-mono text-[13px] !text-muted-foreground !no-underline transition-colors hover:!text-foreground">
-              {contacts.email}
-            </a>
-          )}
-          {contacts.socials.length > 0 && (
-            <span className="ml-auto flex flex-wrap gap-1.5">
-              {contacts.socials.map((social, index) => {
-                const Icon = SOCIAL_ICON[social.kind];
-                return (
-                  <a
-                    key={`${social.url}-${index}`}
-                    href={social.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={SOCIAL_LABEL[social.kind]}
-                    aria-label={SOCIAL_LABEL[social.kind]}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-border !text-foreground/80 !no-underline transition-colors hover:border-foreground hover:!text-foreground"
-                  >
-                    <Icon className="h-4 w-4" />
-                  </a>
-                );
-              })}
-            </span>
-          )}
-        </div>
-      )}
+        {hasLinks && <ContactLinks links={contactLinks(website, email, socials)} />}
+      </div>
     </section>
   );
 }

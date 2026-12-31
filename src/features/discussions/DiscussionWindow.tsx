@@ -1,11 +1,12 @@
 "use client";
 
+import { TelegramReminder } from "@/components/shared/TelegramReminder";
 import { useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon, FlagIcon, LinkIcon, SendIcon, StarBoldIcon } from "@/components/icons/solar";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ModalBackButton, ModalCloseButton } from "@/components/ui/modal-close-button";
 import { cn } from "@/lib/utils";
-import { Avatar, CommentRow, CurrentComment, type CommentActions } from "./CommentItem";
+import { Avatar, CommentRow, CurrentComment, MyName, type CommentActions } from "./CommentItem";
 import { ComposerRow, GREY_PILL, PRIMARY_PILL, BanCard } from "./parts";
 import {
   findPath,
@@ -37,6 +38,8 @@ interface Props {
   place: PlaceSummary | null;
   guest: boolean;
   banned: boolean;
+  /** Пример вопроса под тему страницы. */
+  example: string;
   onBack: () => void;
   onClose: () => void;
   onGo: (screen: Screen) => void;
@@ -108,7 +111,7 @@ function ScreenView({ screen, ...props }: Props & { screen: Screen }) {
             <span className="max-w-full truncate text-base font-semibold">{root.text}</span>
           </button>
         ) : (
-          <h2 className="flex-1 text-lg font-semibold">{title}</h2>
+          <h2 className="t-window flex-1">{title}</h2>
         )}
         <ModalCloseButton size="touch" className="max-sm:hidden" onClick={onClose} />
       </div>
@@ -151,6 +154,7 @@ function ScreenView({ screen, ...props }: Props & { screen: Screen }) {
             <div ref={reveal}>
               <CurrentComment item={current} author={path.length > 1 && current.name === path[0].name} actions={actions} />
               <Replies current={current} rootName={path[0].name} sort={sort} onSort={() => setSort(sort === "new" ? "useful" : "new")} actions={actions} />
+              {current.name === "Вы" ? <TelegramReminder className="mt-3" /> : null}
             </div>
           </div>
           <Composer {...props} current={current} />
@@ -260,19 +264,19 @@ function Composer({ current, guest, banned, draft, onDraft, onSendReply }: Props
   );
 }
 
-function NewMessage({ draft, onDraft, onSendNew }: Props) {
+function NewMessage({ draft, example, onDraft, onSendNew }: Props) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
       <div className="flex gap-3">
         <Avatar name="Вы" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <label htmlFor="discussion-new" className="text-[15px] font-semibold">Вы</label>
+          <label htmlFor="discussion-new" className="text-[15px] font-semibold"><MyName /></label>
           <textarea
             id="discussion-new"
             rows={6}
             value={draft}
             onChange={(e) => onDraft(e.target.value)}
-            placeholder="Спросите или посоветуйте. Например: где оставить коляску?"
+            placeholder={`Спросите или посоветуйте. Например: ${example}`}
             className="w-full resize-none bg-transparent text-base leading-[1.45] outline-offset-4"
           />
         </div>
@@ -316,7 +320,7 @@ export function CommentMenu({
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent showCloseButton={false} className="gap-1 rounded-3xl p-5 text-[#141210] sm:max-w-md">
         <div className="flex items-center justify-between gap-3">
-          <DialogTitle className="text-lg font-semibold">{reasons ? "Что не так с комментарием?" : "Комментарий"}</DialogTitle>
+          <DialogTitle>{reasons ? "Что не так с комментарием?" : "Комментарий"}</DialogTitle>
           <ModalCloseButton size="touch" onClick={close} />
         </div>
         {reasons ? (

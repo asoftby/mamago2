@@ -1,19 +1,15 @@
 "use client";
 
 import { StepHeading } from "../StepHeading";
-import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { PartyOfferCard } from "../PartyOfferCard";
+import { TeamBuilder } from "../TeamBuilder";
+import { useOfferAvailability, type AvailabilitySlot } from "../../hooks/useOfferAvailability";
 import type { BirthdayCatalogItem, PartyCategoryKey } from "../../lib/realCatalog";
-import type { PlaceType } from "../../types/builder";
-import { catalogPriceLabel, eligibleAddons, isAllowedBase } from "../../lib/catalogSelection";
-
-const GROUPS: { title: string; categories: PartyCategoryKey[] }[] = [
-  { title: "Аниматоры и программы", categories: ["ANIMATOR", "SHOW", "MASTER_CLASS", "PROGRAM"] },
-  { title: "Торт и угощения", categories: ["CAKE", "FOOD"] },
-  { title: "Оформление и фотографии", categories: ["DECOR", "PHOTO"] },
-  { title: "Другие услуги", categories: ["OTHER"] },
-];
+import type { BuilderSelection, PlaceType } from "../../types/builder";
+import type { AddonSelection } from "../../lib/packageAddons";
+import { eligibleAddons, isAllowedBase, placeTypeForBase } from "../../lib/catalogSelection";
 
 type Props = {
   citySlug: string;
@@ -28,79 +24,50 @@ type Props = {
   onSelectBase: (id: string) => void;
   onToggleAddon: (id: string) => void;
   selectedCategoryKeys?: PartyCategoryKey[];
+  themeSlugs?: string[];
+  /** День и время, выбранные на первом шаге; null, если время не важно. */
+  slot?: AvailabilitySlot | null;
   onToggleCategory?: (category: PartyCategoryKey) => void;
+  packageAddons?: BuilderSelection["packageAddons"];
+  onPackageAddons?: (value: BuilderSelection["packageAddons"]) => void;
 };
 
-const priceLabel = catalogPriceLabel;
+const TOP_COUNT = 3;
 
-function OfferCard({
-  offer, selected, onToggle, type,
-}: { offer: BirthdayCatalogItem; selected: boolean; onToggle: () => void; type: "base" | "addon" }) {
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  return (
-    <article className={"overflow-hidden rounded-2xl border bg-white transition-shadow " +
-      (selected ? "border-orange-600 shadow-md" : "border-stone-200 hover:shadow-sm")}>
-      <div className="relative h-36 bg-gradient-to-br from-orange-100 via-stone-100 to-stone-200">
-        {offer.coverImage ? (
-          <Image src={offer.coverImage} alt="" fill sizes="(max-width: 768px) 100vw, 320px"
-            className="object-cover" unoptimized />
-        ) : (
-          <div className="flex h-full items-center justify-center text-sm text-stone-500">
-            Фото не добавлено
-          </div>
-        )}
-        {offer.productType === "PARTY_PACKAGE" && (
-          <span className="absolute left-3 top-3 rounded-full bg-white px-3 py-1 text-xs font-semibold">
-            Готовый пакет
-          </span>
-        )}
-      </div>
-      <div className="space-y-3 p-4">
-        <div>
-          <p className="text-xs text-stone-500">{offer.businessName} · {offer.placeTitle}</p>
-          <h3 className="mt-1 line-clamp-2 text-[17px] font-semibold text-[#141210]">{offer.title}</h3>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <span className="font-semibold text-stone-900">{priceLabel(offer)}</span>
-          <button type="button" onClick={onToggle} aria-pressed={selected}
-            className={"rounded-full px-4 py-2 text-sm font-semibold " +
-              (selected ? "bg-[#141210] text-white" : "bg-primary text-white")}>
-            {selected ? "Выбрано" : type === "base" ? "Выбрать основу" : "Добавить"}
-          </button>
-        </div>
-        {offer.productType === "PARTY_PACKAGE" && offer.includedCategories.length > 0 && (
-          <p className="text-xs leading-5 text-stone-600">
-            Включены категории: {offer.includedCategories.map((c) => ({
-              VENUE:"площадка", ANIMATOR:"аниматор", SHOW:"шоу", MASTER_CLASS:"мастер-класс",
-              CAKE:"торт", FOOD:"еда", DECOR:"декор", PHOTO:"фото", PROGRAM:"программа", OTHER:"услуги",
-            })[c]).join(", ")}
-          </p>
-        )}
-        <button type="button" onClick={() => setDetailsOpen((value) => !value)}
-          aria-expanded={detailsOpen} className="text-sm font-medium text-stone-600 underline underline-offset-4">
-          {detailsOpen ? "Скрыть условия" : "Условия предложения"}
-        </button>
-        {detailsOpen && (
-          <div className="space-y-1 border-t pt-3 text-sm leading-6 text-stone-700">
-            <p>Предварительная стоимость: {priceLabel(offer)}. Точную цену и доступность подтверждает бизнес.</p>
-            {offer.minChildren != null && <p>Минимум детей: {offer.minChildren}</p>}
-            {offer.maxChildren != null && <p>Максимум детей: {offer.maxChildren}</p>}
-            {offer.prepaymentTerms && <p>Предоплата: {offer.prepaymentTerms}</p>}
-            {offer.cancellationTerms && <p>Отмена: {offer.cancellationTerms}</p>}
-          </div>
-        )}
-      </div>
-    </article>
-  );
+const matchesTheme = (offer: BirthdayCatalogItem, themeSlugs: string[]) =>
+  Boolean(offer.interestSlugs?.some((slug) => themeSlugs.includes(slug)));
+
+/** Сначала под тематику, затем с лучшим рейтингом; без рейтинга — в порядке каталога. */
+export function rankOffers(offers: BirthdayCatalogItem[], themeSlugs: string[] = []): BirthdayCatalogItem[] {
+  return [...offers].sort((a, b) =>
+    Number(matchesTheme(b, themeSlugs)) - Number(matchesTheme(a, themeSlugs)) ||
+    (b.rating?.value ?? 0) - (a.rating?.value ?? 0));
 }
+
+const slotLabel = (slot: AvailabilitySlot) =>
+  new Date(`${slot.date}T00:00:00Z`).toLocaleDateString("ru-RU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }) + `, ${slot.timeFrom}`;
 
 export function StepPick({
   citySlug, offers, allOfferCount, loading, error, onRetry, placeType,
   selectedBaseId, selectedAddonIds, onSelectBase, onToggleAddon,
-  selectedCategoryKeys = [], onToggleCategory = () => {},
+  selectedCategoryKeys = [], onToggleCategory = () => {}, themeSlugs = [], slot = null,
+  packageAddons = null, onPackageAddons = () => {},
 }: Props) {
   const venueMode = placeType === "VENUE" || placeType === "PACKAGE";
-  const bases = offers.filter((offer) => isAllowedBase(offer, placeType));
+  const [showAll, setShowAll] = useState(false);
+  const [ownTeam, setOwnTeam] = useState(false);
+  const allBases = rankOffers(offers.filter((offer) =>
+    placeType ? isAllowedBase(offer, placeType) : placeTypeForBase(offer) !== null), themeSlugs);
+  // «Соберите сами»: сначала площадка, затем исполнители по разделам.
+  const venues = allBases.filter((offer) => offer.category === "VENUE");
+  const bases = ownTeam ? venues : allBases;
+  const selectionsFor = (offer: BirthdayCatalogItem) =>
+    packageAddons?.packageId === offer.id ? packageAddons.selections : [];
+  const setSelectionsFor = (offer: BirthdayCatalogItem) => (selections: AddonSelection[]) =>
+    onPackageAddons({ packageId: offer.id, revision: offer.packageAddonRevision ?? null, selections });
+  const bestRating = Math.max(0, ...bases.map((offer) => offer.rating?.value ?? 0));
+  const shownBases = showAll || ownTeam ? bases : bases.filter((offer, index) => index < TOP_COUNT || offer.id === selectedBaseId);
+  const availability = useOfferAvailability(shownBases.map((offer) => offer.id), slot);
   const additions = eligibleAddons(offers, selectedBaseId, placeType);
 
   if (loading) return <section className="mx-auto max-w-3xl py-16 text-center"
@@ -130,70 +97,52 @@ export function StepPick({
     </section>
   );
 
-  const baseTitle = venueMode ? "Выберите площадку или готовый пакет" : "Выберите основную услугу или выездной пакет";
+  const base = bases.find((offer) => offer.id === selectedBaseId);
+  if (base) return (
+    <TeamBuilder base={base} additions={additions} selectedAddonIds={selectedAddonIds} onToggleAddon={onToggleAddon}
+      selectedCategoryKeys={selectedCategoryKeys} onToggleCategory={onToggleCategory} onReplaceBase={() => onSelectBase(base.id)}
+      selections={selectionsFor(base)} onSelections={setSelectionsFor(base)} />
+  );
+
+  const title = ownTeam ? "Выберите площадку" : bases.length >= TOP_COUNT ? "Три праздника для вас" : "Праздники для вас";
   return (
     <section className="space-y-9" aria-label="Реальные предложения для праздника">
-      <header className="space-y-3">
-        <StepHeading title="Соберите ваш праздник" />
-        <p className="max-w-2xl text-stone-600">
-          Только опубликованные предложения бизнеса. Цены предварительные;
-          дата, время и окончательная стоимость пока не подтверждены.
-        </p>
-      </header>
+      <StepHeading title={title} lead={!placeType
+        ? "Площадки, пакеты и услуги с выездом. Цена предварительная, свободное время подтвердит бизнес."
+        : venueMode
+        ? "Площадка или готовый пакет. Цена предварительная, свободное время подтвердит бизнес."
+        : "Основная услуга или выездной пакет. Цена предварительная, свободное время подтвердит бизнес."} />
       <div className="space-y-4">
-        <h3 className="text-[19px] font-semibold text-[#141210]">{baseTitle}</h3>
         {bases.length === 0 ? (
           <p className="rounded-[20px] bg-[#F6F1E9] p-5 text-[#5C544B]">
             Для выбранного формата подходящей основной услуги не найдено. Вернитесь к формату или измените бюджет.
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {bases.map((offer) => (
-              <OfferCard key={offer.id} offer={offer} selected={selectedBaseId === offer.id}
-                onToggle={() => onSelectBase(offer.id)} type="base" />
+            {shownBases.map((offer, index) => (
+              <PartyOfferCard key={offer.id} offer={offer} selected={selectedBaseId === offer.id}
+                badge={index === 0 && bases.length > 1 && matchesTheme(offer, themeSlugs) ? "Под вашу тематику"
+                  : index === 0 && bases.length > 1 && offer.rating && offer.rating.value === bestRating ? "Лучший по отзывам"
+                  : offer.productType === "PARTY_PACKAGE" ? "Готовый пакет" : undefined}
+                free={slot && availability[offer.id] === "AVAILABLE" ? `Свободно: ${slotLabel(slot)}`
+                  : slot && availability[offer.id] === "UNAVAILABLE" ? `Занято: ${slotLabel(slot)}` : undefined}
+                onToggle={() => onSelectBase(offer.id)} type="base"
+                selections={selectionsFor(offer)} onSelections={setSelectionsFor(offer)} />
             ))}
           </div>
         )}
+        {bases.length > shownBases.length && (
+          <button type="button" onClick={() => setShowAll(true)} className="h-12 w-full rounded-full bg-[#F6F1E9] text-sm font-semibold text-[#141210] sm:w-auto sm:px-8">
+            Показать ещё {bases.length - shownBases.length}
+          </button>
+        )}
+        {venues.length > 0 && venues.length < allBases.length && (
+          <button type="button" onClick={() => setOwnTeam((value) => !value)} className="flex w-full flex-col rounded-[20px] bg-[#F6F1E9] p-4 text-left">
+            <span className="text-base font-semibold text-[#141210]">{ownTeam ? "Вернуться к готовым праздникам" : "Ни один не подходит?"}</span>
+            {!ownTeam && <span className="text-sm text-[#5C544B]">Соберите сами: площадка и исполнители</span>}
+          </button>
+        )}
       </div>
-      {selectedBaseId && GROUPS.map((group) => {
-        const groupOffers = additions.filter((offer) => offer.category && group.categories.includes(offer.category));
-        if (groupOffers.length === 0 && group.categories.every(category => category === "OTHER")) return null;
-        return (
-          <div key={group.title} className="space-y-4">
-            <h3 className="text-[19px] font-semibold text-[#141210]">{group.title} <span className="text-sm font-normal text-stone-500">· необязательно</span></h3>
-            <div className="flex flex-wrap gap-2">
-              {group.categories.filter(category => category !== "OTHER").map(category => {
-                const labels: Partial<Record<PartyCategoryKey, string>> = {
-                  ANIMATOR: "Аниматор", SHOW: "Шоу", MASTER_CLASS: "Мастер-класс",
-                  PROGRAM: "Программа", CAKE: "Торт", FOOD: "Угощения",
-                  DECOR: "Декор", PHOTO: "Фотограф",
-                };
-                const selected = selectedCategoryKeys.includes(category);
-                const alreadyChosen = additions.some(offer =>
-                  offer.category === category && selectedAddonIds.includes(offer.id));
-                return <button type="button" key={category}
-                  disabled={alreadyChosen}
-                  aria-pressed={selected}
-                  onClick={() => onToggleCategory(category)}
-                  className={"rounded-full border px-4 py-2 text-sm font-medium disabled:opacity-40 " +
-                    (selected ? "border-orange-600 bg-orange-50 text-orange-900" :
-                      "border-stone-300 text-stone-800")}>
-                  {selected ? "✓ " : ""}{labels[category]} · Подобрать исполнителя
-                </button>;
-              })}
-            </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {groupOffers.map((offer) => (
-                <OfferCard key={offer.id} offer={offer} selected={selectedAddonIds.includes(offer.id)}
-                  onToggle={() => onToggleAddon(offer.id)} type="addon" />
-              ))}
-            </div>
-          </div>
-        );
-      })}
-      <p className="rounded-[20px] bg-[#F6F1E9] p-4 text-[14px] text-[#5C544B]">
-        Важно: выбор предложения не означает бронирование. Заявка будет отправлена только после запуска оформления заказа.
-      </p>
     </section>
   );
 }

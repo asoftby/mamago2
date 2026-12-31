@@ -1,6 +1,7 @@
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import type { FaqItem } from "@/lib/faq/faqItems";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 type FaqSectionProps = {
@@ -22,18 +23,7 @@ export function FaqSection({ items, className }: FaqSectionProps) {
           <span className="h-px flex-1 bg-[rgba(20,18,16,0.10)]" />
         </div>
 
-        <h2
-          className="mb-8"
-          style={{
-            fontSize: 30,
-            lineHeight: 1,
-            margin: 0,
-            letterSpacing: "-.02em",
-            color: "#141210",
-            fontFamily: "var(--font-sans)",
-            fontWeight: 400,
-          }}
-        >
+        <h2 className={`mb-4 ${BLOCK_HEADING}`}>
           Частые{" "}
           
             вопросы

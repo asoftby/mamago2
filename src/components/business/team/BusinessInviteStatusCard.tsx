@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
-import { ArrowRight } from "lucide-react";
+import type { LucideIcon } from "@/components/icons/solar";
+import { ArrowRight } from "@/components/icons/solar";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";

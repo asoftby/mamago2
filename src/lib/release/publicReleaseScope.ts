@@ -45,7 +45,7 @@ export function isPublicReleaseFeatureEnabled(feature: PublicReleaseFeature, env
  */
 const NON_CITY_SEGMENTS = new Set([
   "admin", "api", "auth", "blog", "business", "d", "editor", "ideas", "invite",
-  "legal", "login", "me", "notifications", "offers", "p", "page", "places",
+  "legal", "login", "me", "notifications", "offers", "p", "page", "party", "places",
   "preview", "profile", "profile-entry", "register", "routes", "search", "ui-lab",
   "ui-test", "w",
 ]);

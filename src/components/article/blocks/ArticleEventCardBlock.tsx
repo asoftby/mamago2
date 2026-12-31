@@ -1,4 +1,4 @@
-import { Calendar, MapPin, Users } from "lucide-react";
+import { Calendar, MapPin, Users } from "@/components/icons/solar";
 import { ArticleEmbeddedCardShell } from "./ArticleEmbeddedCardShell";
 import { ARTICLE_CARD_PRIMARY_CTA } from "./articleCardCta";
 

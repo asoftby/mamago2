@@ -142,7 +142,7 @@ export function WeekCalendarStrip({
             <span
               style={{
                 fontFamily: "Menlo, monospace",
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: 400,
                 lineHeight: 1,
                 letterSpacing: ".08em",
@@ -174,7 +174,7 @@ export function WeekCalendarStrip({
                 border: "1px solid rgba(20,18,16,.10)",
                 background: selectedDate === todayIso ? "rgba(255,255,255,.45)" : "#fff",
                 color: selectedDate === todayIso ? "rgba(20,18,16,.38)" : "#3A332B",
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: 500,
                 cursor: selectedDate === todayIso ? "default" : "pointer",
               }}
@@ -232,7 +232,7 @@ export function WeekCalendarStrip({
                   <span
                     className="font-mono uppercase"
                     style={{
-                      fontSize: 9,
+                      fontSize: 12,
                       letterSpacing: ".08em",
                       color: selected
                         ? accent ? "var(--brand-active)" : "rgba(250,247,241,.55)"
@@ -244,7 +244,7 @@ export function WeekCalendarStrip({
                   <span
                     style={{
                       fontFamily: "var(--font-display)",
-                      fontSize: 20,
+                      fontSize: 18,
                       lineHeight: 1,
                       letterSpacing: "-.02em",
                       ...(accent && selected
@@ -264,7 +264,7 @@ export function WeekCalendarStrip({
                     {dayOfMonth(iso)}
                   </span>
                   {countLabelByDate ? (
-                    <span style={{ fontSize: 9, lineHeight: 1.1, whiteSpace: "nowrap", color: selected ? "rgba(250,247,241,.72)" : "rgba(20,18,16,.58)" }}>
+                    <span style={{ fontSize: 12, lineHeight: 1.1, whiteSpace: "nowrap", color: selected ? "rgba(250,247,241,.72)" : "rgba(20,18,16,.58)" }}>
                       {countLabelByDate[iso] ?? "0 историй"}
                     </span>
                   ) : null}

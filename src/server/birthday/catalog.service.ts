@@ -1,8 +1,10 @@
 import prisma from "@/lib/prisma";
+import { stripHtml } from "@/lib/search/sanitizeSearchText";
+import { getPlaceRatingSummaries } from "@/lib/place/placeRatingSummary";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { getPublicBirthdayOfferWhere } from "./birthdayOfferVisibility";
 import { packageAddonSelect, projectPackageAddons } from "./packageAddonCatalog";
-import { extractPartyDetails, publicPriceFrom, type BirthdayCatalogItem } from "@/features/birthday/builder/lib/realCatalog";
+import { extractPartyDetails, programSteps, publicPriceFrom, type BirthdayCatalogItem } from "@/features/birthday/builder/lib/realCatalog";
 
 // Bounded first page only: UI-specific age, guest, budget and location filters
 // run later in the builder. A 100-row cap could hide relevant offers before that.
@@ -18,9 +20,9 @@ export async function getPublicBirthdayCatalog(citySlug: string, limit = BIRTHDA
       id: true, slug: true, title: true, productType: true, category: true,
       placeId: true, coverImage: true, priceFrom: true, priceMode: true, currency: true,
       ageMinMonths: true, ageMaxMonths: true, minChildren: true, maxChildren: true,
-      partyLocationType: true, details: true,
+      partyLocationType: true, details: true, description: true, videoUrl: true, interestSlugs: true,
       components: { where: { archivedAt: null }, orderBy: [{ position: "asc" }, { id: "asc" }], select: packageAddonSelect },
-      place: { select: { title: true, ownerBusiness: { select: { id: true, name: true } } } },
+      place: { select: { title: true, shortAddress: true, displayAddress: true, googleRating: true, googleUserRatingsTotal: true, ownerBusiness: { select: { id: true, name: true } } } },
     },
     orderBy: [{ publishedAt: "desc" }, { id: "asc" }],
     take: Math.min(BIRTHDAY_CATALOG_CAP, Math.max(1, limit)),
@@ -31,6 +33,8 @@ export async function getPublicBirthdayCatalog(citySlug: string, limit = BIRTHDA
       citySlug, cap: BIRTHDAY_CATALOG_CAP,
     });
   }
+  const ratings = await getPlaceRatingSummaries(offers.flatMap((offer) =>
+    offer.placeId && offer.place ? [{ id: offer.placeId, googleRating: offer.place.googleRating, googleUserRatingsTotal: offer.place.googleUserRatingsTotal }] : []));
   return offers.flatMap((offer): BirthdayCatalogItem[] => {
     if ((offer.productType !== "PARTY_SERVICE" && offer.productType !== "PARTY_PACKAGE") ||
         !offer.placeId || !offer.place?.ownerBusiness) return [];
@@ -50,6 +54,14 @@ export async function getPublicBirthdayCatalog(citySlug: string, limit = BIRTHDA
       businessId: offer.place.ownerBusiness.id,
       businessName: offer.place.ownerBusiness.name,
       coverImage: offer.coverImage,
+      rating: ratings.get(offer.placeId) ?? null,
+      address: offer.place.shortAddress ?? offer.place.displayAddress,
+      description: offer.description ? stripHtml(offer.description).replace(/\s+/g, " ").trim() || null : null,
+      videoUrl: offer.videoUrl,
+      program: programSteps(offer.details),
+      interestSlugs: offer.interestSlugs,
+      includedTitles: offer.productType === "PARTY_PACKAGE"
+        ? offer.components.filter((component) => !component.isOptional).map((component) => component.title) : [],
       priceFrom: publicPriceFrom(offer.priceMode, offer.priceFrom),
       priceMode: offer.priceMode, currency: offer.currency,
       ageMinMonths: offer.ageMinMonths, ageMaxMonths: offer.ageMaxMonths,

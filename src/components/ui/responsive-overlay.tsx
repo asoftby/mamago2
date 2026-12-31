@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
+  DESKTOP_MEDIA,
   desktopDialogShellLarge,
   mobileSheetHeightContent,
   mobileSheetHeightFull,
@@ -25,8 +26,6 @@ import {
   mobileSheetShellBase,
   overlaySafeFooterPadding,
 } from "@/components/ui/overlay-layout";
-
-const DESKTOP_MEDIA = "(min-width: 768px)";
 
 export type ResponsiveOverlayHeightMode = "tall" | "full" | "content";
 
@@ -63,7 +62,7 @@ export type ResponsiveOverlayProps = {
 };
 
 /**
- * Единый адаптивный слой: desktop → Dialog, mobile (<768px) → bottom Sheet.
+ * Единый адаптивный слой: desktop → Dialog, мобильная вёрстка (<1024px) → bottom Sheet.
  * Используйте для новых модалок; постепенно заменяйте пары Dialog+Sheet вручную.
  */
 export function ResponsiveOverlay({

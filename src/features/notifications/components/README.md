@@ -109,7 +109,6 @@ type SystemNotificationCardProps = {
 
 ## Где используется
 
-- `TelegramPromptBanner` - подключение Telegram
 - `EmailVerificationPromptBanner` - подтверждение email
 - Любые будущие системные уведомления в центре уведомлений
 
@@ -127,7 +126,7 @@ type SystemNotificationCardProps = {
 
 1. Добавьте новый tone в `toneStyles` объект
 2. Определите цветовую палитру (container, icon, title, description)
-3. Создайте wrapper компонент (как `TelegramPromptBanner`)
+3. Создайте wrapper компонент (как `EmailVerificationPromptBanner`)
 4. Используйте `SystemNotificationCard` с новым tone
 
 ```tsx

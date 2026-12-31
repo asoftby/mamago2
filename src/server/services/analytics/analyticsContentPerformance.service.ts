@@ -13,6 +13,7 @@ import { analyticsEventWhereSql, loadAllEntityTitles, loadAnalyticsScope } from 
 import { resolveAnalyticsDateRange, resolveCityIdFromSlug } from "@/server/services/analytics/analyticsDateRange";
 import { resolveInternalTrafficExclusion, internalTrafficExclusionWhere, internalTrafficExclusionSql, utcEventTimestampSql, type InternalTrafficExclusion } from "@/server/services/analytics/canonicalAudience";
 import { labelForCtaTargetAction } from "@/lib/analytics/ctaTargetActionLabels";
+import { contactClicksOnlySql } from "./contactClicks";
 
 type Counts = { views: number; opens: number; saves: number; plan_adds: number; cta_clicks: number };
 type PageRow = Counts & { entity_type: string; entity_id: string; vertical: string | null; city_id: string | null; city_name: string | null };
@@ -98,7 +99,7 @@ export async function getAnalyticsContentPerformance(
         COUNT(*) FILTER (WHERE e."eventType" = 'PLAN_ADD') AS plan_adds,
         COUNT(*) FILTER (WHERE e."eventType" = 'CTA_CLICK') AS cta_clicks
       FROM "UserEvent" e
-      WHERE ${wsql}
+      WHERE ${wsql} AND ${contactClicksOnlySql}
         AND e."entityType" IS NOT NULL AND e."entityId" IS NOT NULL
         AND e."eventType" IN ('CARD_VIEW', 'DETAIL_OPEN', 'SAVE', 'PLAN_ADD', 'CTA_CLICK')
       GROUP BY GROUPING SETS ((e."entityType", e."entityId"), (e."vertical"))
@@ -188,7 +189,7 @@ export async function getPublicationAnalyticsDetail(params: {
         AND "createdAt" >= ${utcEventTimestampSql(start)}
         AND "createdAt" <= ${utcEventTimestampSql(end)}
         ${cityId ? Prisma.sql`AND "cityId" = ${cityId}` : Prisma.empty}
-        AND ${internalTrafficExclusionSql(exclusion)}
+        AND ${internalTrafficExclusionSql(exclusion)} AND ${contactClicksOnlySql}
       GROUP BY action
       ORDER BY cnt DESC
     `,
@@ -202,6 +203,8 @@ export async function getPublicationAnalyticsDetail(params: {
 
   const metrics = emptyPublicationMetricCounts();
   for (const r of countRows) addPublicationMetricCount(metrics, r.eventType, r._count._all);
+  // Нажатия — ровно сумма расшифровки ниже.
+  metrics.ctaClicks = ctaRows.reduce((sum, r) => sum + toNum(r.cnt), 0);
 
   const cityName = latestEvent?.cityId
     ? ((await prisma.city.findUnique({

@@ -19,7 +19,7 @@ for (const item of DISCOVERY_INTENT_ITEMS) {
 
 assert.deepEqual(
   PRIMARY_NAVIGATION_ITEMS.map((item) => item.label),
-  ["Куда пойти", "Журнал", "Занятия", "Праздник"],
+  ["Куда пойти", "Журнал", "Занятия", "Праздники"],
 );
 const journal = PRIMARY_NAVIGATION_ITEMS.find((item) => item.id === "journal");
 assert.ok(journal);
@@ -30,7 +30,7 @@ assert.equal(isJournalPath("/minsk/blog"), true);
 assert.equal(isJournalPath("/minsk/blog/how-to-play"), true);
 assert.equal(isJournalPath("/minsk/events"), false);
 
-// Релиз 2.0: «Куда пойти», «Занятия» и «Праздник» кликабельны, «Маршруты» — скоро.
+// Релиз 2.0: «Куда пойти», «Занятия» и «Праздники» кликабельны, «Маршруты» — скоро.
 for (const id of ["kuda", "classes", "birthday"] as const) {
   assert.equal(DISCOVERY_INTENT_CONFIG[id].navigationEnabled, true, `${id}.navigationEnabled`);
   assert.equal(DISCOVERY_INTENT_CONFIG[id].comingSoon, false, `${id}.comingSoon`);

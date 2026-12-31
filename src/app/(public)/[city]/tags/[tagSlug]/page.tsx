@@ -10,7 +10,7 @@ import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import { buildCityPublicPath } from "@/lib/routing/cityPaths";
 import { getCityDisplayName } from "@/lib/city/cityDisplayNames";
 import { shouldIndexTagPage } from "@/lib/seo/discoveryTagIndexing";
-import { JournalTaggedFeed } from "@/components/journal/JournalFeedCards";
+import { JournalArticleList } from "@/components/journal/JournalArticleList";
 import { queryCityHomeArticles } from "@/server/article/listCityHomeArticles";
 import { getPublicPublishedArticleWhere } from "@/server/public/publicContentVisibility";
 import { BlogPagination } from "../../../blog/BlogPagination";
@@ -192,11 +192,7 @@ export default async function CityTagPage({ params, searchParams }: PageProps) {
         </p>
       </div>
 
-      <JournalTaggedFeed
-        articles={data.articles}
-        citySlug={data.city.slug}
-        blogHref={`/${data.city.slug}/blog`}
-      />
+      <JournalArticleList lead={false} articles={data.articles} citySlug={data.city.slug} section="journal-tag" />
 
       <div className="-mx-4 mt-10 sm:-mx-6">
         <BlogPagination basePath={basePath} page={data.page} totalPages={data.totalPages} />

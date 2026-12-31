@@ -1,5 +1,6 @@
 "use client";
 
+import { CrumbTitle } from "@/components/backoffice/CabinetCrumbs";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Role, UserStatus, UserModerationActionType } from "@/types/admin";
@@ -8,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDistanceToNow, format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { UserModerationForm } from "@/components/admin/users/UserModerationForm";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/icons/solar";
 
 type ContentStatus =
   | "DRAFT"
@@ -308,7 +309,7 @@ function CountTile({
 }) {
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-4">
-      <div className="text-2xl font-bold text-gray-900">{value}</div>
+      <div className="t-page font-bold text-gray-900">{value}</div>
       <div className="mt-1 text-sm font-medium text-gray-700">{label}</div>
       {hint ? <div className="mt-1 text-xs text-gray-500">{hint}</div> : null}
     </div>
@@ -408,6 +409,7 @@ export function UserDetailsClient({ userId }: { userId: string }) {
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <div className="min-w-0">
+        <CrumbTitle title={user.displayName || "Пользователь"} />
         <h1 className="t-page truncate">
           {user.displayName || "Пользователь"}
         </h1>

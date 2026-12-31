@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import { Snowflake, Sparkles } from "lucide-react";
+import { Snowflake, Sparkles } from "@/components/icons/solar";
 
 /** Class for the animated holiday chip; styles live in globals.css (.mg-festive-chip). */
 export const FESTIVE_CHIP_CLASS = "mg-festive-chip";

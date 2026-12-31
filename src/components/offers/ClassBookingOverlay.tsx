@@ -1,11 +1,12 @@
 "use client";
 
+import { DayTiles, LABEL, PILL, PRIMARY, choice } from "@/components/activity/sheetUi";
+import { BookingWindow, ContactFields, FIELD, PHONE_ERROR, Stepper, isBookingPhone } from "@/components/request/bookingForm";
+import { RequestSent } from "@/components/request/RequestSent";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import Link from "next/link";
-import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import type { PriceItem } from "@/lib/priceItems";
+import { cn } from "@/lib/utils";
 import { ClassTariffChoice } from "./class-card/ClassTariffChoice";
 
 type ClassSlot = {
@@ -31,9 +32,8 @@ type PrefillResponse = {
   children: Array<{ id: string; name: string | null; age: number | null }>;
 };
 
-const dateFormatter = new Intl.DateTimeFormat("ru-RU", {
-  timeZone: "Europe/Minsk", weekday: "short", day: "numeric", month: "short",
-});
+const minskDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Minsk" });
+const dayKey = (iso: string) => minskDay.format(new Date(iso));
 const timeFormatter = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Minsk", hour: "2-digit", minute: "2-digit", hour12: false,
 });
@@ -65,6 +65,7 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [seats, setSeats] = useState(1);
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -149,13 +150,16 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
   const shownTariffs = group ? group.tariffs : groups.length > 0 ? [] : tariffs;
   const visibleSlots = group ? group.slots : groups.length > 0 ? [] : slots;
   const chosen = useMemo(() => visibleSlots.find((slot) => slot.startsAt === selected) ?? null, [visibleSlots, selected]);
+  const day = chosen ? dayKey(chosen.startsAt)
+    : visibleSlots.some((slot) => dayKey(slot.startsAt) === pickedDay) ? pickedDay : null;
   // Group slots appear only after a group is chosen: do not report «no classes» before that.
   const awaitingGroup = groups.length > 0 && !group;
   const submitHint = loading || submitting ? null
     : awaitingGroup ? "Выберите группу"
       : shownTariffs.length > 0 && !selectedTariffId ? "Выберите тариф"
         : !chosen && visibleSlots.length > 0 ? "Выберите дату и время"
-          : null;
+          : !isBookingPhone(phone) ? PHONE_ERROR
+            : null;
 
   useEffect(() => {
     if (!open) return;
@@ -261,66 +265,49 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
   }
 
   return (
-    <ResponsiveOverlay
+    <BookingWindow
       open={open}
       onOpenChange={(next) => {
         if (!next) { setBookingId(null); setRequestNumber(null); setBookingStatus("NEW"); setBookingHoldUntil(null); setSelected(null); setError(null); pendingIntentRef.current = null; }
         else setLoading(true);
         onOpenChange(next);
       }}
-      a11yTitle="Запись на занятие"
-      variant="framed"
       title="Запись на занятие"
-      subtitle={offerTitle}
-      heightMode="tall"
-      dialogContentClassName="!max-w-[576px]"
+      heading={bookingId ? null : "Когда идём?"}
+      ticket={{ title: offerTitle }}
     >
       {bookingId ? (
-        <div role="status" className="space-y-3 p-5">
-          <h3 className="text-lg font-semibold">{bookingStatus === "CONFIRMED" ? "Запись подтверждена" :
-            bookingStatus === "NEW" ? "Заявка отправлена" : "Состояние заявки обновлено"}</h3>
-          <p>{bookingStatus === "NEW" && bookingHoldUntil && new Date(bookingHoldUntil) > new Date()
+        <RequestSent requestNumber={requestNumber} authenticated={authenticated !== false} onClose={() => onOpenChange(false)}
+          title={bookingStatus === "CONFIRMED" ? "Запись подтверждена" : bookingStatus === "NEW" ? "Заявка отправлена" : "Состояние заявки обновлено"}
+          text={bookingStatus === "NEW" && bookingHoldUntil && new Date(bookingHoldUntil) > new Date()
             ? "Место временно удерживается. Дождитесь подтверждения организатора."
             : bookingStatus === "NEW" ? "Время удержания истекло. Проверьте состояние бронирования."
             : bookingStatus === "CONFIRMED" ? "Организатор подтвердил вашу запись."
-            : "Повторная отправка не создала новую заявку. Проверьте её текущий статус в личном кабинете."}</p>
-          {requestNumber !== null ? <p className="text-sm text-muted-foreground">Заявка № {requestNumber}</p> : null}
-          {authenticated !== false ? (
-            <Button asChild variant="outline" className="w-full">
-              <Link href="/me/bookings">Мои записи</Link>
-            </Button>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Заявка отправлена без входа в аккаунт. Сохраните номер: организатор свяжется с вами по телефону.
-            </p>
-          )}
-          <Button className="w-full" onClick={() => onOpenChange(false)}>Готово</Button>
-        </div>
+            : "Повторная отправка не создала новую заявку. Проверьте её текущий статус в личном кабинете."} />
       ) : (
-        <form onSubmit={(event) => void submit(event)} className="space-y-5 p-5">
-          <div className="space-y-2">
-            <label htmlFor="class-booking-seats" className="text-sm font-medium">Количество детей / мест</label>
-            <Input id="class-booking-seats" type="number" min={1} max={20} value={seats}
-              onChange={(event) => { setSeats(Math.max(1, Math.min(20, Number(event.target.value) || 1))); setLoading(true); }} />
-          </div>
+        <form onSubmit={(event) => void submit(event)} className="space-y-4 pt-4">
+          <Stepper label="Количество детей / мест" of="мест" min={1} max={20} value={seats}
+            onChange={(value) => { setSeats(value); setLoading(true); }} />
           {seats === 1 && children.length > 0 && (
-            <div className="space-y-2">
-              <label htmlFor="class-booking-child" className="text-sm font-medium">Для кого занятие</label>
-              <select id="class-booking-child" className="w-full rounded-xl border bg-background p-3 text-sm"
-                value={selectedChildId} onChange={(event) => setSelectedChildId(event.target.value)}>
-                <option value="">Не выбирать из профиля</option>
-                {children.map((child) => (
-                  <option key={child.id} value={child.id}>{child.name || "Ребёнок"}{child.age !== null ? ` · ${child.age} лет` : ""}</option>
-                ))}
-              </select>
-            </div>
+            <fieldset>
+              <legend className={LABEL}>Кто идёт?</legend>
+              <div className="flex flex-wrap gap-2">
+                {children.map((child) => {
+                  const on = selectedChildId === child.id;
+                  return (
+                    <button key={child.id} type="button" aria-pressed={on} onClick={() => setSelectedChildId(on ? "" : child.id)}
+                      className={cn(PILL, choice(on))}>{child.name || "Ребёнок"}</button>
+                  );
+                })}
+              </div>
+            </fieldset>
           )}
           {groups.length > 0 && (
             <div className="space-y-2">
-              <label htmlFor="class-group" className="text-sm font-medium">Группа</label>
+              <label htmlFor="class-group" className={LABEL}>Группа</label>
               <select id="class-group" required value={selectedGroupId}
                 onChange={(event) => { setSelectedGroupId(event.target.value); setSelectedTariffId(""); setSelected(null); }}
-                className="w-full rounded-xl border bg-background p-3 text-sm">
+                className={FIELD}>
                 <option value="">Выберите группу</option>
                 {groups.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
               </select>
@@ -335,10 +322,10 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
           )}
           {durationOptions.length > 1 && (
             <div className="space-y-2">
-              <label className="text-sm font-medium" htmlFor="class-booking-duration">
+              <label className={LABEL} htmlFor="class-booking-duration">
                 Продолжительность услуги
               </label>
-              <select id="class-booking-duration" className="w-full rounded-xl border bg-background p-3 text-sm"
+              <select id="class-booking-duration" className={FIELD}
                 value={durationMinutes ?? durationOptions[0]}
                 onChange={event => {
                   setDurationMinutes(Number(event.target.value)); setSelected(null);
@@ -356,12 +343,12 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
             </div>
           )}
           {(optionsLoading || optionsError || bookingOptions.length > 0) && <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Что входит и дополнительные услуги</legend>
+            <legend className={LABEL}>Что входит и дополнительные услуги</legend>
             {optionsLoading && <p role="status" className="text-sm text-muted-foreground">Загружаем допуслуги…</p>}
             {optionsError && <p role="alert" className="text-sm text-destructive">{optionsError}</p>}
             {bookingOptions.map(option => (
-              <label key={option.id} className="flex items-center gap-3 rounded-xl border p-3">
-                <input type="checkbox" checked={option.mode === "INCLUDED" ||
+              <label key={option.id} className="flex min-h-14 items-center gap-3 rounded-2xl bg-[#F6F1E9] px-4 py-3 has-[:checked]:bg-[#FFE8DC]">
+                <input type="checkbox" className="size-5 shrink-0 accent-[#EF8759]" checked={option.mode === "INCLUDED" ||
                   selectedOptionIds.includes(option.id)}
                   disabled={option.mode === "INCLUDED" || submitting || optionsLoading}
                   onChange={e => setSelectedOptionIds(old =>
@@ -378,7 +365,7 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
             ))}
           </fieldset>}
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Дата и время (Минск)</legend>
+            <legend className={LABEL}>Дата и время (Минск)</legend>
             {loading && <p role="status" className="text-sm text-muted-foreground">Загружаем расписание…</p>}
             {!loading && awaitingGroup && !error && (
               <p className="text-sm text-muted-foreground">Выберите группу, чтобы увидеть её расписание.</p>
@@ -387,33 +374,37 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
               <div className="space-y-3">
                 <p className="text-sm text-muted-foreground">Пока нет доступных занятий на ближайшие 30 дней.</p>
                 {onRequestInstead && (
-                  <Button type="button" variant="outline" className="w-full rounded-full" onClick={onRequestInstead}>
+                  <Button type="button" variant="ghost" className="h-12 w-full rounded-full bg-[#F6F1E9]" onClick={onRequestInstead}>
                     Отправить запрос на запись организатору
                   </Button>
                 )}
               </div>
             )}
-            <div className="max-h-52 space-y-2 overflow-y-auto">
-              {visibleSlots.map((slot) => (
-                <label key={slot.startsAt} className="flex cursor-pointer items-center gap-3 rounded-xl border p-3 has-[:checked]:border-primary">
-                  <input type="radio" name="class-slot" value={slot.startsAt} checked={selected === slot.startsAt}
-                    onChange={() => setSelected(slot.startsAt)} />
-                  <span className="flex-1 text-sm">{dateFormatter.format(new Date(slot.startsAt))}, {timeFormatter.format(new Date(slot.startsAt))}</span>
-                  {slot.remainingSeats !== null && <span className="text-xs text-muted-foreground">Мест: {slot.remainingSeats}</span>}
-                </label>
-              ))}
-            </div>
+            {visibleSlots.length > 0 && (
+              <DayTiles options={[...new Set(visibleSlots.map((slot) => dayKey(slot.startsAt)))]} value={day}
+                onPick={(iso) => {
+                  const slotsOfDay = visibleSlots.filter((slot) => dayKey(slot.startsAt) === iso);
+                  setPickedDay(iso);
+                  setSelected(slotsOfDay.length === 1 ? slotsOfDay[0].startsAt : null);
+                }} />
+            )}
+            {day ? (
+              <div role="group" aria-label="Сеанс" className="flex flex-wrap gap-2.5 pt-2">
+                {visibleSlots.filter((slot) => dayKey(slot.startsAt) === day).map((slot) => (
+                  <button key={slot.startsAt} type="button" aria-pressed={selected === slot.startsAt} onClick={() => setSelected(slot.startsAt)}
+                    className={cn(PILL, choice(selected === slot.startsAt))}>{timeFormatter.format(new Date(slot.startsAt))}</button>
+                ))}
+              </div>
+            ) : null}
+            {chosen && chosen.remainingSeats !== null ? <p className="text-[14px] text-[#5C544B]">Свободных мест: {chosen.remainingSeats}</p> : null}
           </fieldset>
           <div className="space-y-2">
-            <label htmlFor="class-booking-name" className="text-sm font-medium">Ваше имя</label>
-            <Input id="class-booking-name" autoComplete="name" required maxLength={150} value={name} onChange={(event) => setName(event.target.value)} />
-            <label htmlFor="class-booking-phone" className="text-sm font-medium">Телефон</label>
-            <Input id="class-booking-phone" type="tel" autoComplete="tel" required minLength={7} maxLength={20} value={phone} onChange={(event) => setPhone(event.target.value)} />
-            <label htmlFor="class-booking-email" className="text-sm font-medium">Email (необязательно)</label>
-            <Input id="class-booking-email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            <ContactFields phone={phone} onPhone={setPhone}
+              name={{ required: true, maxLength: 150, value: name, onChange: (event) => setName(event.target.value) }} />
+            <input type="email" autoComplete="email" placeholder="Email (необязательно)" aria-label="Email" className={FIELD} value={email} onChange={(event) => setEmail(event.target.value)} />
           </div>
           {chosen && (
-            <div aria-live="polite" className="rounded-xl border border-border/70 p-3 text-sm">
+            <div aria-live="polite" className="rounded-2xl bg-[#FFE8DC] p-4 text-sm">
               {quoteLoading ? "Пересчитываем стоимость…" :
                 quoteError ? <span className="text-destructive">{quoteError}</span> :
                 priceQuote?.status === "FIXED" && priceQuote.totalByn !== null
@@ -433,13 +424,13 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
             </div>
           )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" className="w-full" disabled={!chosen || loading || submitting || optionsLoading || Boolean(optionsError) || quoteLoading || !priceQuote || Boolean(quoteError) || (groups.length > 0 && !selectedGroupId) || (shownTariffs.length > 0 && !selectedTariffId)}>
+          <button type="submit" className={PRIMARY} disabled={!isBookingPhone(phone) || !chosen || loading || submitting || optionsLoading || Boolean(optionsError) || quoteLoading || !priceQuote || Boolean(quoteError) || (groups.length > 0 && !selectedGroupId) || (shownTariffs.length > 0 && !selectedTariffId)}>
             {submitting ? "Отправляем…" : "Отправить заявку"}
-          </Button>
+          </button>
           {submitHint && <p className="text-center text-xs text-muted-foreground">{submitHint}</p>}
           <p className="text-xs text-muted-foreground">Заявка ещё не означает подтверждённую запись.</p>
         </form>
       )}
-    </ResponsiveOverlay>
+    </BookingWindow>
   );
 }

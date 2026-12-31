@@ -46,7 +46,7 @@ export function OfferSectionFilters({ facetsPath, what, noun, formats = false, o
   return (
     <div className={FILTER_SECTIONS_CLASS}>
       <div className="border-b border-[#141210]/10 py-6">
-        <DiscoveryWhoFilter inline eventFacets={false} />
+        <DiscoveryWhoFilter inline />
       </div>
 
       {what.length > 0 ? (

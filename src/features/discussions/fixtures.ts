@@ -7,6 +7,7 @@ interface Seed {
   text: string;
   hearts: number;
   rep?: boolean;
+  owner?: boolean;
   r?: Seed[];
 }
 
@@ -20,7 +21,8 @@ const SEEDS: Seed[] = [
   { name: 'Лесная поляна', rep: true, time: '7 дн.', hearts: 5, text: 'Справа от ступенек есть пандус. Если не найдёте, подойдите на кассу, поможем.' } ] },
  { name: 'Марина Т.', time: '12 дн.', hearts: 9, text: 'Двухлетке не будет скучно?', r: [
   { name: 'Павел Д.', time: '12 дн.', hearts: 9, text: 'Нам было 2 и 3 месяца. Кролики и козы понравились, хватило на час, дальше устал.' },
-  { name: 'Юлия В.', time: '11 дн.', hearts: 4, text: 'Крупных животных наш испугался. Начните с кроликов, они у самого входа.' } ] },
+  { name: 'Юлия В.', time: '11 дн.', hearts: 4, text: 'Крупных животных наш испугался. Начните с кроликов, они у самого входа.' },
+  { name: 'Редакция mamaGo', owner: true, time: '10 дн.', hearts: 3, text: 'Добавили про кроликов в статью. Спасибо, что подсказали!' } ] },
  { name: 'Екатерина Л.', time: '2 нед.', hearts: 11, text: 'Возьмите запасные варежки и влажные салфетки', r: [
   { name: 'Дарья Н.', time: '13 дн.', hearts: 7, text: 'Подтверждаю. После кормления варежки мокрые, а умывальник только в павильоне.' } ] },
  { name: 'Олег П.', time: '2 нед.', hearts: 6, text: 'Когда меньше людей?', r: [
@@ -38,6 +40,7 @@ const build = (seed: Seed, id: string): Comment => ({
   text: seed.text,
   hearts: seed.hearts,
   rep: seed.rep,
+  owner: seed.owner,
   status: "published",
   replies: (seed.r ?? []).map((child, i) => build(child, `${id}.${i}`)),
 });

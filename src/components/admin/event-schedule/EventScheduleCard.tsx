@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { SessionTicketLinkFields } from "./SessionTicketLinkFields";
-import { ChevronDown, ChevronUp, Trash2, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, Trash2, Plus } from "@/components/icons/solar";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import {

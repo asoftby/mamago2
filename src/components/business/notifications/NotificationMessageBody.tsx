@@ -24,7 +24,7 @@ export function NotificationMessageBody({
     return (
       <div className="space-y-3">
         {paragraphs.map((p, i) => (
-          <p key={i} className="text-[16px] leading-[1.45] text-[#5C544B]">
+          <p key={i} className="text-xs leading-[1.5] text-[#5C544B]">
             {p}
           </p>
         ))}
@@ -35,7 +35,7 @@ export function NotificationMessageBody({
   return (
     <p
       className={cn(
-        "text-[16px] leading-[1.45] text-[#5C544B]",
+        "text-xs leading-[1.5] text-[#5C544B]",
         lineClamp && "line-clamp-2",
       )}
     >

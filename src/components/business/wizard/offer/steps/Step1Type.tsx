@@ -7,13 +7,13 @@ import {
   MapPin,
   PartyPopper,
   Check,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { OfferCategoryPicker } from "../components/OfferCategoryPicker";
 import { ClassSectionFields } from "../components/class/ClassSectionFields";
 import { starterClassGroup, withClassGroups } from "../classOfferForm";
 import { offerIsClass } from "@/lib/offers/offerClassSchedule";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/icons/solar";
 import type { OfferFormData, OfferProductType } from "../types";
 import {
   OFFER_CREATION_CATEGORIES,

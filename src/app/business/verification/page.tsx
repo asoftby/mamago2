@@ -106,15 +106,15 @@ export default async function BusinessVerificationPage() {
   return (
     <div className="min-h-screen bg-white px-6 py-8 sm:py-12">
       <div className="mx-auto w-full max-w-[560px]">
-        <p className="mb-6 text-[15px] font-semibold text-[#004A70]">mamaGo Business</p>
+        <p className="mb-6 text-sm font-semibold text-[#004A70]">mamaGo Business</p>
         <h1 className={BIZ.title}>{head.title}</h1>
         <p className={BIZ.lead}>{head.lead}</p>
 
         {!isPending && moderatorComment ? (
           <div className={`mt-5 ${BIZ.card} ${isRejected ? BIZ.tone.danger : BIZ.tone.warning}`}>
-            <h2 className="m-0 text-[15px] font-semibold">{isRejected ? "Причина" : "Что пишет модератор"}</h2>
+            <h2 className="m-0 text-sm font-semibold">{isRejected ? "Причина" : "Что пишет модератор"}</h2>
             <p className="mt-1 whitespace-pre-wrap">{moderatorComment}</p>
-            {lastReviewDate && <p className="mt-2 text-[13px]">{new Date(lastReviewDate).toLocaleString("ru-RU")}</p>}
+            {lastReviewDate && <p className="mt-2 text-sm">{new Date(lastReviewDate).toLocaleString("ru-RU")}</p>}
           </div>
         ) : null}
 
@@ -127,12 +127,12 @@ export default async function BusinessVerificationPage() {
         <dl className="m-0 mt-6">
           {rows.map(([label, value]) => (
             <div key={label} className="border-b border-[#ECE6DD] py-3">
-              <dt className="text-[14px] text-[#5C544B]">{label}</dt>
-              <dd className="m-0 text-[16px] font-semibold text-[#141210]">{value}</dd>
+              <dt className="text-sm text-[#5C544B]">{label}</dt>
+              <dd className="m-0 text-base font-semibold text-[#141210]">{value}</dd>
             </div>
           ))}
         </dl>
-        <div className="mt-3 text-[14px] leading-[1.45] text-[#5C544B]">
+        <div className="mt-3 text-sm leading-[1.45] text-[#5C544B]">
           {business.subjectType === "SELF_EMPLOYED_NPD"
             ? <p>Регистрацию НПД проверяет администратор в сервисе МНС. Результат: {business.npdCheckStatus}. Допустимость деятельности проверяется отдельно.</p>
             : business.unp && <UnpVerificationNotice business={business} />}
@@ -144,20 +144,20 @@ export default async function BusinessVerificationPage() {
           <>
             <h2 className="t-section mb-1 mt-8 text-[#141210]">История проверки</h2>
             {verificationLogs.map((log) => (
-              <div key={log.id} className="border-b border-[#ECE6DD] py-3 text-[14px]">
+              <div key={log.id} className="border-b border-[#ECE6DD] py-3 text-sm">
                 <div className="flex items-start justify-between gap-3">
                   <span className="font-semibold text-[#141210]">{log.statusFrom} → {log.statusTo}</span>
-                  <span className="shrink-0 text-[13px] text-[#5C544B]">{new Date(log.createdAt).toLocaleString("ru-RU")}</span>
+                  <span className="shrink-0 text-sm text-[#5C544B]">{new Date(log.createdAt).toLocaleString("ru-RU")}</span>
                 </div>
                 {log.note && <p className="mt-1 text-[#141210]">{log.note}</p>}
-                {log.reviewedBy && <p className="mt-1 text-[13px] text-[#5C544B]">Модератор: {log.reviewedBy.email}</p>}
+                {log.reviewedBy && <p className="mt-1 text-sm text-[#5C544B]">Модератор: {log.reviewedBy.email}</p>}
               </div>
             ))}
           </>
         )}
 
         {isPending && (
-          <p className="mt-6 text-center text-[14px] text-[#5C544B]">
+          <p className="mt-6 text-center text-sm text-[#5C544B]">
             Нужна помощь?{" "}
             <a href="https://t.me/shapovalovalexey" target="_blank" rel="noopener noreferrer" className="font-medium text-[#0369A1] underline-offset-4 hover:underline">
               Свяжитесь с поддержкой

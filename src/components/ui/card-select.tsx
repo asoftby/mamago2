@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDown, X, Check } from "lucide-react";
+import { ChevronDown, X, Check } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +30,12 @@ interface CardSelectProps {
   variant?: "card" | "pill";
   uiMode?: "mobile" | "desktop";
   trigger?: React.ReactNode;
+  id?: string;
+  /** Заголовок окна и имя поля для экранных читалок. */
+  title?: string;
+  /** Выбор обязателен: сбросить нельзя. */
+  required?: boolean;
+  doneLabel?: string;
 }
 
 export function CardSelect({
@@ -44,6 +50,10 @@ export function CardSelect({
   variant = "card",
   uiMode,
   trigger: customTrigger,
+  id,
+  title,
+  required = false,
+  doneLabel,
 }: CardSelectProps) {
   const [open, setOpen] = React.useState(false);
   const [isClient, setIsClient] = React.useState(false);
@@ -85,9 +95,12 @@ export function CardSelect({
 
   const trigger = (
         <Button
+          id={id}
+          type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-label={title}
           disabled={disabled}
           onClick={isMobile ? () => setOpen(true) : undefined}
           className={cn(pillStyles, className)}
@@ -99,7 +112,7 @@ export function CardSelect({
                 {selectedOption ? selectedOption.label : label || placeholder}
               </span>
               <div className="flex items-center gap-1 shrink-0 ml-1">
-                 {allowClear && value && !disabled && (
+                 {allowClear && !required && value && !disabled && (
                   <div
                     role="button"
                     tabIndex={0}
@@ -123,7 +136,7 @@ export function CardSelect({
                 )}
                 <span
                   className={cn(
-                    "text-sm truncate",
+                    "text-base truncate",
                     !value && "text-muted-foreground"
                   )}
                 >
@@ -131,7 +144,7 @@ export function CardSelect({
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0 ml-2">
-                {allowClear && value && !disabled && (
+                {allowClear && !required && value && !disabled && (
                   <div
                     role="button"
                     tabIndex={0}
@@ -158,11 +171,13 @@ export function CardSelect({
         <MobileSelectSheet
           open={open}
           onOpenChange={setOpen}
-          title={label || placeholder}
+          title={title || label || placeholder}
           options={options}
           selectedValues={value ? [value] : []}
           onSelect={handleSelect}
-          onClear={() => onChange(null)}
+          onClear={required ? undefined : () => onChange(null)}
+          doneLabel={doneLabel}
+          showSearch={options.length > 8}
           isMulti={false}
           placeholderSearch="Поиск..."
         />
@@ -176,7 +191,7 @@ export function CardSelect({
         {customTrigger || trigger}
       </PopoverTrigger>
       <PopoverPanelContent 
-        className="min-h-[350px] h-auto bg-background" 
+        className="h-auto max-h-[60vh] overflow-y-auto bg-background"
         align="start"
       >
         <div className="flex flex-col gap-1">
@@ -196,7 +211,7 @@ export function CardSelect({
                   selected && "bg-primary/5 text-primary font-medium"
                 )}
               >
-                <span className="text-sm">{option.label}</span>
+                <span className="text-base">{option.label}</span>
                 {selected && (
                   <Check className="h-4 w-4 text-primary shrink-0" />
                 )}
@@ -204,14 +219,14 @@ export function CardSelect({
             );
           })}
           
-          {allowClear && value && (
+          {allowClear && !required && value && (
             <div className="pt-2 border-t mt-2">
               <button 
                   onClick={() => {
                     onChange(null);
                     setOpen(false);
                   }}
-                  className="w-full text-center text-sm text-muted-foreground hover:text-foreground py-2"
+                  className="w-full text-center text-base text-muted-foreground hover:text-foreground py-2"
               >
                   Сбросить выбор
               </button>
@@ -221,4 +236,12 @@ export function CardSelect({
       </PopoverPanelContent>
     </Popover>
   );
+}
+
+/** Поле обязательного выбора: всегда есть значение, сброса нет. */
+export function ChoiceSelect({ value, onChange, ...props }: Omit<CardSelectProps, "value" | "onChange" | "required" | "allowClear"> & {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return <CardSelect {...props} value={value || null} onChange={(next) => next && onChange(next)} required doneLabel="Готово" />;
 }

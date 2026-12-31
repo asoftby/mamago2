@@ -1,16 +1,18 @@
 "use client";
 
-import { AdminFilters } from "@/components/admin/AdminFilters";
-
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
-import { BarChart2, ChevronRight, Pin, Star } from "lucide-react";
+import { NoteEditIcon, Pin, SlidersHorizontal, Star } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { DateField } from "@/components/ui/date-field";
+import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { PublicationRow, PublicationStatusLine, type PublicationRowStatus } from "@/components/business/shared/PublicationRow";
+import { StickyAddButton } from "@/components/business/shared/StickyAddButton";
+import { BusinessEmptyState } from "@/components/business/ui/BusinessEmptyState";
+import { DASHBOARD_PILL } from "@/components/business/dashboard/dashboardPill";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -19,7 +21,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import {
   PublicationStatus,
@@ -32,7 +33,6 @@ import { EDITORIAL_SEASON_LABELS, needsEditorialAttention, type EditorialSeasonS
 import { PublicationStatsDrawer } from "./PublicationStatsDrawer";
 import type { PublicationStatsDrawerProps } from "./PublicationStatsDrawer";
 import { resolveContentLinks } from "@/lib/content-success/resolver";
-import { ContentLifecycleStatusBadge } from "@/components/contentLifecycle/ContentLifecycleStatusBadge";
 import { ContentLifecycleActionsMenu } from "@/components/contentLifecycle/ContentLifecycleActionsMenu";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { getAdminPagination } from "@/lib/admin/pagination";
@@ -85,22 +85,10 @@ type SeasonFilter = "all" | "ATTENTION" | EditorialSeasonStatus;
 
 type JournalFlags = { featured: boolean; pinned: boolean };
 
-/**
- * Отметки «Главное» / «Закрепить» прямо из списка. Состояние — у родителя
- * (`flagOverrides`), чтобы быстрые фильтры и повторный монтаж строки видели
- * актуальные значения без перезагрузки страницы.
- */
-function JournalFlagToggles({
-  row,
-  onChanged,
-}: {
-  row: PublicationListRow;
-  onChanged: (id: string, flags: JournalFlags) => void;
-}) {
-  const featured = Boolean(row.featured);
-  const pinned = Boolean(row.pinned);
+/** Отметки «Главное» / «Закрепить» прямо в строке списка. */
+function JournalFlagToggles({ row, onChanged }: { row: PublicationListRow; onChanged: (id: string, flags: JournalFlags) => void }) {
   const [busy, setBusy] = useState(false);
-  const update = async (patch: { featured?: boolean; pinned?: boolean }) => {
+  const update = async (patch: Partial<JournalFlags>) => {
     setBusy(true);
     try {
       const res = await fetch(`/api/admin/articles/${encodeURIComponent(row.id)}/journal-flags`, {
@@ -117,32 +105,24 @@ function JournalFlagToggles({
       setBusy(false);
     }
   };
-  const base = "inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-1.5 text-xs font-semibold transition-colors disabled:opacity-50";
+  const toggle = (label: string, on: boolean, Icon: typeof Star, patch: Partial<JournalFlags>) => (
+    <button
+      type="button"
+      disabled={busy}
+      aria-pressed={on}
+      aria-label={label}
+      title={label}
+      onClick={() => void update(patch)}
+      className={cn("relative z-10 flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-50", on ? "bg-[#FFE27A] text-[#141210]" : "bg-[#F6F1E9] text-[#6F675F]")}
+    >
+      <Icon className="h-4 w-4" aria-hidden fill={on ? "currentColor" : "none"} />
+    </button>
+  );
   return (
-    <div className="flex items-center gap-1">
-      <button
-        type="button"
-        disabled={busy}
-        aria-pressed={featured}
-        title={featured ? "Убрать из «Главное»" : "Отметить как «Главное»"}
-        aria-label="Главное"
-        onClick={() => void update({ featured: !featured })}
-        className={cn(base, featured ? "border-amber-300 bg-amber-50 text-amber-800" : "border-gray-200 text-gray-400 hover:text-gray-700")}
-      >
-        <Star className="h-3.5 w-3.5" aria-hidden fill={featured ? "currentColor" : "none"} />
-      </button>
-      <button
-        type="button"
-        disabled={busy}
-        aria-pressed={pinned}
-        title={pinned ? "Открепить" : "Закрепить в ленте"}
-        aria-label="Закрепить"
-        onClick={() => void update({ pinned: !pinned })}
-        className={cn(base, pinned ? "border-sky-300 bg-sky-50 text-sky-800" : "border-gray-200 text-gray-400 hover:text-gray-700")}
-      >
-        <Pin className="h-3.5 w-3.5" aria-hidden fill={pinned ? "currentColor" : "none"} />
-      </button>
-    </div>
+    <>
+      {toggle("Главное", Boolean(row.featured), Star, { featured: !row.featured })}
+      {toggle("Закрепить", Boolean(row.pinned), Pin, { pinned: !row.pinned })}
+    </>
   );
 }
 
@@ -158,24 +138,14 @@ function resolveArticleLikeLinks(row: PublicationListRow) {
   });
 }
 
-function statusBadgeClass(s: PublicationStatus): string {
-  switch (s) {
-    case PublicationStatus.PUBLISHED:
-      return "bg-emerald-100 text-emerald-900 border-emerald-200";
-    case PublicationStatus.PENDING:
-      return "bg-amber-100 text-amber-900 border-amber-200";
-    case PublicationStatus.DRAFT:
-      return "bg-slate-100 text-slate-800 border-slate-200";
-    case PublicationStatus.REJECTED:
-      return "bg-red-100 text-red-900 border-red-200";
-    case PublicationStatus.SCHEDULED:
-      return "bg-sky-100 text-sky-900 border-sky-200";
-    case PublicationStatus.ARCHIVED:
-      return "bg-gray-200 text-gray-800 border-gray-300";
-    default:
-      return "bg-slate-100 text-slate-800 border-slate-200";
-  }
-}
+const STATUS_TONE: Record<PublicationStatus, PublicationRowStatus["tone"]> = {
+  [PublicationStatus.PUBLISHED]: "success",
+  [PublicationStatus.PENDING]: "alert",
+  [PublicationStatus.REJECTED]: "alert",
+  [PublicationStatus.DRAFT]: "muted",
+  [PublicationStatus.SCHEDULED]: "muted",
+  [PublicationStatus.ARCHIVED]: "muted",
+};
 
 type SortKey = "updatedAt_desc" | "publishedAt_desc" | "title_asc";
 
@@ -194,7 +164,6 @@ export function PublicationsIndexClient({
   cities: { id: string; name: string; slug: string }[];
   articleLifecycleMeta?: Record<string, ArticleLifecycleMeta>;
 }) {
-  const router = useRouter();
   const [flagOverrides, setFlagOverrides] = useState<Record<string, JournalFlags>>({});
   const rows = useMemo(
     () => initialRows.map((row) => (flagOverrides[row.id] ? { ...row, ...flagOverrides[row.id] } : row)),
@@ -214,19 +183,16 @@ export function PublicationsIndexClient({
   /** id города из справочника или "" — все города */
   const [cityId, setCityId] = useState("");
   const [dateFrom, setDateFrom] = useState("");
-  const [typeQuick, setTypeQuick] = useState<"all" | "ARTICLE">("all");
   const [sort, setSort] = useState<SortKey>("updatedAt_desc");
   const [titleSearch, setTitleSearch] = useState("");
   const [quickNoCover, setQuickNoCover] = useState(false);
   const [quickNoSlug, setQuickNoSlug] = useState(false);
   const [quickProblemArticles, setQuickProblemArticles] = useState(false);
-  const [quickDrafts, setQuickDrafts] = useState(false);
-  const [quickPublished, setQuickPublished] = useState(false);
   const [quickFeatured, setQuickFeatured] = useState(false);
   const [quickPinned, setQuickPinned] = useState(false);
   const filterKey = JSON.stringify([
-    tab, status, seasonStatus, authorUserIdFilter, cityId, dateFrom, typeQuick, sort,
-    titleSearch, quickNoCover, quickNoSlug, quickProblemArticles, quickDrafts, quickPublished,
+    tab, status, seasonStatus, authorUserIdFilter, cityId, dateFrom, sort,
+    titleSearch, quickNoCover, quickNoSlug, quickProblemArticles,
     quickFeatured, quickPinned,
   ]);
   const [pageSelection, setPageSelection] = useState({ filterKey, page: 1 });
@@ -271,13 +237,6 @@ export function PublicationsIndexClient({
     return rows.filter((row) => {
       if (!matchesTab(row, tab)) return false;
       if (
-        tab === PublicationTabFilter.ALL &&
-        typeQuick === "ARTICLE" &&
-        row.type !== PublicationType.ARTICLE
-      ) {
-        return false;
-      }
-      if (
         q &&
         ![row.title, row.slug, row.authorLabel, row.cityOrContext]
           .filter(Boolean)
@@ -288,8 +247,6 @@ export function PublicationsIndexClient({
       if (quickNoCover && row.hasCover) return false;
       if (quickNoSlug && row.hasSlug) return false;
       if (quickProblemArticles && !row.missingJournalCategory) return false;
-      if (quickDrafts && row.status !== PublicationStatus.DRAFT) return false;
-      if (quickPublished && row.status !== PublicationStatus.PUBLISHED) return false;
       if (quickFeatured && !row.featured) return false;
       if (quickPinned && !row.pinned) return false;
       if (status !== "all" && row.status !== status) return false;
@@ -316,13 +273,10 @@ export function PublicationsIndexClient({
     authorUserIdFilter,
     cityNameFilter,
     dateFrom,
-    typeQuick,
     titleSearch,
     quickNoCover,
     quickNoSlug,
     quickProblemArticles,
-    quickDrafts,
-    quickPublished,
     quickFeatured,
     quickPinned,
   ]);
@@ -404,48 +358,52 @@ export function PublicationsIndexClient({
     });
   };
 
-  const tableScrollRef = useRef<HTMLDivElement>(null);
-  const [tableScrollHint, setTableScrollHint] = useState<"none" | "right" | "left" | "both">("none");
-
-  useEffect(() => {
-    const el = tableScrollRef.current;
-    if (!el) return;
-
-    const update = () => {
-      if (typeof window === "undefined") return;
-      const { scrollLeft, scrollWidth, clientWidth } = el;
-      const overflow = scrollWidth > clientWidth + 2;
-      if (!overflow) {
-        setTableScrollHint("none");
-        return;
-      }
-      const atStart = scrollLeft <= 2;
-      const atEnd = scrollLeft + clientWidth >= scrollWidth - 2;
-      if (atStart && !atEnd) setTableScrollHint("right");
-      else if (!atStart && atEnd) setTableScrollHint("left");
-      else if (!atStart && !atEnd) setTableScrollHint("both");
-      else setTableScrollHint("none");
-    };
-
-    update();
-    const ro = new ResizeObserver(() => update());
-    ro.observe(el);
-    el.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    return () => {
-      ro.disconnect();
-      el.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-    };
-  }, [pageRows.length]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilters = [
+    status !== "all", seasonStatus !== "all", Boolean(authorUserIdFilter), Boolean(cityId), Boolean(dateFrom),
+    quickNoCover, quickNoSlug, quickProblemArticles, quickFeatured, quickPinned,
+  ].filter(Boolean).length;
+  const resetFilters = () => {
+    resetPageForFilters();
+    setStatus("all");
+    setSeasonStatus("all");
+    setAuthorUserIdFilter("");
+    setCityId("");
+    setDateFrom("");
+    setSort("updatedAt_desc");
+    setQuickNoCover(false);
+    setQuickNoSlug(false);
+    setQuickProblemArticles(false);
+    setQuickFeatured(false);
+    setQuickPinned(false);
+  };
+  const chip = (label: string, on: boolean, set: (value: boolean) => void) => (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={() => { resetPageForFilters(); set(!on); }}
+      className={cn("h-11 rounded-full px-4 text-sm font-semibold", on ? "bg-[var(--brand)] text-white" : "bg-[#F6F1E9] text-[#141210]")}
+    >
+      {label}
+    </button>
+  );
+  const select = (label: string, value: string, onValueChange: (value: string) => void, options: [string, string][]) => (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium text-[#141210]">{label}</span>
+      <Select value={value} onValueChange={(v) => { resetPageForFilters(); onValueChange(v); }}>
+        <SelectTrigger className="w-full" aria-label={label}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map(([v, text]) => <SelectItem key={v} value={v}>{text}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
+  );
 
   return (
-    <div className="p-4 sm:p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="t-page text-gray-900">Статьи и новости</h1>
-        </div>
-      </div>
+    <div className="space-y-4 p-4 sm:p-6">
+      <h1 className="t-page text-[#141210]">Статьи и новости</h1>
 
       {statsDrawer && (
         <PublicationStatsDrawer
@@ -457,487 +415,165 @@ export function PublicationsIndexClient({
         />
       )}
 
-      <Tabs
+      <SegmentedControl
+        aria-label="Какие показывать"
+        className="max-w-xl [&_button]:px-1 [&_button]:text-[15px]"
+        options={[
+          { value: PublicationTabFilter.ALL, label: "Все" },
+          { value: PublicationTabFilter.NEWS, label: "Новости" },
+          { value: PublicationTabFilter.ARTICLE, label: "Статьи" },
+          { value: PublicationTabFilter.COLLECTION, label: "Подборки" },
+        ]}
         value={tab}
-        onValueChange={(v) => { resetPageForFilters(); setTab(v as PublicationTabFilter); }}
-        className="min-w-0 space-y-3"
-      >
-        <div className="overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:thin]">
-          <TabsList className="inline-flex h-auto w-max min-w-0 gap-1 justify-start rounded-xl bg-gray-100/80 p-1 sm:w-full sm:flex-wrap">
-            <TabsTrigger value={PublicationTabFilter.ALL} className="rounded-lg shrink-0">
-              Все
-            </TabsTrigger>
-            <TabsTrigger value={PublicationTabFilter.NEWS} className="rounded-lg shrink-0">
-              Новости
-            </TabsTrigger>
-            <TabsTrigger value={PublicationTabFilter.ARTICLE} className="rounded-lg shrink-0">
-              Статьи
-            </TabsTrigger>
-            <TabsTrigger value={PublicationTabFilter.COLLECTION} className="rounded-lg shrink-0">
-              Подборки
-            </TabsTrigger>
-          </TabsList>
-        </div>
-      </Tabs>
+        onChange={(v) => { resetPageForFilters(); setTab(v); }}
+      />
 
-      <div className="min-w-0 space-y-4">
-        <div className="w-full min-w-0 sm:max-w-md">
-          <label
-            className="block text-sm font-medium text-gray-700 mb-1"
-            htmlFor="publications-title-search"
-          >
-            Поиск
-          </label>
-          <Input
-            id="publications-title-search"
-            placeholder="Заголовок, slug, автор или город"
-            value={titleSearch}
-            onChange={(e) => { resetPageForFilters(); setTitleSearch(e.target.value); }}
-            className="w-full min-w-0"
-          />
-        </div>
-        <AdminFilters>
-<div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto overscroll-x-contain pb-1 sm:pb-0 sm:overflow-visible [scrollbar-width:thin]">
-          <Button
-            type="button"
-            variant={quickNoCover ? "secondary" : "outline"}
-            size="sm"
-            className="h-8 shrink-0 text-xs"
-            onClick={() => { resetPageForFilters(); setQuickNoCover((v) => !v); }}
-          >
-            Без обложки
-          </Button>
-          <Button
-            type="button"
-            variant={quickNoSlug ? "secondary" : "outline"}
-            size="sm"
-            className="h-8 shrink-0 text-xs"
-            onClick={() => { resetPageForFilters(); setQuickNoSlug((v) => !v); }}
-          >
-            Без slug
-          </Button>
-          <Button
-            type="button"
-            variant={quickProblemArticles ? "secondary" : "outline"}
-            aria-pressed={quickProblemArticles}
-            size="sm"
-            className="h-8 shrink-0 text-xs"
-            onClick={() => {
-              resetPageForFilters();
-              setQuickProblemArticles((v) => !v);
-              if (!quickProblemArticles) {
-                setTab(PublicationTabFilter.ARTICLE);
-                setStatus("all");
-                setTypeQuick("all");
-                setQuickNoCover(false);
-                setQuickNoSlug(false);
-                setQuickDrafts(false);
-                setQuickPublished(false);
-              }
-            }}
-          >
-            Проблемные статьи ({initialRows.filter((row) => row.missingJournalCategory).length})
-          </Button>
-          <Button
-            type="button"
-            variant={quickDrafts ? "secondary" : "outline"}
-            size="sm"
-            className="h-8 shrink-0 text-xs"
-            onClick={() => { resetPageForFilters(); setQuickDrafts((v) => !v); }}
-          >
-            Черновики
-          </Button>
-          <Button
-            type="button"
-            variant={quickPublished ? "secondary" : "outline"}
-            size="sm"
-            className="h-8 shrink-0 text-xs"
-            onClick={() => { resetPageForFilters(); setQuickPublished((v) => !v); }}
-          >
-            Опубликованные
-          </Button>
-          <Button
-            type="button"
-            variant={quickFeatured ? "secondary" : "outline"}
-            size="sm"
-            className="h-8 shrink-0 text-xs"
-            onClick={() => { resetPageForFilters(); setQuickFeatured((v) => !v); }}
-          >
-            ★ Главное
-          </Button>
-          <Button
-            type="button"
-            variant={quickPinned ? "secondary" : "outline"}
-            size="sm"
-            className="h-8 shrink-0 text-xs"
-            onClick={() => { resetPageForFilters(); setQuickPinned((v) => !v); }}
-          >
-            Закреплённые
-          </Button>
-        </div>
-        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 [&>*]:min-w-0">
-          <div className="min-w-0">
-            <span className="block text-sm font-medium text-gray-700 mb-1">Статус</span>
-            <Select value={status} onValueChange={(v) => { resetPageForFilters(); setStatus(v); }}>
-              <SelectTrigger className="w-full min-w-0">
-                <SelectValue placeholder="Статус" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Все статусы</SelectItem>
-                {Object.values(PublicationStatus).map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {PUBLICATION_STATUS_LABEL[s]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="min-w-0">
-            <label htmlFor="publications-season-status" className="block text-sm font-medium text-gray-700 mb-1">Актуальность</label>
-            <Select value={seasonStatus} onValueChange={(v) => { resetPageForFilters(); setSeasonStatus(v as SeasonFilter); }}>
-              <SelectTrigger id="publications-season-status" className="w-full min-w-0">
-                <SelectValue placeholder="Актуальность" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Все материалы</SelectItem>
-                <SelectItem value="ATTENTION">Требуют внимания</SelectItem>
-                {(Object.keys(EDITORIAL_SEASON_LABELS) as EditorialSeasonStatus[]).map((value) => (
-                  <SelectItem key={value} value={value}>
-                    {EDITORIAL_SEASON_LABELS[value]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="min-w-0">
-            <span className="block text-sm font-medium text-gray-700 mb-1">Сортировка</span>
-            <Select value={sort} onValueChange={(v) => { resetPageForFilters(); setSort(v as SortKey); }}>
-              <SelectTrigger className="w-full min-w-0">
-                <SelectValue placeholder="Сортировка" />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {SORT_LABEL[k]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="min-w-0">
-            <span className="block text-sm font-medium text-gray-700 mb-1">
-              Тип на вкладке «Все»
-            </span>
-            <Select
-              value={typeQuick}
-              onValueChange={(v) => { resetPageForFilters(); setTypeQuick(v as "all" | "ARTICLE"); }}
-              disabled={tab !== PublicationTabFilter.ALL}
-            >
-              <SelectTrigger className="w-full min-w-0">
-                <SelectValue placeholder="Тип (см. табы)" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Все типы</SelectItem>
-                <SelectItem value="ARTICLE">Только статьи</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="min-w-0">
-            <span className="block text-sm font-medium text-gray-700 mb-1">Автор</span>
-            <Select
-              value={authorUserIdFilter || "__all_authors__"}
-              onValueChange={(v) => { resetPageForFilters(); setAuthorUserIdFilter(v === "__all_authors__" ? "" : v); }}
-            >
-              <SelectTrigger className="w-full min-w-0">
-                <SelectValue placeholder="Автор" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all_authors__">Все авторы</SelectItem>
-                {authorOptions.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.email ? `${a.label} (${a.email})` : a.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="min-w-0">
-            <span className="block text-sm font-medium text-gray-700 mb-1">Город</span>
-            <Select
-              value={cityId || "__all_cities__"}
-              onValueChange={(v) => { resetPageForFilters(); setCityId(v === "__all_cities__" ? "" : v); }}
-            >
-              <SelectTrigger className="w-full min-w-0">
-                <SelectValue placeholder="Город" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all_cities__">Все города</SelectItem>
-                {cities.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="min-w-0">
-            <label
-              className="block text-sm font-medium text-gray-700 mb-1"
-              htmlFor="publications-updated-from"
-            >
-              Обновлено не раньше
-            </label>
-            <Input
-              id="publications-updated-from"
-              type="date"
-              value={dateFrom}
-              onChange={(e) => { resetPageForFilters(); setDateFrom(e.target.value); }}
-              className="w-full min-w-0"
-            />
-          </div>
-        </div>
-</AdminFilters>
-        {tab !== PublicationTabFilter.ALL ? (
-          <p className="text-xs text-muted-foreground">
-            Быстрый фильтр «Только статьи» доступен на вкладке «Все».
-          </p>
-        ) : null}
+      <div className="soft-form flex max-w-xl items-center gap-2">
+        <Input
+          aria-label="Поиск"
+          placeholder="Заголовок, автор, город"
+          value={titleSearch}
+          onChange={(e) => { resetPageForFilters(); setTitleSearch(e.target.value); }}
+          className="min-w-0 flex-1"
+        />
+        <button
+          type="button"
+          aria-label={activeFilters ? `Фильтры: выбрано ${activeFilters}` : "Фильтры"}
+          onClick={() => setFiltersOpen(true)}
+          className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210]"
+        >
+          <SlidersHorizontal className="h-5 w-5" aria-hidden />
+          {activeFilters ? (
+            <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--brand)] px-1 text-xs font-semibold text-white">{activeFilters}</span>
+          ) : null}
+        </button>
       </div>
 
-      {sorted.length === 0 ? (
-        <div className="text-center py-12 text-gray-500 border border-gray-200 rounded-lg bg-white">
-          <p>{seasonStatus === "all" ? "Пока нет публикаций" : "Нет материалов с выбранной актуальностью"}</p>
-          <p className="text-sm text-gray-600 mt-2 max-w-sm mx-auto">{emptyListCreate.hint}</p>
-          <Button
-            type="button"
-            variant="secondary"
-            className="mt-6"
-            onClick={() => router.push(emptyListCreate.path)}
-          >
-            Создать публикацию
-          </Button>
-        </div>
-      ) : (
-        <div className="max-w-full min-w-0 overflow-hidden border border-gray-200 rounded-lg bg-white">
-          <div className="min-w-0 max-w-full">
-            <div className="relative min-w-0 max-w-full">
-              {(tableScrollHint === "left" || tableScrollHint === "both") && (
-                <div
-                  className="pointer-events-none absolute left-0 top-0 z-30 h-full w-8 bg-gradient-to-r from-white to-transparent"
-                  aria-hidden
-                />
-              )}
-              {(tableScrollHint === "right" || tableScrollHint === "both") && (
-                <div
-                  className="pointer-events-none absolute right-0 top-0 z-30 h-full w-10 bg-gradient-to-l from-white to-transparent"
-                  aria-hidden
-                />
-              )}
-              <div className="max-w-full min-w-0">
-                <div
-                  ref={tableScrollRef}
-                  className="max-w-full min-w-0 w-full overflow-x-auto overscroll-x-contain scroll-smooth pb-px [scrollbar-gutter:stable] [scrollbar-width:thin]"
-                >
-                  <div className="min-w-[900px]">
-                    <table className="w-full table-auto text-sm">
-                      <thead className="bg-gray-50 border-b border-gray-200">
-                        <tr>
-                          <th className="sticky left-0 z-20 bg-gray-50 px-2 py-2 sm:px-3 sm:py-2.5 text-left font-medium text-gray-700 shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)] w-[min(200px,28vw)] sm:min-w-[180px] xl:w-auto">
-                            Заголовок
-                          </th>
-                          <th className="px-2 py-2 sm:px-3 sm:py-2.5 text-left font-medium text-gray-700 w-[88px] xl:w-auto">
-                            Тип
-                          </th>
-                          <th className="px-2 py-2 sm:px-3 sm:py-2.5 text-left font-medium text-gray-700 whitespace-nowrap w-[84px] xl:w-auto">
-                            Отметки
-                          </th>
-                          <th className="px-2 py-2 sm:px-3 sm:py-2.5 text-left font-medium text-gray-700 whitespace-nowrap w-[112px] xl:w-auto">
-                            Статус
-                          </th>
-                          <th className="px-2 py-2 sm:px-3 sm:py-2.5 text-left font-medium text-gray-700 w-[120px] xl:max-w-[140px]">
-                            Автор
-                          </th>
-                          <th className="px-2 py-2 sm:px-3 sm:py-2.5 text-left font-medium text-gray-700 w-[140px] xl:max-w-[180px]">
-                            Город / контекст
-                          </th>
-                          <th className="px-2 py-2 sm:px-3 sm:py-2.5 text-left font-medium text-gray-700 whitespace-nowrap w-[104px] xl:w-auto">
-                            Дата публикации
-                          </th>
-                          <th className="px-2 py-2 sm:px-3 sm:py-2.5 text-right font-medium text-gray-700 whitespace-nowrap w-[72px] xl:w-auto">
-                            Просмотры
-                          </th>
-                          <th
-                            className="sticky right-0 z-20 bg-gray-50 px-1.5 sm:px-3 py-2 sm:py-2.5 text-right font-medium text-gray-700 w-[48px] sm:w-[52px] shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]"
-                            aria-label="Действия"
-                          />
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-200">
-                        {pageRows.map((row) => {
-                          const editHref = publicationEditHref(row);
-                          const links = resolveArticleLikeLinks(row);
-                          const viewHref =
-                            row.status === PublicationStatus.PUBLISHED
-                              ? links.publicUrl
-                              : links.previewUrl;
-                          const rowMeta = articleLifecycleMeta[row.id] ?? {
-                            deletePreflight: {
-                              allowed: row.status === PublicationStatus.DRAFT,
-                              reasons: [],
-                              message: undefined,
-                              dependencySummary: EMPTY_DEPENDENCY_SUMMARY,
-                            },
-                            archivedDeletePreflight: {
-                              allowed: row.status === PublicationStatus.ARCHIVED,
-                              reasons: [],
-                              message: undefined,
-                              dependencySummary: EMPTY_DEPENDENCY_SUMMARY,
-                            },
-                          };
-                          const blockingItems = blockingDependencyItems(
-                            rowMeta.deletePreflight.dependencySummary,
-                          );
-                          const lifecycleViewModel = buildAdminLifecycleViewModel({
-                            ...buildAdminArticleLifecycleInput({
-                              status: row.status,
-                              deletePreflight: rowMeta.deletePreflight,
-                              archivedDeletePreflight: rowMeta.archivedDeletePreflight,
-                            }),
-                            navigationLinks: {
-                              edit: Boolean(editHref),
-                              preview: Boolean(viewHref),
-                            },
-                            actorRoles: ["ADMIN", "MODERATOR"],
-                          });
-                          return (
-                            <tr key={row.id} className="hover:bg-gray-50/80 group">
-                              <td className="sticky left-0 z-10 bg-white group-hover:bg-gray-50/80 px-2 py-2 sm:px-3 sm:py-2.5 font-medium text-gray-900 max-w-[min(200px,40vw)] sm:max-w-[220px] truncate shadow-[4px_0_8px_-4px_rgba(0,0,0,0.06)] align-top">
-                                {editHref ? (
-                                  <Link
-                                    href={editHref}
-                                    className="text-primary hover:text-primary/90 hover:underline"
-                                  >
-                                    {row.title}
-                                    {row.missingJournalCategory ? <span className="ml-2 rounded-md bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Проблема: нет раздела</span> : null}
-                                  </Link>
-                                ) : (
-                                  row.title
-                                )}
-                              </td>
-                              <td className="px-2 py-2 sm:px-3 sm:py-2.5 text-gray-700 align-top">
-                                {PUBLICATION_TYPE_LABEL[row.type]}
-                              </td>
-                              <td className="px-2 py-2 sm:px-3 sm:py-2.5 align-top">
-                                <JournalFlagToggles row={row} onChanged={handleFlagsChanged} />
-                              </td>
-                              <td className="px-2 py-2 sm:px-3 sm:py-2.5 align-top">
-                                <ContentLifecycleStatusBadge viewModel={lifecycleViewModel} />
-                                {row.editorialSeasonStatus ? (
-                                  <div className="mt-1 text-xs text-muted-foreground" title={row.editorialOccasionName ?? undefined}>
-                                    {EDITORIAL_SEASON_LABELS[row.editorialSeasonStatus]}
-                                    {row.editorialOccasionName ? <div>{row.editorialOccasionName}</div> : null}
-                                  </div>
-                                ) : null}
-                                {row.staleReferences?.length ? (
-                                  <div className="mt-1 text-xs text-destructive" title={row.staleReferences.join("\n")}>
-                                    Устаревшие ссылки: {row.staleReferences.length}
-                                  </div>
-                                ) : null}
-                              </td>
-                              <td className="px-2 py-2 sm:px-3 sm:py-2.5 text-gray-600 max-w-[140px] truncate align-top">
-                                {row.authorLabel}
-                              </td>
-                              <td className="px-2 py-2 sm:px-3 sm:py-2.5 text-gray-600 max-w-[180px] truncate align-top">
-                                {row.cityOrContext}
-                              </td>
-                              <td className="px-2 py-2 sm:px-3 sm:py-2.5 text-gray-600 whitespace-nowrap align-top">
-                                {row.publishedAt
-                                  ? format(new Date(row.publishedAt), "d MMM yyyy", { locale: ru })
-                                  : "—"}
-                              </td>
-                              <td className="px-2 py-2 sm:px-3 sm:py-2.5 text-right tabular-nums text-gray-800 align-top">
-                                {row.views.toLocaleString("ru-RU")}
-                              </td>
-                              <td className="sticky right-0 z-10 bg-white group-hover:bg-gray-50/80 px-1.5 sm:px-3 py-1.5 sm:py-2 text-right shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)] align-top">
-                                {hasArticleLikeActions(row) ? (
-                                  <div className="flex items-center justify-end gap-1">
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-8 w-8"
-                                      aria-label="Статистика"
-                                      title="Статистика"
-                                      onClick={() => openStatsDrawer(row)}
-                                    >
-                                      <BarChart2 className="h-4 w-4" />
-                                    </Button>
-                                    <ContentLifecycleActionsMenu
-                                      viewModel={lifecycleViewModel}
-                                      contentId={row.id}
-                                      contentType="article"
-                                      surface="admin"
-                                      align="end"
-                                      shortcutIcons={false}
-                                      links={{
-                                        edit: editHref
-                                          ? { href: editHref, label: "Редактировать" }
-                                          : undefined,
-                                        preview: viewHref
-                                          ? {
-                                              href: viewHref,
-                                              newTab: true,
-                                              label:
-                                                row.status === PublicationStatus.PUBLISHED
-                                                  ? "Открыть публичную страницу"
-                                                  : "Открыть предпросмотр",
-                                            }
-                                          : undefined,
-                                      }}
-                                      deletePreflight={{
-                                        deleteDraft: {
-                                          blockedDialog: !rowMeta.deletePreflight.allowed
-                                            ? {
-                                                title: "Нельзя удалить черновик",
-                                                description: rowMeta.deletePreflight.message,
-                                                items: blockingItems,
-                                              }
-                                            : null,
-                                        },
-                                        deleteArchived: {
-                                          blockedDialog: !rowMeta.archivedDeletePreflight.allowed
-                                            ? {
-                                                title: "Нельзя удалить из архива",
-                                                description:
-                                                  rowMeta.archivedDeletePreflight.message,
-                                                items: blockingItems,
-                                              }
-                                            : null,
-                                        },
-                                      }}
-                                    />
-                                  </div>
-                                ) : null}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-            </div>
-            {(tableScrollHint === "right" || tableScrollHint === "both") && (
-              <div
-                className="flex items-center justify-center gap-2 border-t border-amber-100 bg-amber-50/80 px-3 py-2 text-center text-xs text-amber-950"
-                role="status"
-              >
-                <ChevronRight className="h-4 w-4 shrink-0 opacity-80" aria-hidden />
-                <span>Прокрутите таблицу вправо, чтобы увидеть «Просмотры» и меню действий</span>
-              </div>
-            )}
+      <ResponsiveOverlay
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        a11yTitle="Фильтры"
+        title="Фильтры"
+        heightMode="content"
+        bodyClassName="soft-form overflow-y-auto overscroll-contain p-4"
+        footer={
+          <div className="soft-form flex items-center gap-2">
+            <Button type="button" variant="ghost" className="h-14 rounded-full px-4 text-base font-semibold" onClick={resetFilters}>Сбросить</Button>
+            <Button type="button" className="h-14 flex-1 rounded-full text-base font-semibold" onClick={() => setFiltersOpen(false)}>Показать: {sorted.length}</Button>
           </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {chip("Главное", quickFeatured, setQuickFeatured)}
+            {chip("Закреплённые", quickPinned, setQuickPinned)}
+            {chip("Без обложки", quickNoCover, setQuickNoCover)}
+            {chip("Без slug", quickNoSlug, setQuickNoSlug)}
+            {chip(`Без раздела (${initialRows.filter((row) => row.missingJournalCategory).length})`, quickProblemArticles, setQuickProblemArticles)}
+          </div>
+          {select("Статус", status, setStatus, [["all", "Все статусы"], ...Object.values(PublicationStatus).map((v): [string, string] => [v, PUBLICATION_STATUS_LABEL[v]])])}
+          {select("Актуальность", seasonStatus, (v) => setSeasonStatus(v as SeasonFilter), [["all", "Все материалы"], ["ATTENTION", "Требуют внимания"], ...Object.entries(EDITORIAL_SEASON_LABELS)])}
+          {select("Автор", authorUserIdFilter || "all", (v) => setAuthorUserIdFilter(v === "all" ? "" : v), [["all", "Все авторы"], ...authorOptions.map((a): [string, string] => [a.id, a.label])])}
+          {select("Город", cityId || "all", (v) => setCityId(v === "all" ? "" : v), [["all", "Все города"], ...cities.map((c): [string, string] => [c.id, c.name])])}
+          {select("Сортировка", sort, (v) => setSort(v as SortKey), Object.entries(SORT_LABEL))}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-[#141210]">Обновлено не раньше</span>
+            <DateField aria-label="Обновлено не раньше" value={dateFrom} disablePast={false} clearable onChange={(v) => { resetPageForFilters(); setDateFrom(v); }} />
+          </div>
+        </div>
+      </ResponsiveOverlay>
+
+      {sorted.length === 0 ? (
+        <BusinessEmptyState
+          icon={<NoteEditIcon className="h-8 w-8" />}
+          title={rows.length ? "Ничего не нашлось" : "Пока нет публикаций"}
+          description={rows.length ? "Измените поиск или фильтры." : emptyListCreate.hint}
+        />
+      ) : (
+        <div className="divide-y divide-[#ECE6DD]">
+          {pageRows.map((row) => {
+            const editHref = publicationEditHref(row);
+            const links = resolveArticleLikeLinks(row);
+            const viewHref = row.status === PublicationStatus.PUBLISHED ? links.publicUrl : links.previewUrl;
+            const rowMeta = articleLifecycleMeta[row.id] ?? {
+              deletePreflight: {
+                allowed: row.status === PublicationStatus.DRAFT,
+                reasons: [],
+                message: undefined,
+                dependencySummary: EMPTY_DEPENDENCY_SUMMARY,
+              },
+              archivedDeletePreflight: {
+                allowed: row.status === PublicationStatus.ARCHIVED,
+                reasons: [],
+                message: undefined,
+                dependencySummary: EMPTY_DEPENDENCY_SUMMARY,
+              },
+            };
+            const blockingItems = blockingDependencyItems(rowMeta.deletePreflight.dependencySummary);
+            const lifecycleViewModel = buildAdminLifecycleViewModel({
+              ...buildAdminArticleLifecycleInput({
+                status: row.status,
+                deletePreflight: rowMeta.deletePreflight,
+                archivedDeletePreflight: rowMeta.archivedDeletePreflight,
+              }),
+              navigationLinks: { edit: Boolean(editHref), preview: Boolean(viewHref) },
+              actorRoles: ["ADMIN", "MODERATOR"],
+            });
+            const rowStatus: PublicationRowStatus = { label: PUBLICATION_STATUS_LABEL[row.status], tone: STATUS_TONE[row.status] };
+            const meta = [
+              PUBLICATION_TYPE_LABEL[row.type],
+              row.publishedAt ? format(new Date(row.publishedAt), "d MMM yyyy", { locale: ru }) : null,
+              row.views ? `${row.views.toLocaleString("ru-RU")} просм.` : null,
+              row.cityOrContext === "—" ? null : row.cityOrContext,
+              row.authorLabel,
+            ].filter(Boolean).join(" · ");
+            const warnings = [
+              row.missingJournalCategory ? "Нет раздела" : null,
+              row.editorialSeasonStatus ? [EDITORIAL_SEASON_LABELS[row.editorialSeasonStatus], row.editorialOccasionName].filter(Boolean).join(": ") : null,
+              row.staleReferences?.length ? `Устаревшие ссылки: ${row.staleReferences.length}` : null,
+            ].filter(Boolean);
+            return (
+              <PublicationRow
+                key={row.id}
+                title={row.title}
+                coverUrl={row.coverUrl ?? null}
+                status={rowStatus}
+                meta={meta}
+                open={editHref ? { label: `Редактировать: ${row.title}`, href: editHref } : { label: `Статистика: ${row.title}`, onClick: () => openStatsDrawer(row) }}
+                menu={hasArticleLikeActions(row) ? (
+                  <ContentLifecycleActionsMenu
+                    viewModel={lifecycleViewModel}
+                    contentId={row.id}
+                    contentType="article"
+                    surface="admin"
+                    sheet={{ title: row.title, subtitle: <PublicationStatusLine status={rowStatus} meta={meta} /> }}
+                    links={{
+                      edit: editHref ? { href: editHref, label: "Редактировать" } : undefined,
+                      preview: viewHref
+                        ? { href: viewHref, newTab: true, label: row.status === PublicationStatus.PUBLISHED ? "Открыть на сайте" : "Открыть предпросмотр" }
+                        : undefined,
+                    }}
+                    deletePreflight={{
+                      deleteDraft: {
+                        blockedDialog: !rowMeta.deletePreflight.allowed
+                          ? { title: "Нельзя удалить черновик", description: rowMeta.deletePreflight.message, items: blockingItems }
+                          : null,
+                      },
+                      deleteArchived: {
+                        blockedDialog: !rowMeta.archivedDeletePreflight.allowed
+                          ? { title: "Нельзя удалить из архива", description: rowMeta.archivedDeletePreflight.message, items: blockingItems }
+                          : null,
+                      },
+                    }}
+                  />
+                ) : undefined}
+              >
+                <button type="button" onClick={() => openStatsDrawer(row)} className={`relative z-10 ${DASHBOARD_PILL}`}>Статистика</button>
+                <JournalFlagToggles row={row} onChanged={handleFlagsChanged} />
+                {warnings.length ? <span className="w-full text-sm text-[#9B1C31]">{warnings.join(" · ")}</span> : null}
+              </PublicationRow>
+            );
+          })}
         </div>
       )}
 
@@ -951,6 +587,8 @@ export function PublicationsIndexClient({
           onPageChange={setPage}
         />
       ) : null}
+
+      <StickyAddButton label="Добавить публикацию" href={emptyListCreate.path} />
     </div>
   );
 }

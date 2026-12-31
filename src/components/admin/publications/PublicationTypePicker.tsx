@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Newspaper, FileText, Layers } from "lucide-react";
+import { Newspaper, FileText, Layers } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 const OPTIONS = [

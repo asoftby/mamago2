@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Trash2, Plus, Save } from "lucide-react";
+import { Trash2, Plus, Save } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import {
   Select,
@@ -158,12 +158,6 @@ export default function EditFilterPage() {
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-5xl">
       <div>
-        <Link
-          href={LIST_HREF}
-          className="text-sm text-gray-600 hover:text-gray-900 underline-offset-4 hover:underline"
-        >
-          ← К списку фильтров
-        </Link>
         <h1 className="t-page text-gray-900 mt-2">Редактирование фильтра</h1>
         <p className="text-sm text-gray-600 mt-1 font-mono break-all">{filter.slug}</p>
       </div>

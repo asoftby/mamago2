@@ -35,7 +35,7 @@ export function StatisticsChart({ daily, promoted = [] }: {
   }
 
   return (
-    <div className="mt-3 flex gap-2 text-[11px] tabular-nums text-[#6F675F]">
+    <div className="mt-3 flex gap-2 text-xs tabular-nums text-[#6F675F]">
       <div aria-hidden className="mt-7 flex h-28 flex-col justify-between text-right leading-none">
         <span>{num(top)}</span><span>{num(top / 2)}</span><span>0</span>
       </div>
@@ -43,7 +43,7 @@ export function StatisticsChart({ daily, promoted = [] }: {
         <div className="relative h-7">
           <p aria-live="polite">
             {active !== null && <span style={{ left: center + "%", transform: `translateX(-${center}%)` }}
-              className="absolute top-0 whitespace-nowrap rounded-full bg-[#141210] px-2.5 py-1 text-[12px] font-semibold text-white">
+              className="absolute top-0 whitespace-nowrap rounded-full bg-[#141210] px-2.5 py-1 text-xs font-semibold text-white">
               {short(daily[active]!.day)} · {num(daily[active]!.opens)}
             </span>}
           </p>
@@ -66,7 +66,7 @@ export function StatisticsChart({ daily, promoted = [] }: {
         <div aria-hidden className="mt-1.5 flex justify-between">
           {labels.map((d) => <span key={d.day} className={n <= 7 ? "flex-1 text-center" : undefined}>{short(d.day)}</span>)}
         </div>
-        {daily.some((d) => isPromoted(d.day)) && <p className="mt-2 flex items-center gap-1.5 text-[13px]">
+        {daily.some((d) => isPromoted(d.day)) && <p className="mt-2 flex items-center gap-1.5 text-sm">
           <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-amber-400" /> Дни продвижения
         </p>}
       </div>

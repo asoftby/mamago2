@@ -21,7 +21,7 @@ import {
   ChevronRight,
   Edit,
   CheckCircle2,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { useBackLink } from "@/components/ui/back-button";
 import {
   DropdownMenu,

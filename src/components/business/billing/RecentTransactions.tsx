@@ -3,7 +3,7 @@
 import { formatPrice } from "@/lib/formatters/format-price";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/icons/solar";
 import Link from "next/link";
 import { BUSINESS_BILLING_HISTORY_HREF } from "@/lib/business/navigation";
 

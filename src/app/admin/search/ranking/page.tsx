@@ -9,7 +9,7 @@ import {
   Award,
   Users,
   Building2,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import type { SearchRankingSettings } from "@/types/search-ranking";
 import { RANKING_BOOSTS } from "@/types/search-ranking";
 
@@ -151,7 +151,7 @@ export default function RankingPage() {
                     }`}>
                       {label}
                     </span>
-                    <span className="text-2xl font-bold text-gray-900">{value}</span>
+                    <span className="t-page font-bold text-gray-900">{value}</span>
                   </div>
                 </div>
 

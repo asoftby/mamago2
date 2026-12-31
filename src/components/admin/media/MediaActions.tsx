@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, RotateCcw, Trash2, RefreshCw } from "lucide-react";
+import { Archive, RotateCcw, Trash2, RefreshCw } from "@/components/icons/solar";
 import type { MediaAssetStatus } from "@prisma/client";
 
 interface MediaActionsProps {

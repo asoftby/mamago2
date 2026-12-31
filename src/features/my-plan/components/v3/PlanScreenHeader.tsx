@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ChevronLeft, X } from "lucide-react";
+import { ChevronLeft, X } from "@/components/icons/solar";
 import { PLAN_FOCUS } from "./planChipStyles";
 
 const ROUND_BUTTON =

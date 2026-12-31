@@ -3,10 +3,9 @@ import type { Prisma } from "@prisma/client";
 import { BUSINESS_VERIFICATION_STATUS_LABELS_RU, SUBSCRIPTION_STATUS_LABELS_RU } from "@/lib/admin/labels.ru";
 import { adminPath } from "@/lib/routing/surface";
 
-export type ClientFilter = "all" | "approved" | "pending" | "disabled";
+export type ClientFilter = "all" | "pending" | "disabled";
 export const CLIENT_FILTERS: { value: ClientFilter; label: string }[] = [
   { value: "all", label: "Все" },
-  { value: "approved", label: "Подтверждённые" },
   { value: "pending", label: "Нужна проверка" },
   { value: "disabled", label: "Отключённые" },
 ];
@@ -37,7 +36,7 @@ export function currentSubscriptionQuery(now = new Date()) {
 }
 
 export function crmClientPath(id: string): string {
-  return adminPath("/work/clients/" + encodeURIComponent(id));
+  return adminPath("/b2b/partners/" + encodeURIComponent(id));
 }
 
 export const CRM_CLIENT_SEARCH_ENDPOINT = "/api/admin/work/clients/search";

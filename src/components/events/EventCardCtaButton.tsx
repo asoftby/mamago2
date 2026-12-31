@@ -26,8 +26,8 @@ const BUTTON_CLASS = {
   plan: `${BASE_CLASS} h-10 shrink-0 whitespace-nowrap bg-primary text-primary-foreground hover:bg-primary-hover`,
   // In a listing row on phones, under the price.
   row: `${BASE_CLASS} h-9 whitespace-nowrap bg-[#FFE8DC] text-[14px] text-[#A84A22] hover:bg-[#FBDCCB]`,
-  // On the poster: white glass keeps the label legible on saturated artwork.
-  cover: `${BASE_CLASS} pointer-events-auto h-9 border border-white/70 bg-white/90 text-neutral-900 shadow-[0_2px_12px_rgba(0,0,0,0.16)] ` +
+  // On the poster: full width on phones (same 12px inset as the heart); white glass keeps the label legible on saturated artwork.
+  cover: `${BASE_CLASS} pointer-events-auto h-9 w-full lg:w-auto border border-white/70 bg-white/90 text-neutral-900 shadow-[0_2px_12px_rgba(0,0,0,0.16)] ` +
     "backdrop-blur-xl backdrop-saturate-150 hover:bg-white",
 } as const;
 
@@ -42,7 +42,7 @@ export function EventCardCtaButton({ eventId, eventTitle, cta, citySlug, planAtt
   /** Called after our own booking form sent a request (e.g. to refresh «Мой план»). */
   onBooked?: () => void;
   externalConfirmed?: boolean;
-  /** "cover": overlaid on the card cover (bottom-right); "row": listing row on phones; "inline": under the text. */
+  /** "cover": overlaid on the card cover (full width on phones, bottom-right on desktop); "row": listing row on phones; "inline": under the text. */
   variant?: "inline" | "cover" | "plan" | "row";
 }) {
   const [open, setOpen] = useState(false);

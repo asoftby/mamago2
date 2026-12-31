@@ -1,13 +1,5 @@
 import type { FamilyPersona } from "@/lib/family/familyPersonaTypes";
 
-/** Circle colours of family members, in row order. */
-export const PERSONA_TINTS = [
-  { background: "#DBE8DC", color: "#245239" },
-  { background: "#FFE0C9", color: "#A84A22" },
-  { background: "#D3E4E6", color: "#1D4552" },
-  { background: "#F7E3B0", color: "#6B4A08" },
-] as const;
-
 export function personaName(persona: FamilyPersona): string {
   return persona.displayName.trim().split(/\s+/)[0] || (persona.kind === "child" ? "Ребёнок" : "Я");
 }

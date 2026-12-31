@@ -2,7 +2,7 @@
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { MapPin, Phone, Globe, Instagram, Clock, ExternalLink, MessageSquare, Star } from "lucide-react";
+import { MapPin, Phone, Globe, Instagram, Clock, ExternalLink, MessageSquare, Star } from "@/components/icons/solar";
 import { sortAgeKeys } from "@/lib/config/ages";
 import { getCategoryLabel } from "@/lib/placeCategoryLabels";
 import { getFormatLabel } from "@/lib/placeChips";

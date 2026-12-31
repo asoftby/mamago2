@@ -49,6 +49,7 @@ export type PublicationListRow = {
   updatedAt: string;
   /** Денормализовано из Article для списка */
   hasCover: boolean;
+  coverUrl?: string | null;
   hasSlug: boolean;
   hasBlocks: boolean;
   missingJournalCategory?: boolean;

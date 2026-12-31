@@ -106,13 +106,13 @@ export function BusinessTelegramStatusRow({
   return (
     <section aria-label="Telegram для бизнеса" className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9DF] pb-4">
       <div className="min-w-0 flex-1">
-        <p className="text-[16px] font-semibold text-[#141210]">Telegram для бизнеса</p>
-        <p className="mt-0.5 text-[14px] leading-5 text-[#8a8179]" aria-live="polite">{description}</p>
+        <p className="text-base font-semibold text-[#141210]">Telegram для бизнеса</p>
+        <p className="mt-0.5 text-sm leading-5 text-[#8a8179]" aria-live="polite">{description}</p>
       </div>
       {/* Кнопка видна всегда; пока подключить нельзя — она неактивна, причина написана слева. */}
       <button type="button" disabled={busy || loading || error || !(status?.linked || status?.configured)}
         onClick={() => void (status?.linked ? disconnect() : connect())}
-        className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#0369A1] px-5 text-[14px] font-semibold text-white disabled:bg-[#F6F1E9] disabled:text-[#8a8179]">
+        className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#0369A1] px-5 text-sm font-semibold text-white disabled:bg-[#F6F1E9] disabled:text-[#8a8179]">
         {status?.linked ? "Отключить" : busy ? "Открываем…" : "Подключить"}
       </button>
     </section>

@@ -18,21 +18,14 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Loader2, X } from "lucide-react";
+import { GripVertical, Loader2, X } from "@/components/icons/solar";
 import type { ArticleLinkedItemKind } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { ChoiceSelect } from "@/components/ui/card-select";
 import type { ArticleLinkedItemSnapshot } from "@/lib/article/articleAdminTypes";
 import { COLLECTION_MIN_ITEMS, journalLinkedItemKey } from "@/lib/journal/publicationType";
-import { useHydrated } from "@/hooks/use-hydrated";
 
 const KIND_LABEL: Record<ArticleLinkedItemKind, string> = {
   EVENT: "Событие",
@@ -59,7 +52,6 @@ export function ArticleLinkedItemsEditor({
   /** Подборка: показываем требование минимума. */
   required: boolean;
 }) {
-  const hydrated = useHydrated();
   const [kind, setKind] = useState<ArticleLinkedItemKind>("EVENT");
   const [q, setQ] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -138,20 +130,12 @@ export function ArticleLinkedItemsEditor({
       </p>
 
       <div className="grid gap-2 sm:grid-cols-[180px_1fr]">
-        {hydrated ? (
-          <Select value={kind} onValueChange={(v) => { setKind(v as ArticleLinkedItemKind); setResults([]); setLoading(false); }}>
-            <SelectTrigger aria-label="Тип элемента">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(KIND_LABEL) as ArticleLinkedItemKind[]).map((k) => (
-                <SelectItem key={k} value={k}>{KIND_LABEL[k]}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : (
-          <div className="h-9 rounded-md border border-input bg-muted/40" aria-hidden />
-        )}
+        <ChoiceSelect
+            title="Тип элемента"
+            value={kind}
+            onChange={(v) => { setKind(v as ArticleLinkedItemKind); setResults([]); setLoading(false); }}
+            options={(Object.keys(KIND_LABEL) as ArticleLinkedItemKind[]).map((k) => ({ value: k, label: KIND_LABEL[k] }))}
+          />
         <div className="relative">
           <Input
             value={q}

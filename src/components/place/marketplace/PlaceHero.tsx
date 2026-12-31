@@ -1,6 +1,7 @@
 "use client";
 
-import { Instagram, Link2, Phone, Star } from "lucide-react";
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
+import { Instagram, Link2, Phone, Star } from "@/components/icons/solar";
 import { useState } from "react";
 import { ShareModal } from "@/components/shared/ShareModal";
 import { PlaceSaveHeart } from "@/features/save/PlaceSaveHeart";
@@ -247,7 +248,7 @@ export function PlaceHero({
           <div className="lg:sticky lg:top-24">
             {(address || metro || district) && (
               <div className="mb-5">
-                <h2 className="mb-3 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">Где</h2>
+                <h2 className={`mb-3 ${BLOCK_HEADING}`}>Где</h2>
                 <div className="flex items-center gap-4">
                   <div className="min-w-0 flex-1">
                     {address && <p className="text-[17px] font-medium leading-snug text-[#141210]">{address}</p>}

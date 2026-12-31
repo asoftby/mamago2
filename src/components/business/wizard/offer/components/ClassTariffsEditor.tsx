@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/icons/solar";
 import { WizardRichTextField } from "@/components/business/wizard/shared/WizardRichTextField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

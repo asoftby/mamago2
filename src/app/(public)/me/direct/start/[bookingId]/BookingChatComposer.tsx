@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp } from "@/components/icons/solar";
 import { ConversationHeader } from "@/components/direct/ConversationHeader";
 import styles from "@/components/direct/direct.module.css";
 

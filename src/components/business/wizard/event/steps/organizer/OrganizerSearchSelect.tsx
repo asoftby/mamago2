@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Search, Users } from "lucide-react";
+import { Search, Users } from "@/components/icons/solar";
 import type { ExistingOrganizer } from "./types";
 
 interface OrganizerSearchSelectProps {

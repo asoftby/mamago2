@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Clock, Edit3 } from "lucide-react";
+import { Clock, Edit3 } from "@/components/icons/solar";
 
 interface TimePickerProps {
   value: string; // "HH:MM"

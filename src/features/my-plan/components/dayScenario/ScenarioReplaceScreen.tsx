@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/icons/solar";
 import { PlanScreenHead } from "../v3/PlanScreenHead";
 import { PLAN_FOCUS } from "../v3/planChipStyles";
 import { formatTime, metaLine, type DraftItem } from "../../lib/dayScenarioUi/model";

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Eye, Save, Send } from "lucide-react";
+import { ArrowRight, Eye, Save, Send } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -241,7 +241,7 @@ export default function TelegramRankingPage() {
   }
 
   return (
-    <main className="space-y-6 p-4 md:p-8">
+    <main className="space-y-6 p-4 sm:p-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-stone-400">Ranking → Telegram</p>
@@ -430,7 +430,7 @@ export default function TelegramRankingPage() {
                       </div>
                       <div className="mt-3 flex flex-wrap gap-1.5">
                         {item.reasonCodes.map((code) => (
-                          <span key={code} className="rounded-full bg-stone-100 px-2 py-1 text-[11px] text-stone-600">{code}</span>
+                          <span key={code} className="rounded-full bg-stone-100 px-2 py-1 text-xs text-stone-600">{code}</span>
                         ))}
                       </div>
                     </div>

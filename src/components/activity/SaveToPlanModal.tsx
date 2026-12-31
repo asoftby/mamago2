@@ -305,7 +305,7 @@ function PickerBodyInner({
     (scenario.eventPlanDateEndISO ?? scenario.eventPlanDateISO ?? "") < todayISO;
   const sliderOptions = upcomingOptions.length > 0
     ? upcomingOptions
-    : isPastEvent ? [] : Array.from({ length: 7 }, (_, i) => addDaysLocal(todayISO, i));
+    : isPastEvent ? [] : Array.from({ length: 6 }, (_, i) => addDaysLocal(todayISO, i));
 
   return (
     <div className={returned ? "animate-in slide-in-from-left duration-300" : undefined}>

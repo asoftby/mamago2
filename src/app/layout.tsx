@@ -6,6 +6,7 @@ import { getBrandFontStack } from "@/lib/typography";
 import { Sonner } from "@/components/ui/sonner";
 import { AccountModeProvider } from "@/contexts/AccountModeContext";
 import { SaveIntentProvider } from "@/lib/save/SaveIntentContext";
+import { AnchorLinks } from "@/components/shell/AnchorLinks";
 import { AuthProvider } from "@/lib/auth/AuthProvider";
 import { getCurrentAuthState } from "@/lib/auth/getCurrentAuthState";
 import { PendingActionProvider } from "@/contexts/PendingActionContext";
@@ -46,6 +47,7 @@ export default async function RootLayout({
   return (
     <html
       lang="ru"
+      data-scroll-behavior="smooth"
       className={`${googleSans.variable} ${ptSerif.variable}`}
       style={{
         "--font-sans":
@@ -96,6 +98,7 @@ export default async function RootLayout({
                 <AccountModeProvider>
                   <InternalHistoryTracker />
                   {children}
+                  <AnchorLinks />
                   <GateFlowController />
                   <MobileTapDiagnostics />
                   <Suspense fallback={null}>

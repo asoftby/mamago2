@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
-import { SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import {
   Dialog,
@@ -93,7 +93,7 @@ export function RefinementFiltersButtonCompact({
       >
         <DialogHeader className="flex !flex-row shrink-0 items-center justify-between gap-3 border-b border-neutral-200/90 px-4 py-3 text-left sm:px-5">
           <div>
-            <DialogTitle className="text-lg font-semibold text-neutral-900">Фильтры</DialogTitle>
+            <DialogTitle className="text-neutral-900">Фильтры</DialogTitle>
             <DialogDescription className="sr-only">
               Дополнительные фильтры для уточнения подборки событий.
             </DialogDescription>

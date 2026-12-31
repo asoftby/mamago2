@@ -4,7 +4,7 @@ import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Trash2, ArrowUp, ArrowDown, Save } from "lucide-react";
+import { Trash2, ArrowUp, ArrowDown, Save } from "@/components/icons/solar";
 
 type Option = {
   id: string;

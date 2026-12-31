@@ -135,7 +135,9 @@ const activityScenario: SaveScenario = {
   const html = render({ scenario: activityScenario, isIdea: false, inPlan: false });
 
   assert.ok(html.includes("Когда идём?"), "date heading for activities");
-  assert.ok(html.includes("Другая дата"), "all dates stay reachable");
+  assert.ok((html.match(/data-iso=/g)?.length === 6) && !html.includes("Другая дата"), "six dates fit: all are tiles, no extra button");
+  const longer = render({ scenario: { ...activityScenario, eventPlanDateOptions: Array.from({ length: 7 }, (_, i) => addDaysLocal(getLocalDateKey(), i)) }, isIdea: false, inPlan: false });
+  assert.ok(longer.includes("Другая дата"), "hidden dates stay reachable");
   assert.ok(html.includes("Сохранить в идеи"), "idea fallback still offered alongside dates, default copy unchanged");
   // Article-specific copy must never leak into the Activity scenario.
   assert.ok(!html.includes("Добавить в идеи"), "Article's idea CTA copy not reused for Activity");

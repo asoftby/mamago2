@@ -10,7 +10,7 @@ import { EventDuplicateSuggestions } from "../EventDuplicateSuggestions";
 import { EVENT_FORMAT_OPTIONS, type EventFormatPreset } from "@/lib/business/eventFormatSignals";
 import { isCinemaEventCategorySlug } from "@/lib/business/eventCategoryCinema";
 import { supportsDurationForCategorySlug } from "@/lib/business/eventCategoryDuration";
-import * as LucideIcons from "lucide-react";
+import * as LucideIcons from "@/components/icons/solar";
 import type { ComponentType } from "react";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { straightQuotesToGuillemets } from "@/lib/text/straightQuotesToGuillemets";
@@ -33,7 +33,7 @@ import {
 } from "@/domain/activities/activity-format";
 import { OccasionPicker } from "../../shared/OccasionPicker";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Info, Loader2, Sparkles } from "lucide-react";
+import { Info, Loader2, Sparkles } from "@/components/icons/solar";
 import type { EnrichmentResult } from "@/lib/ai/enrichEvent";
 
 const EVENT_OCCASION_EXCLUDED_SLUGS = ["birthday"] as const;
@@ -66,7 +66,7 @@ type AiSuggestedFields = {
 
 function AiRecommendationBadge() {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50/70 px-2 py-0.5 text-[11px] font-normal text-amber-900/90">
+    <span className="inline-flex items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50/70 px-2 py-0.5 text-xs font-normal text-amber-900/90">
       <Sparkles className="h-3 w-3 text-amber-700/80" />
       <span>Рекомендация ИИ · можно изменить</span>
     </span>
@@ -328,7 +328,7 @@ export function Step1Basics({
         const next = has ? cur.filter((x) => x !== c.id) : [...cur, c.id];
         onChange({ programCategoryIds: next });
       },
-      className: "!min-h-[2.25rem] !px-3 !text-[13px]",
+      className: "!min-h-[2.25rem] !px-3 !text-sm",
     }));
   }, [rootCategories, primaryLeafId, data.programCategoryIds, isEditable, loading, onChange]);
 
@@ -733,7 +733,7 @@ export function Step1Basics({
     <div className="space-y-6">
       <div>
         <h2 className="t-section mb-2">Основная информация</h2>
-        <p className="text-[12px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Название, формат, интересы, возраст и категория события
         </p>
       </div>
@@ -764,7 +764,7 @@ export function Step1Basics({
                   </Tooltip>
                 </TooltipProvider>
               </div>
-              <p className="text-[12px] text-stone-600">
+              <p className="text-xs text-stone-600">
                 Определяет формат участия, атмосферу, интересы и категорию только по уверенным сигналам.
               </p>
             </div>
@@ -781,7 +781,7 @@ export function Step1Basics({
           </div>
 
           {isAiDone && hasAnyAiSuggestion ? (
-            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-950">
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-950">
               <p className="font-medium">Частично определено автоматически</p>
               <p className="mt-0.5 text-amber-900/90">
                 Проверьте рекомендации ИИ — всё можно изменить вручную.
@@ -790,7 +790,7 @@ export function Step1Basics({
           ) : null}
 
           {isAiDone && !hasAnyAiSuggestion && aiEnrichment ? (
-            <div className="mt-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12px] text-slate-700">
+            <div className="mt-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
               Уверенных значений для автоприменения не найдено. Остальные поля можно выбрать вручную.
             </div>
           ) : null}
@@ -822,7 +822,7 @@ export function Step1Basics({
             </Label>
             {suggestedFields.mainCategory ? <AiRecommendationBadge /> : null}
           </div>
-          <p className="mt-1 text-[12px] text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Определяет тип события (что это вообще)
           </p>
         </div>
@@ -897,7 +897,7 @@ export function Step1Basics({
                         : {}),
                     });
                   },
-                  className: "!min-h-[2.25rem] !px-3 !text-[13px]",
+                  className: "!min-h-[2.25rem] !px-3 !text-sm",
                 };
               });
 
@@ -956,9 +956,9 @@ export function Step1Basics({
                         }}
                         placeholder="90"
                         disabled={!isEditable}
-                        className="!text-[13px]"
+                        className="!text-sm"
                       />
-                      <p className="text-[12px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         Сколько длится одно посещение или сеанс. Если событие идёт весь
                         день — оставьте пустым и укажите часы в расписании.
                       </p>
@@ -982,7 +982,7 @@ export function Step1Basics({
                           onChange={(e) => onChange({ cinemaTrailerUrl: e.target.value })}
                           placeholder="https://youtube.com/..."
                           disabled={!isEditable}
-                          className="!text-[13px]"
+                          className="!text-sm"
                         />
                       </div>
                     </div>
@@ -1002,12 +1002,12 @@ export function Step1Basics({
             </Label>
             {suggestedFields.participationFormat ? <AiRecommendationBadge /> : null}
           </div>
-          <p className="mt-1 text-[12px] text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Как пользователь может участвовать в событии
           </p>
         </div>
         <ChipsRow layout="wrap" aria-label="Формат участия" items={formatItems} />
-        <div className="flex items-center gap-2 rounded-xl border border-brand/20 bg-brand/5 px-3 py-2 text-[12px] text-brand-active">
+        <div className="flex items-center gap-2 rounded-xl border border-brand/20 bg-brand/5 px-3 py-2 text-xs text-brand-active">
           <selectedFormat.icon className="h-4 w-4 shrink-0 text-brand" />
           <span>{selectedFormat.description}</span>
         </div>
@@ -1022,7 +1022,7 @@ export function Step1Basics({
             </Label>
             {suggestedFields.atmosphere ? <AiRecommendationBadge /> : null}
           </div>
-          <p className="mt-1 text-[12px] text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Выберите формат и атмосферу события
           </p>
         </div>
@@ -1042,7 +1042,7 @@ export function Step1Basics({
             </Label>
             {suggestedFields.interests ? <AiRecommendationBadge /> : null}
           </div>
-          <p className="mt-1 text-[12px] text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Что больше всего отражает это событие
           </p>
         </div>
@@ -1055,12 +1055,12 @@ export function Step1Basics({
           <Label>
             Возрастные группы <span className="text-red-500">*</span>
           </Label>
-          <p className="mt-1 text-[12px] text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Для кого подходит это событие
           </p>
         </div>
         {ageDetection.confidence === "high" && ageDetection.raw && isAutoAppliedAge ? (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[12px] text-emerald-900">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
             <p className="font-medium">
               Автоматически выбрано: {normalizedAgeLabel ?? ageDetection.raw}{" "}
               <span className="font-normal">(можно изменить)</span>
@@ -1073,7 +1073,7 @@ export function Step1Basics({
                 type="button"
                 onClick={clearAgeSelection}
                 disabled={!isEditable}
-                className="text-[12px] font-medium text-emerald-900 underline underline-offset-2 disabled:opacity-50"
+                className="text-xs font-medium text-emerald-900 underline underline-offset-2 disabled:opacity-50"
               >
                 Очистить выбор
               </button>
@@ -1081,7 +1081,7 @@ export function Step1Basics({
           </div>
         ) : null}
         {ageDetection.confidence === "high" && ageDetection.raw && !isAutoAppliedAge ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-950">
+          <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-950">
             <p className="font-medium">
               Найдена точная рекомендация: {normalizedAgeLabel ?? ageDetection.raw}
             </p>
@@ -1117,7 +1117,7 @@ export function Step1Basics({
           </div>
         ) : null}
         {ageDetection.confidence === "medium" && ageDetection.raw ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-950">
+          <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-950">
             <p className="font-medium">Есть рекомендация по возрасту</p>
             <p className="mt-0.5 text-amber-900/90">
               Найдено: {ageDetection.raw}. Подтвердите вручную.
@@ -1151,12 +1151,12 @@ export function Step1Basics({
           </div>
         ) : null}
         {ageDetection.confidence === "none" ? (
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-[12px] text-slate-700">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-700">
             Возраст не указан. Выберите вручную.
           </div>
         ) : null}
         {ageDetection.confidence === "low" && ageDetection.raw ? (
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-[12px] text-slate-700">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-700">
             Возраст найден, но распознан неуверенно: {ageDetection.raw}. Выберите вручную.
           </div>
         ) : null}
@@ -1172,7 +1172,7 @@ export function Step1Basics({
         <div className="space-y-2">
           <div>
             <Label>Что будет в программе</Label>
-            <p className="mt-1 text-[12px] text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               Выберите, какие типы активностей входят в программу события
             </p>
           </div>

@@ -1,3 +1,4 @@
+import { CrumbTitle } from "@/components/backoffice/CabinetCrumbs";
 import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
 import { getBusinessCommercialSummary } from "@/server/services/commercial/commercialOverview.service";
@@ -7,7 +8,7 @@ import { getBusinessServicePlacements } from "@/server/services/commercial/servi
 import { getBusinessNotifications } from "@/server/services/commercial/commercialNotifications.service";
 import { ContractStatusBadge } from "@/components/admin/commercial/ContractStatusBadge";
 import { PlacementStatusBadge } from "@/components/admin/commercial/PlacementStatusBadge";
-import { FileText, MapPin, Star, AlertTriangle, Clock, Shield } from "lucide-react";
+import { FileText, MapPin, Star, AlertTriangle, Clock, Shield } from "@/components/icons/solar";
 import { format, formatDistance } from "date-fns";
 import { ru } from "date-fns/locale";
 import { prisma } from "@/lib/prisma";
@@ -77,10 +78,11 @@ export default async function AdminBusinessCommercialPage({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 p-4 sm:p-6">
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
+          <CrumbTitle title={business.name} />
           <h1 className="t-page text-gray-900">{business.name}</h1>
           <p className="text-sm text-gray-500">{business.owner?.email || "—"}</p>
         </div>

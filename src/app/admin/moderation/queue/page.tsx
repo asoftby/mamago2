@@ -1,5 +1,7 @@
 import prisma from "@/lib/prisma";
 import { MODERATION_PENDING_EVENT_WHERE } from "@/lib/admin/queuePredicates";
+import { moderatedPublicReviewWhere } from "@/lib/admin/getReviewsPendingCount";
+import { describeContentColumns } from "@/lib/offers/offerPublishedEditGate";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -7,14 +9,94 @@ import { getPlaceDetailHref } from "@/lib/admin/placeDetailNavigation";
 import { ModerationQueueTable, type ModerationQueueTableItem } from "./_components/ModerationQueueTable";
 
 const QUEUE_RETURN = "/admin/moderation/queue";
+const REVIEWS_HREF = "/admin/moderation/reviews";
 
 interface QueueItem extends ModerationQueueTableItem {
-  kind: "PLACE" | "PLACE_UPDATE" | "EVENT" | "OFFER";
   submittedAt: Date;
 }
 
+const ago = (date: Date) => formatDistanceToNow(date, { addSuffix: true, locale: ru });
+
+async function getOfferRevisionItems(): Promise<QueueItem[]> {
+  const revisions = await prisma.offerRevision.findMany({
+    where: { status: "PENDING" },
+    select: {
+      id: true,
+      changedFields: true,
+      createdAt: true,
+      offer: { select: { title: true, place: { select: { city: { select: { name: true } } } } } },
+      author: { select: { email: true, displayName: true } },
+    },
+  });
+  return revisions.map((revision) => ({
+    id: revision.id,
+    moderationId: revision.id,
+    kind: "OFFER_UPDATE",
+    title: revision.offer.title,
+    text: `Изменено: ${describeContentColumns(revision.changedFields)}`,
+    cityName: revision.offer.place?.city?.name ?? null,
+    businessName: revision.author?.displayName ?? revision.author?.email ?? "—",
+    submittedAt: revision.createdAt,
+    submittedAtLabel: ago(revision.createdAt),
+    reviewHref: `/admin/content/offers/revisions/${revision.id}`,
+  }));
+}
+
+/** Новые публичные отзывы и отзывы о местах из прежней таблицы. */
+async function getReviewItems(): Promise<QueueItem[]> {
+  const [reviews, placeReviews] = await Promise.all([
+    prisma.feedbackReview.findMany({
+      where: { ...moderatedPublicReviewWhere, status: "PENDING" },
+      select: {
+        id: true, text: true, rating: true, createdAt: true, updatedAt: true, publicTargetType: true,
+        reaction: { select: { targetId: true } },
+      },
+    }),
+    prisma.placeReview.findMany({
+      where: { status: "PENDING" },
+      select: { id: true, text: true, rating: true, authorName: true, createdAt: true, place: { select: { title: true } } },
+    }),
+  ]);
+
+  const ids = reviews.map((review) => review.reaction.targetId);
+  const query = { where: { id: { in: ids } }, select: { id: true, title: true } } as const;
+  const targets = ids.length
+    ? (await Promise.all([prisma.activity.findMany(query), prisma.place.findMany(query), prisma.offer.findMany(query)])).flat()
+    : [];
+  const titles = new Map(targets.map((target) => [target.id, target.title]));
+  const quote = (rating: number | null, text: string | null) => [rating ? `★ ${rating}` : null, text].filter(Boolean).join(" · ");
+
+  return [
+    ...reviews.map((review): QueueItem => ({
+      id: review.id,
+      moderationId: review.id,
+      kind: "REVIEW",
+      version: review.updatedAt.toISOString(),
+      title: titles.get(review.reaction.targetId) ?? "Публикация недоступна",
+      text: quote(review.rating, review.text),
+      cityName: null,
+      businessName: "Отзыв посетителя",
+      submittedAt: review.createdAt,
+      submittedAtLabel: ago(review.createdAt),
+      reviewHref: REVIEWS_HREF,
+    })),
+    ...placeReviews.map((review): QueueItem => ({
+      id: review.id,
+      moderationId: review.id,
+      kind: "PLACE_REVIEW",
+      title: review.place.title,
+      text: quote(review.rating, review.text),
+      cityName: null,
+      businessName: review.authorName,
+      submittedAt: review.createdAt,
+      submittedAtLabel: ago(review.createdAt),
+      reviewHref: REVIEWS_HREF,
+    })),
+  ];
+}
+
 async function getQueueItems(): Promise<QueueItem[]> {
-  const [pendingPlaces, pendingRevisions, pendingEvents, pendingOffers] =
+  const [pendingPlaces, pendingRevisions, pendingEvents, pendingOffers, offerRevisionItems, reviewItems] =
     await Promise.all([
       prisma.place.findMany({
         where: { status: "PENDING" },
@@ -95,6 +177,8 @@ async function getQueueItems(): Promise<QueueItem[]> {
         },
         orderBy: { createdAt: "asc" },
       }),
+      getOfferRevisionItems(),
+      getReviewItems(),
     ]);
 
   const eventCityIds = [
@@ -168,6 +252,8 @@ async function getQueueItems(): Promise<QueueItem[]> {
     ...revisionItems,
     ...eventItems,
     ...offerItems,
+    ...offerRevisionItems,
+    ...reviewItems,
   ];
   items.sort((a, b) => a.submittedAt.getTime() - b.submittedAt.getTime());
   return items;

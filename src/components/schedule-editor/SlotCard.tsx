@@ -1,6 +1,6 @@
 "use client";
 
-import { Edit2, Trash2 } from "lucide-react";
+import { Edit2, Trash2 } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { ScheduleSlot } from "./types";
 

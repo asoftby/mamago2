@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { Heart } from "lucide-react";
+import { Heart } from "@/components/icons/solar";
 import React, { useState } from "react";
 
 interface FavoriteButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {

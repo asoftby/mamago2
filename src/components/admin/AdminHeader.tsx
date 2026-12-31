@@ -66,7 +66,7 @@ export function AdminHeader({
   );
 
   const profileTrigger = (
-    <span className="flex h-full w-full items-center justify-center rounded-full bg-gray-100 text-[11px] font-semibold text-gray-700">
+    <span className="flex h-full w-full items-center justify-center rounded-full bg-gray-100 text-xs font-semibold text-gray-700">
       {profileLetter}
     </span>
   );
@@ -77,8 +77,7 @@ export function AdminHeader({
         <div className="flex h-16 lg:h-16 items-center gap-3 sm:gap-4 px-4 lg:px-6 min-w-0">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <span className="truncate text-base lg:text-lg font-semibold text-gray-900">
-              <span className="hidden sm:inline">mamaGo Admin</span>
-              <span className="sm:hidden">Admin</span>
+              Admin mamaGo
             </span>
           </div>
 

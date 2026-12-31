@@ -63,7 +63,7 @@ export default async function PlaceModerationPage({
 
   if (place.status === "PENDING") {
     return withNavigation(
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-white">
         <div className="max-w-7xl mx-auto px-6 py-8">
           <PlaceModerationView
             place={place}
@@ -210,7 +210,7 @@ export default async function PlaceModerationPage({
       };
 
       return withNavigation(
-        <div className="min-h-screen bg-gray-50">
+        <div className="min-h-screen bg-white">
           {/* Header */}
           <div className="bg-white border-b">
             <div className="max-w-7xl mx-auto px-6 py-4">
@@ -412,7 +412,7 @@ export default async function PlaceModerationPage({
 
   // Show non-moderation management preview for DRAFT / NEEDS_REVISION / REJECTED without pending revision
   return withNavigation(
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-white">
       <div className="bg-white border-b">
         <div className="max-w-7xl mx-auto px-6 py-4">
           <div className="flex items-start justify-between">

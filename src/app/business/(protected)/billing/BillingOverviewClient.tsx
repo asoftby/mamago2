@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { formatPrice } from "@/lib/formatters/format-price";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
-import { Mail, AlertCircle } from "lucide-react";
+import { Mail, AlertCircle } from "@/components/icons/solar";
 import { TableContainer } from "@/components/ui/table";
 
 interface BillingData {
@@ -181,7 +181,7 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
           {/* Left: Balance */}
           <div>
             <p className="text-sm text-[#5C544B] mb-2">Текущий баланс</p>
-            <p className={`text-4xl font-bold mb-4 ${isLowBalance ? "text-orange-600" : "text-[#141210]"}`}>
+            <p className={`t-page font-bold mb-4 ${isLowBalance ? "text-orange-600" : "text-[#141210]"}`}>
               {formatPrice(billingData.depositBalance)}
             </p>
             {isLowBalance && (

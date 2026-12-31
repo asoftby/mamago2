@@ -18,7 +18,7 @@ import { WizardRichTextField } from "@/components/business/wizard/shared/WizardR
 import { BYN_SYMBOL, formatPrice, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { isRichTextMeaningful } from "@/lib/richtext/utils";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/icons/solar";
 import {
   mapCtaStepValueToOfferFormPatch,
   mapOfferFormDataToCtaStepValue,

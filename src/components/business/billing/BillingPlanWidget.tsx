@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CreditCard } from "lucide-react";
+import { CreditCard } from "@/components/icons/solar";
 
 export function BillingPlanWidget({ href }: { href: string }) {
   return (

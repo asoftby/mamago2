@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PlusIcon } from "@/components/icons/solar";
 
-const CLASS = "flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[#0369A1] px-5 text-[16px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] focus-visible:ring-offset-2";
+const CLASS = "flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[var(--brand)] px-5 text-base font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2";
 
 /** Главное «добавить» кабинета: всегда под рукой у нижнего края экрана. */
 export function StickyAddButton({ label, ...action }: { label: string } & ({ href: string } | { onClick: () => void })) {

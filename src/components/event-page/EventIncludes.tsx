@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Package } from "lucide-react";
+import { Package } from "@/components/icons/solar";
 
 interface EventIncludesProps {
   items: ReactNode[];

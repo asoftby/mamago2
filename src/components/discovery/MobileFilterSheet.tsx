@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/sheet";
 import { MobileDateSheet } from "@/components/filters/MobileDateSheet";
 import { MobileSelectSheet } from "@/components/filters/MobileSelectSheet";
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown, X } from "@/components/icons/solar";
 import { DiscoveryFilters as DiscoveryFiltersType } from "@/features/filters/discovery/filters.store";
 
 type Option = { value: string; label: string };

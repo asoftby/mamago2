@@ -21,7 +21,7 @@ assert.match(bookings, /flex h-12 flex-col items-center/, "Calendar days must ke
 assert.match(bookings, /placement=\{isDesktop \? "right" : "responsive"\}/, "Booking details: bottom sheet on phones, right panel on desktop");
 assert.match(bookings, /heightMode="tall"/, "Booking details sheet uses the shared tall mobile height");
 assert.match(bookings, /flex flex-col gap-1 md:flex-row-reverse/, "Booking detail actions must stack on phones");
-assert.match(balance, /break-words text-\[28px\]/, "Long balance values must wrap on phones");
+assert.match(balance, /break-words t-page/, "Long balance values must wrap on phones");
 assert.match(history, /divide-y divide-\[#EFE9DF\]/, "Billing history is one list on every width");
 assert.doesNotMatch(history, /<table/, "Billing history must not scroll sideways");
 assert.match(reviews, /flex gap-2 overflow-x-auto/, "Review filters stay in one row on phones");

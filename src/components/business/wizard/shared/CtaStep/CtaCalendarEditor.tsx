@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Clock3, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, Clock3, Plus, Trash2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";

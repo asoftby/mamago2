@@ -24,7 +24,6 @@ export interface AdminSidebarProps {
   moderationCounts: ModerationNavCounts;
   b2bPendingVerificationCount?: number;
   importPendingReviewCount?: number;
-  reviewsPendingCount?: number;
   buildInfo?: BuildInfo;
   role?: "ADMIN" | "MODERATOR";
 }
@@ -104,7 +103,6 @@ export function AdminSidebar({
   moderationCounts,
   b2bPendingVerificationCount = 0,
   importPendingReviewCount = 0,
-  reviewsPendingCount = 0,
   buildInfo,
   role,
   variant = "sidebar",
@@ -126,7 +124,6 @@ export function AdminSidebar({
       queueTotal: moderationCounts.queueTotal,
       b2bPendingVerificationCount,
       importPendingReviewCount,
-      reviewsPendingCount,
       supportUnreadCount,
     };
     return counts[key];
@@ -240,7 +237,7 @@ export function AdminSidebar({
       </nav>
       {buildInfo && !sheet && (
         <div className="px-4 pb-4 pt-2 text-center">
-          <span className="font-mono text-[10px] text-gray-400">
+          <span className="font-mono text-xs text-gray-400">
             {(() => {
               const ver = buildInfo.currentReleaseVersion ?? buildInfo.appVersion;
               return buildInfo.commitShortSha ? `v${ver} · ${buildInfo.commitShortSha}` : `v${ver}`;

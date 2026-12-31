@@ -45,7 +45,7 @@ export default function BoostRulesPage() {
   useEffect(() => { load(); }, [load]);
 
   return (
-    <div className="p-6 max-w-2xl space-y-6">
+    <div className="p-4 sm:p-6 max-w-2xl space-y-6">
       <div>
         <h1 className="t-page text-gray-900">Boost Rules</h1>
       </div>

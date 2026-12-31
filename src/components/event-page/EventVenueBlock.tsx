@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, MapPin, Navigation } from "lucide-react";
+import { ExternalLink, MapPin, Navigation } from "@/components/icons/solar";
 import { Section } from "@/components/ui/Section";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";

@@ -1,9 +1,10 @@
-import { AlertTriangle, Info, Lightbulb } from "lucide-react";
+import { AlertTriangle, Info, Lightbulb } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { articleBlockHtmlForPublic } from "@/lib/article/articleBlockHtml";
 import type { ArticleCalloutVariant } from "@/lib/publications/articleMvp";
 
-const VARIANT_CONFIG: Record<
+/** Виды акцента: один источник для сайта и редактора. */
+export const CALLOUT_VARIANT_CONFIG: Record<
   ArticleCalloutVariant,
   { Icon: typeof Lightbulb; label: string; classes: string; iconClasses: string }
 > = {
@@ -31,12 +32,14 @@ export function ArticleCalloutBlock({
   variant,
   title,
   text,
+  className,
 }: {
   variant: ArticleCalloutVariant;
   title?: string;
   text: string;
+  className?: string;
 }) {
-  const { Icon, label, classes, iconClasses } = VARIANT_CONFIG[variant];
+  const { Icon, label, classes, iconClasses } = CALLOUT_VARIANT_CONFIG[variant];
   const titleTrim = title?.trim();
 
   return (
@@ -46,6 +49,7 @@ export function ArticleCalloutBlock({
       className={cn(
         "not-prose my-6 md:my-8 flex gap-3 rounded-xl px-4 py-4 md:px-5 md:py-5",
         classes,
+        className,
       )}
     >
       <Icon className={cn("h-5 w-5 shrink-0 mt-0.5", iconClasses)} aria-hidden />

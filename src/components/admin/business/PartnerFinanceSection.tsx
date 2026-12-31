@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Landmark, RefreshCcw, Wallet } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Landmark, RefreshCcw, Wallet } from "@/components/icons/solar";
 import { BillingAccountStatusBadge } from "@/components/admin/billing/BillingAccountStatusBadge";
 import { TransactionStatusBadge } from "@/components/admin/billing/TransactionStatusBadge";
 import { Badge } from "@/components/ui/badge";
@@ -350,7 +350,7 @@ export function PartnerFinanceSection({
               <p className="text-xs uppercase tracking-wide text-gray-500">
                 Текущий баланс
               </p>
-              <p className="mt-1 text-3xl font-semibold text-gray-900">
+              <p className="mt-1 t-page font-semibold text-gray-900">
                 {formatPrice(account.depositBalance)}
               </p>
             </div>
@@ -412,7 +412,7 @@ export function PartnerFinanceSection({
         </div>
       </div>
 
-      <div className="mt-6 grid gap-4 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div className="rounded-lg border border-gray-200">
           <div className="border-b border-gray-100 px-4 py-3">
             <h3 className="t-card text-gray-900">Применяемые цены</h3>
@@ -466,7 +466,7 @@ export function PartnerFinanceSection({
         </div>
 
         <div className="rounded-lg border border-gray-200">
-          <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
             <h3 className="t-card text-gray-900">Индивидуальные условия</h3>
             <Button asChild variant="outline" size="sm">
               <Link href={`/admin/billing/plans?businessId=${businessId}`}>
@@ -606,7 +606,7 @@ export function PartnerFinanceSection({
         )}
 
         <div className="rounded-lg border border-gray-200">
-          <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
             <div>
               <h3 className="t-card text-gray-900">История операций</h3>
               <p className="mt-1 text-xs text-gray-500">

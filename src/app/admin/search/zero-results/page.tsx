@@ -4,7 +4,7 @@ import { AdminStats } from "@/components/admin/AdminStats";
 
 import { useEffect, useState } from "react";
 import { SearchLayout } from "@/components/admin/search/SearchLayout";
-import { AlertCircle, TrendingUp, Plus, Tag } from "lucide-react";
+import { AlertCircle, TrendingUp, Plus, Tag } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import type { ZeroResultQuery } from "@/types/search-query-log";
@@ -163,7 +163,7 @@ export default function ZeroResultsPage() {
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <span className="text-2xl font-bold text-gray-900">
+                          <span className="t-page font-bold text-gray-900">
                             {item.count}
                           </span>
                         </td>

@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { Sparkles } from "@/components/icons/solar";
 
 export function CollectionRating({ value, count }: { value: number | null | undefined; count: number | null | undefined }) {
   if (!count || !value) {
@@ -37,6 +37,17 @@ export function CollectionNote({ text }: { text: string }) {
         <b className="mr-2 font-mono text-[10.5px] font-normal uppercase tracking-[.12em] text-[#C24E22]">Учтите</b>
         {text}
       </span>
+    </div>
+  );
+}
+
+/** Плашки над названием — одни и те же на странице события и в карточке статьи. */
+export function CardChips({ category, rest = [] }: { category?: string | null; rest?: Array<string | null | undefined> }) {
+  const chip = "inline-flex min-h-[30px] items-center rounded-full px-3 text-[14px] font-semibold";
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {category ? <span className={`${chip} bg-[#FFE8DC] text-[#A84A22]`}>{category}</span> : null}
+      {rest.filter(Boolean).map((label) => <span key={label} className={`${chip} bg-[#F6F1E9] text-[#141210]`}>{label}</span>)}
     </div>
   );
 }

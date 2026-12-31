@@ -175,6 +175,7 @@ export function useBirthdayBuilder(init?: { ageGroup?: BirthdayAgeGroup | null }
       themeSelectionSource?: "auto" | "manual" | null;
       dateRangeFrom?: string | null;
       dateRangeTo?: string | null;
+      anyPlace?: true;
     }) => {
       setState((s) => {
         const newQuiz = { ...s.quiz };
@@ -219,6 +220,10 @@ export function useBirthdayBuilder(init?: { ageGroup?: BirthdayAgeGroup | null }
           }
         } else if (params.themeSelectionSource !== undefined) {
           newQuiz.themeSelectionSource = params.themeSelectionSource;
+        }
+        if (params.anyPlace) {
+          newQuiz.anyPlace = true;
+          newQuiz.placeType = null;
         }
         if (params.dateRangeFrom !== undefined) {
           newQuiz.dateRangeFrom = params.dateRangeFrom;
@@ -327,7 +332,7 @@ export function useBirthdayBuilder(init?: { ageGroup?: BirthdayAgeGroup | null }
 
       return {
         ...s,
-        quiz: { ...s.quiz, placeType: newPlaceType },
+        quiz: { ...s.quiz, placeType: newPlaceType, anyPlace: false },
         validation: { conflicts },
       };
     });
@@ -375,6 +380,10 @@ export function useBirthdayBuilder(init?: { ageGroup?: BirthdayAgeGroup | null }
     // Same as selectBase — replaces current base and revalidates
     selectBase(newOfferId);
   }, [selectBase]);
+
+  const setPackageAddons = useCallback((packageAddons: BirthdayBuilderState["selection"]["packageAddons"]) => {
+    setState((s) => ({ ...s, selection: { ...s.selection, packageAddons } }));
+  }, []);
 
   const toggleAddon = useCallback((offerId: string) => {
     setState((s) => {
@@ -589,6 +598,7 @@ export function useBirthdayBuilder(init?: { ageGroup?: BirthdayAgeGroup | null }
     pruneCatalogSelection,
     selectBase,
     preselectBase,
+    setPackageAddons,
     replaceBase,
     toggleAddon,
     pruneAddons,

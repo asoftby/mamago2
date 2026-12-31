@@ -239,8 +239,8 @@ export function AdultActivationOverlay({
     return (
       <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
         <DialogContent className="flex max-h-[min(92vh,600px)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden p-0 sm:w-full">
-          <DialogHeader className="shrink-0 border-b border-neutral-100 px-5 py-4 text-left">
-            <DialogTitle className="text-lg font-semibold text-neutral-900">
+          <DialogHeader className="min-h-[72px] shrink-0 justify-center border-b border-neutral-100 px-5 text-left">
+            <DialogTitle className="text-neutral-900">
               Расскажите о себе
             </DialogTitle>
             <DialogDescription className="text-sm text-neutral-500 pt-0.5">
@@ -265,7 +265,7 @@ export function AdultActivationOverlay({
         </div>
         <SheetTitle className="sr-only">Расскажите о себе</SheetTitle>
         <div className="flex shrink-0 flex-col border-b border-neutral-100 px-5 pb-4 pt-1">
-          <h2 className="text-lg font-semibold text-neutral-900">Расскажите о себе</h2>
+          <h2 className="t-window text-neutral-900">Расскажите о себе</h2>
           <p className="text-sm text-neutral-500 mt-0.5">Сделаем рекомендации точнее</p>
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">{form}</div>

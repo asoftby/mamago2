@@ -2,12 +2,15 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Plus } from "lucide-react";
-import { SaveActivityHeader } from "@/components/activity/SaveActivityHeader";
+import { CakeIcon, CheckIcon, PlusIcon } from "@/components/icons/solar";
+import { BODY, HEADING, PRIMARY, QUIET } from "@/components/activity/sheetUi";
+import { SETTINGS_ERROR, SETTINGS_HINT, SETTINGS_INPUT, SETTINGS_LABEL } from "@/components/settings/settingsUi";
 import { AuthWindowBody } from "@/components/auth/AuthWindow";
 import { CompactSaveAuthPanel } from "@/components/auth/CompactSaveAuthPanel";
 import { ActivityTicketCard, type ActivityTicketSource } from "@/components/activity/ActivityTicketCard";
+import { ModalBackButton } from "@/components/ui/modal-close-button";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
 type Party = { id: string; childName: string | null; dateISO: string | null; status: string };
 
@@ -89,7 +92,7 @@ export function BirthdayScenarioSaveStep({ offerId, title, ticket, onBack, onClo
 
   // Вход — то же окно, что и при добавлении в план.
   if (loginRequired) return (
-    <AuthWindowBody className="pt-0 sm:pt-4">
+    <AuthWindowBody className="pt-4">
       <CompactSaveAuthPanel
         embedded
         resetKey={offerId}
@@ -103,55 +106,88 @@ export function BirthdayScenarioSaveStep({ offerId, title, ticket, onBack, onClo
     </AuthWindowBody>
   );
 
-  return <div className="max-h-[85dvh] overflow-y-auto px-6 pb-6 pt-3 text-[#141210]" aria-label="Сохранить в сценарий дня рождения">
-    <SaveActivityHeader heading="В сценарий ДР" ticket={ticket ?? { title }} kicker="сохранить предложение" />
-    {savedPartyId ? <div role="status" className="space-y-4">
-      <p className="flex items-center gap-2 text-[15px] font-semibold"><Check className="size-5 text-primary" /> Предложение сохранено</p>
-      <p className="text-sm text-muted-foreground">Это идея для праздника, не бронирование. Заявка исполнителю не отправлена.</p>
-      <Link className="flex min-h-12 items-center justify-center rounded-full bg-[#141210] px-4 text-sm font-semibold text-white"
-        href={"/me/birthdays/" + encodeURIComponent(savedPartyId)}>Открыть сценарий</Link>
-      <button type="button" className="min-h-11 w-full text-sm font-medium" onClick={onClose}>Продолжить просмотр</button>
-    </div> : <>
-      <button type="button" onClick={onBack} className="mb-4 flex min-h-10 items-center gap-2 text-[13px] font-medium text-[#706A65]">
-        <ArrowLeft className="size-4" /> Назад
-      </button>
-      {loading && <p role="status" className="py-4 text-sm text-muted-foreground">Загружаем праздники…</p>}
-      {!loading ? <div className="space-y-3">
-        {parties.length > 0 && <div className="space-y-2">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Мои сценарии</p>
-          {parties.map(party => <label key={party.id} className="flex min-h-[60px] cursor-pointer items-center gap-3 rounded-xl border border-[rgba(20,18,16,.15)] bg-white p-3">
-            <input type="radio" name="birthday-scenario" className="size-4 accent-primary"
-              checked={!creating && selected === party.id} onChange={() => { setSelected(party.id); setCreating(false); }} />
-            <span className="min-w-0 flex-1 text-sm font-semibold">Праздник {party.childName || "ребёнка"}
-              <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                {party.dateISO ? new Date(party.dateISO + "T12:00:00Z").toLocaleDateString("ru-RU", {
-                  day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
-                }) : "Дата не выбрана"}
-              </span>
-            </span>
-          </label>)}
-        </div>}
-        <button type="button" onClick={() => { setCreating(true); setSelected(""); }}
-          className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-[rgba(20,18,16,.15)] bg-[#FAF7F1] px-4 text-left text-sm font-semibold">
-          <Plus className="size-4 text-primary" /> Создать новый сценарий
-        </button>
-        {creating && <div className="space-y-2">
-          <label htmlFor="birthday-scenario-child" className="block text-xs font-medium">Для кого праздник? (необязательно)</label>
-          <input id="birthday-scenario-child" value={childName} maxLength={120} onChange={event => setChildName(event.target.value)}
-            placeholder="Имя ребёнка" className="h-11 w-full rounded-xl border border-[rgba(20,18,16,.2)] bg-white px-3 text-sm outline-none focus:border-primary" />
-        </div>}
-        {error && <div role="alert" className="space-y-2">
-          <p className="text-sm text-red-700">{error}</p>
-          <button type="button" className="min-h-10 text-sm font-medium underline"
-            onClick={() => void loadParties()}>Повторить загрузку</button>
-        </div>}
-        <button type="button" disabled={submitting || (!creating && !selected)} onClick={() => void save()}
-          className="flex min-h-12 w-full items-center justify-center rounded-full bg-[#141210] px-5 text-sm font-semibold text-white disabled:opacity-40">
-          {submitting ? "Сохраняем…" : "Сохранить в сценарий"}
-        </button>
-        <p className="text-xs leading-5 text-muted-foreground">Сохранение не создаёт заявку, бронь или обязательство оплаты.</p>
-      </div> : null}
-      {error && loading && <p role="alert" className="text-sm text-red-700">{error}</p>}
-    </>}
-  </div>;
+  const creatingNew = creating || parties.length === 0;
+  const row = "flex min-h-[68px] w-full items-center gap-4 rounded-2xl text-left";
+
+  return (
+    <div className="animate-in slide-in-from-right duration-300">
+    <div className={cn(BODY, "max-h-[85dvh] overflow-y-auto text-[#141210]")} aria-label="Сохранить в сценарий дня рождения">
+      {/* Тот же порядок, что в «Куда сохранить?»: стрелка и заголовок в строке крестика, билет под ними. */}
+      <div className="flex items-center gap-3">
+        {!savedPartyId && (
+          <ModalBackButton onClick={onBack} />
+        )}
+        <h2 className={HEADING}>В сценарий ДР</h2>
+      </div>
+      <div className="mt-4">
+        <ActivityTicketCard source={ticket ?? { title }} />
+      </div>
+
+      {savedPartyId ? (
+        <div role="status">
+          <p className="mt-4 flex items-center gap-2 text-[17px] font-semibold"><CheckIcon className="size-5 text-[#EF8759]" /> Предложение сохранено</p>
+          <p className={cn(SETTINGS_HINT, "mt-1")}>Это идея для праздника, не бронирование. Заявка исполнителю не отправлена.</p>
+          <Link className={cn(PRIMARY, "flex items-center justify-center")} href={"/me/birthdays/" + encodeURIComponent(savedPartyId)}>Открыть сценарий</Link>
+          <button type="button" className={cn(QUIET, "mt-2")} onClick={onClose}>Продолжить просмотр</button>
+        </div>
+      ) : loading ? (
+        <p role="status" className={cn(SETTINGS_HINT, "mt-4")}>Загружаем праздники…</p>
+      ) : (
+        <>
+          <div className="mt-4">
+            {parties.map((party) => {
+              const checked = !creating && selected === party.id;
+              return (
+                <label key={party.id} className={cn(row, "cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#EF8759]")}>
+                  <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#F6F1E9] text-[#EF8759]"><CakeIcon className="h-6 w-6" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[17px] font-semibold">Праздник {party.childName || "ребёнка"}</span>
+                    <span className="block text-[14px] text-[#6F675F]">
+                      {party.dateISO ? new Date(party.dateISO + "T12:00:00Z").toLocaleDateString("ru-RU", {
+                        day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+                      }) : "Дата не выбрана"}
+                    </span>
+                  </span>
+                  <input type="radio" name="birthday-scenario" className="sr-only" checked={checked}
+                    onChange={() => { setSelected(party.id); setCreating(false); }} />
+                  <span aria-hidden className={cn("flex size-7 shrink-0 items-center justify-center rounded-full", checked ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9]")}>
+                    {checked ? <CheckIcon className="size-4" /> : null}
+                  </span>
+                </label>
+              );
+            })}
+            {/* Без сценариев выбирать не из чего: сразу спрашиваем имя. */}
+            {creatingNew ? (
+              <div className="space-y-2 pt-2">
+                <label htmlFor="birthday-scenario-child" className={cn("block", SETTINGS_LABEL)}>Для кого праздник? <span className="font-normal text-[#6F675F]">Необязательно</span></label>
+                <input id="birthday-scenario-child" value={childName} maxLength={120} onChange={(event) => setChildName(event.target.value)}
+                  placeholder="Имя ребёнка" className={SETTINGS_INPUT} />
+              </div>
+            ) : (
+              <button type="button" className={cn(row, "text-[17px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]")}
+                onClick={() => { setCreating(true); setSelected(""); }}>
+                <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-[#EF8759] bg-[#FFF6F1] text-[#EF8759]">
+                  <PlusIcon className="h-6 w-6" />
+                </span>
+                Новый сценарий
+              </button>
+            )}
+          </div>
+
+          {error && (
+            <div role="alert" className="mt-3">
+              <p className={SETTINGS_ERROR}>{error}</p>
+              <button type="button" className="min-h-11 text-[15px] font-medium underline" onClick={() => void loadParties()}>Повторить загрузку</button>
+            </div>
+          )}
+
+          <button type="button" disabled={submitting || (!creating && !selected)} onClick={() => void save()} className={PRIMARY}>
+            {submitting ? "Сохраняем…" : "Сохранить в сценарий"}
+          </button>
+          <p className="mt-2.5 text-center text-[14px] text-[#5C544B]">Это не заявка и не бронь</p>
+        </>
+      )}
+    </div>
+    </div>
+  );
 }

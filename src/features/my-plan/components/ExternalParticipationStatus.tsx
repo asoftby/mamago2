@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ChevronDown, CheckCircle2 } from "lucide-react";
+import { ChevronDown, CheckCircle2 } from "@/components/icons/solar";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { toast } from "@/lib/toast";
 import { canEditExternalParticipation, externalParticipationLabel, type ExternalParticipationState } from "../lib/externalParticipation";

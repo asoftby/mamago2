@@ -5,7 +5,7 @@ import { ContractStatusBadge } from "@/components/admin/commercial/ContractStatu
 import Link from "next/link";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
-import { FileText, CheckCircle } from "lucide-react";
+import { FileText, CheckCircle } from "@/components/icons/solar";
 import { TableContainer } from "@/components/ui/table";
 import { CreateContractWizard } from "./CreateContractWizard";
 

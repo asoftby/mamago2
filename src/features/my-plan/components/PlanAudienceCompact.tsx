@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { PlanPersonalizationCard } from "./PlanPersonalizationCard";
 

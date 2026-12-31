@@ -2,7 +2,7 @@
 
 import { BusinessContentList } from "@/components/business/shared/BusinessContentList";
 import { PlaceCardHorizontal } from "@/components/business/places/PlaceCardHorizontal";
-import { MapPin } from "lucide-react";
+import { MapPin } from "@/components/icons/solar";
 import { ContentStatus } from "@prisma/client";
 
 interface Place {

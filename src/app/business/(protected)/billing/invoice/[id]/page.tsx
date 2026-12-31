@@ -39,7 +39,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         {key && <InvoiceShare path={`/invoice/${encodeURIComponent(id)}?k=${key}`} title={`Счёт № ${number} от ${date}`} />}
       </div>
       <InvoiceSheet id={id} createdAt={request.createdAt} invoice={invoice} seller={seller} />
-      <p className="text-center text-[13px] text-[#6F675F]">
+      <p className="text-center text-sm text-[#6F675F]">
         Все счета хранятся в разделе{" "}
         <Link className="font-semibold text-[#0369A1]" href={BUSINESS_BILLING_DOCUMENTS_HREF}>«Счета и документы»</Link>.
       </p>

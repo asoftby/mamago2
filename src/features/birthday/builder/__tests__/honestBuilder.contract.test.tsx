@@ -44,7 +44,7 @@ const baseProps = {
 const markup = renderToStaticMarkup(createElement(StepPick, baseProps));
 assert.match(markup, /Реальное пространство/);
 assert.match(markup, /Компания/);
-assert.match(markup, /От 350/);
+assert.match(markup, /от 350/);
 assert.doesNotMatch(markup, /4\.9|Подтверждено|Забронировано|Отправить заявку/);
 const mobileParty = {
   ...packageOffer, id: "mobile-party", title: "Выездной праздник",
@@ -104,9 +104,9 @@ const reviewProps = {
 };
 const review = renderToStaticMarkup(createElement(StepReview, reviewProps));
 assert.match(review, /Некоторые услуги рассчитываются индивидуально/);
-assert.match(review, /type="date"[^>]*value="2026-12-20"/);
-assert.match(review, /type="time"[^>]*value="12:30"/);
-assert.match(review, /Отправить заявку основному исполнителю/);
+assert.match(review, /20 декабря/);
+assert.match(review, /12:30–/);
+assert.match(review, />Отправить заявку</);
 assert.doesNotMatch(review, /Забронировано/);
 assert.match(review, /окончательная сумма пока неизвестна/);
 assert.doesNotMatch(review, /выше выбранного бюджета/);
@@ -118,7 +118,7 @@ const overBudgetReview = renderToStaticMarkup(createElement(StepReview, {
   ...reviewProps, offers: [offer, { ...animator, priceFrom: 400 }], maxBudget: 600,
 }));
 assert.match(overBudgetReview, /от 750 BYN\. Это выше выбранного бюджета на 150 BYN/);
-assert.match(overBudgetReview, /<button type="submit"(?![^>]*disabled="")[^>]*>Отправить заявку основному исполнителю/);
+assert.match(overBudgetReview, /<button type="submit"(?![^>]*disabled="")[^>]*>Отправить заявку</);
 // Simulate a review-step remount after submission: the parent-owned state persists.
 submissionFlow.draft = { id: "party-42", version: 1 };
 submissionFlow.pending = { id: "party-42", version: 1, fingerprint: "{}" };
@@ -126,7 +126,7 @@ submissionFlow.submitted = true;
 const reviewAfterRemount = renderToStaticMarkup(createElement(StepReview, {
   ...reviewProps, sent: submissionFlow.submitted,
 }));
-assert.match(reviewAfterRemount, /Заявка основному исполнителю отправлена/);
+assert.match(reviewAfterRemount, /Заявка отправлена/);
 assert.doesNotMatch(reviewAfterRemount, /Данные для заявки/);
 // The parent lands on the exact PartyOrder that was submitted, not a generic list.
 assert.match(reviewAfterRemount, /href="\/me\/birthdays\/party-42"/);

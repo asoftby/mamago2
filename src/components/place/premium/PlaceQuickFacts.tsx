@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, Globe, Users, MapPin, Clock, Phone } from "lucide-react";
+import { Calendar, Globe, Users, MapPin, Clock, Phone } from "@/components/icons/solar";
 
 interface PlaceQuickFactsProps {
   yearFounded?: number;

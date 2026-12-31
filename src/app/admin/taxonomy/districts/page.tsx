@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
-import { Trash2, Pencil, Plus, Loader2 } from "lucide-react";
+import { Trash2, Pencil, Plus, Loader2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { LoadingBlock, EmptyBlock } from "@/components/admin/ui/StateBlock";
 import { FilterSelect } from "@/components/ui/filter-select";

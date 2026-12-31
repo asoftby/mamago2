@@ -1,10 +1,11 @@
-import { AnalyticsEntityType, BillingTransactionType, Prisma, type UserEventType } from "@prisma/client";
+import { AnalyticsEntityType, BillingTransactionType, Prisma } from "@prisma/client";
 import { PUBLICATION_METRIC_EVENT_TYPES, addPublicationMetricCount, emptyPublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
 import { businessPublicationDayRange } from "@/lib/business/publicationAnalyticsRange";
 import prisma from "@/lib/prisma";
 import { loadDeletedEventAnalyticsRows, mergeEventAnalyticsRows } from "./deletedEventAnalytics";
 import { analyticsActivityOwnerWhere, analyticsPlaceOwnerWhere } from "./businessAnalyticsAccess";
-import { resolveInternalTrafficExclusion, internalTrafficExclusionWhere } from "@/server/services/analytics/canonicalAudience";
+import { resolveInternalTrafficExclusion, internalTrafficExclusionSql, utcEventTimestampSql } from "@/server/services/analytics/canonicalAudience";
+import { contactClicksOnlySql } from "@/server/services/analytics/contactClicks";
 import { getUserInbox } from "@/server/notifications/notification.service";
 import { getBusinessBillingSummary } from "@/server/services/billing/billingBusiness.service";
 import { getPromotionOverviewData } from "@/server/services/promotion/promotion.service";
@@ -19,8 +20,6 @@ type MetricMap = Record<
     ctaClicks: number;
   }
 >;
-
-const PERFORMANCE_EVENT_TYPES: UserEventType[] = [...PUBLICATION_METRIC_EVENT_TYPES];
 
 function emptyMetrics(): MetricMap[string] {
   return {
@@ -63,50 +62,31 @@ export async function getPerformanceMetricsByEntity(params: {
   }
 
   const exclusion = params.dateRange ? await resolveInternalTrafficExclusion(prisma, params.dateRange.start, params.dateRange.end) : null;
-  const rows = await prisma.userEvent.groupBy({
-    by: ["entityType", "entityId", "eventType"],
-    where: {
-      ...(exclusion ? internalTrafficExclusionWhere(exclusion) : {}),
-      eventType: { in: PERFORMANCE_EVENT_TYPES },
-      ...(params.dateRange
-        ? { createdAt: { gte: params.dateRange.start, lte: params.dateRange.end } }
-        : {}),
-      OR: [
-        eventIds.length > 0
-          ? {
-              entityType: AnalyticsEntityType.EVENT,
-              entityId: { in: eventIds },
-            }
-          : undefined,
-        offerIds.length > 0
-          ? {
-              entityType: AnalyticsEntityType.OFFER,
-              entityId: { in: offerIds },
-            }
-          : undefined,
-        placeIds.length > 0
-          ? {
-              entityType: AnalyticsEntityType.PLACE,
-              entityId: { in: placeIds },
-            }
-          : undefined,
-      ].filter(Boolean) as Array<{
-        entityType: AnalyticsEntityType;
-        entityId: { in: string[] };
-      }>,
-    },
-    _count: {
-      _all: true,
-    },
-  });
+  const entities = [
+    ...eventIds.map((id) => Prisma.sql`(${AnalyticsEntityType.EVENT}::text, ${id}::text)`),
+    ...offerIds.map((id) => Prisma.sql`(${AnalyticsEntityType.OFFER}::text, ${id}::text)`),
+    ...placeIds.map((id) => Prisma.sql`(${AnalyticsEntityType.PLACE}::text, ${id}::text)`),
+  ];
+  const period = params.dateRange
+    ? Prisma.sql`e."createdAt" >= ${utcEventTimestampSql(params.dateRange.start)} AND e."createdAt" <= ${utcEventTimestampSql(params.dateRange.end)}`
+    : Prisma.sql`TRUE`;
+  const rows = await prisma.$queryRaw<Array<{ entityType: string; entityId: string; eventType: string; count: bigint }>>`
+    SELECT e."entityType"::text AS "entityType", e."entityId" AS "entityId", e."eventType"::text AS "eventType", COUNT(*) AS count
+    FROM "UserEvent" e
+    WHERE (e."entityType"::text, e."entityId") IN (${Prisma.join(entities)})
+      AND e."eventType"::text IN (${Prisma.join([...PUBLICATION_METRIC_EVENT_TYPES])})
+      AND ${period}
+      AND ${exclusion ? internalTrafficExclusionSql(exclusion) : Prisma.sql`TRUE`}
+      AND ${contactClicksOnlySql}
+    GROUP BY 1, 2, 3
+  `;
 
   const metrics = new Map<string, MetricMap[string]>();
 
   for (const row of rows) {
-    if (!row.entityId) continue;
     const key = `${row.entityType}:${row.entityId}`;
     const current = metrics.get(key) ?? emptyMetrics();
-    const count = row._count._all;
+    const count = Number(row.count);
 
     const counts = emptyPublicationMetricCounts();
     addPublicationMetricCount(counts, row.eventType, count);

@@ -139,7 +139,7 @@ export function AdminAnalyticsOverview({
       <div className="grid gap-6 lg:grid-cols-2 *:min-w-0">
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <h3 className="t-card mb-1 text-gray-900">Воронка</h3>
-          <p className="mb-4 text-[11px] text-gray-500">
+          <p className="mb-4 text-xs text-gray-500">
             Уникальные люди. «Открыли» — от видевших; остальное — от открывших.
           </p>
           <div className="space-y-3">
@@ -190,7 +190,7 @@ export function AdminAnalyticsOverview({
                     }}
                   />
                 </div>
-                <span className="max-w-full truncate text-[10px] leading-tight text-muted-foreground">
+                <span className="max-w-full truncate text-xs leading-tight text-muted-foreground">
                   {d.day}
                 </span>
               </div>

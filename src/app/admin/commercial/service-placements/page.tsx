@@ -5,7 +5,7 @@ import { PlacementStatusBadge } from "@/components/admin/commercial/PlacementSta
 import Link from "next/link";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
-import { Star, MapPin, Calendar, Gift, Megaphone, BookOpen } from "lucide-react";
+import { Star, MapPin, Calendar, Gift, Megaphone, BookOpen } from "@/components/icons/solar";
 import { TableContainer } from "@/components/ui/table";
 
 export default async function AdminServicePlacementsPage() {

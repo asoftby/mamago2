@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, LucideIcon } from "lucide-react";
+import { ChevronDown, LucideIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 interface SidebarGroupProps {

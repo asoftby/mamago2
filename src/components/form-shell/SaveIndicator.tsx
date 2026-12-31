@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, Check, Loader2 } from "lucide-react";
+import { AlertCircle, Check, Loader2 } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { WizardDraftStatus } from "@/lib/wizard/wizardDraftStorage";
 

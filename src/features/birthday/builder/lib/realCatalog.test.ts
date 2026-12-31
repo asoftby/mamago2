@@ -42,8 +42,8 @@ assert.equal(publicPriceFrom("FROM", 120), 120);
 assert.equal(publicPriceFrom("EXACT", -1), null);
 assert.equal(catalogPriceLabel({ priceFrom: 0, priceMode: "FREE", currency: "BYN" }), "Бесплатно");
 assert.equal(catalogPriceLabel({ priceFrom: null, priceMode: "ON_REQUEST", currency: "BYN" }), "Цена по запросу");
-assert.ok(catalogPriceLabel({ priceFrom: 90, priceMode: "FROM", currency: "BYN" }).startsWith("От "));
-assert.ok(!catalogPriceLabel({ priceFrom: 90, priceMode: "EXACT", currency: "BYN" }).startsWith("От "));
+assert.ok(catalogPriceLabel({ priceFrom: 90, priceMode: "FROM", currency: "BYN" }).startsWith("от "));
+assert.ok(!catalogPriceLabel({ priceFrom: 90, priceMode: "EXACT", currency: "BYN" }).startsWith("от "));
 // Replacing the base prunes add-ons the new package already includes (and venues).
 const venue = { ...offer, id: "v", category: "VENUE" as const, locationType: "ON_SITE" as const };
 const pkg = { ...offer, id: "pk", productType: "PARTY_PACKAGE" as const, category: null, includedCategories: ["CAKE" as const], locationType: "ON_SITE" as const };

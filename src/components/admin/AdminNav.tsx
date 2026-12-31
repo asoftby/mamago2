@@ -78,7 +78,6 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: "Ранжирование",
     items: [
-      { label: "Истории", href: adminPath("/ranking/stories-intents") },
       { label: "Telegram", href: adminPath("/ranking/telegram") },
       { label: "Веса (только просмотр)", href: adminPath("/ranking/weights") },
       { label: "Продвижение (только просмотр)", href: adminPath("/ranking/boost") },

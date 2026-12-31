@@ -9,6 +9,19 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const { id } = await params;
     await requireSupportThreadAccess(user, id);
     const cursor = request.nextUrl.searchParams.get("cursor") ?? undefined;
+    // Открыл переписку — значит прочитал: значки поддержки и колокольчик гаснут вместе.
+    if (user && !cursor) {
+      const now = new Date();
+      await prisma.notification.updateMany({
+        where: {
+          userId: user.id,
+          readAt: null,
+          type: { in: ["SUPPORT_STAFF_MESSAGE", "SUPPORT_BUSINESS_REPLY"] },
+          actionUrl: { endsWith: `/support?thread=${encodeURIComponent(id)}` },
+        },
+        data: { readAt: now, seenAt: now },
+      });
+    }
     const messages = await prisma.supportMessage.findMany({
       where: { threadId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 31, ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),

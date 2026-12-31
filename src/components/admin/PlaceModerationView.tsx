@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MapPin, Navigation, Phone, Globe, Instagram, ExternalLink, Clock, Building2 } from "lucide-react";
+import { MapPin, Navigation, Phone, Globe, Instagram, ExternalLink, Clock, Building2 } from "@/components/icons/solar";
 import { RichContentRenderer } from "@/components/content/RichContentRenderer";
 import { formatDistance } from "@/lib/formatDistance";
 import { formatDistanceToNow } from "date-fns";

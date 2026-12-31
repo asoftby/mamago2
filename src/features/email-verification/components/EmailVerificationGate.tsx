@@ -85,7 +85,7 @@ export function EmailVerificationGate({ open, onOpenChange }: EmailVerificationG
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-md border-neutral-100 rounded-2xl">
           <DialogHeader>
-            <DialogTitle className="text-lg font-semibold text-neutral-900">
+            <DialogTitle className="text-neutral-900">
               Подтвердите email, чтобы продолжить
             </DialogTitle>
             <DialogDescription asChild>{copy}</DialogDescription>
@@ -100,7 +100,7 @@ export function EmailVerificationGate({ open, onOpenChange }: EmailVerificationG
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="rounded-t-2xl border-neutral-100 px-5 pb-8 pt-2">
         <SheetHeader className="text-left space-y-2 pb-2">
-          <SheetTitle className="text-lg font-semibold text-neutral-900">
+          <SheetTitle className="text-neutral-900">
             Подтвердите email, чтобы продолжить
           </SheetTitle>
           <SheetDescription asChild>{copy}</SheetDescription>

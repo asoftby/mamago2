@@ -6,7 +6,7 @@ import { AccountPage } from "@/components/account/AccountPage";
 import { BodyMuted } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
 import { peachPrimaryCtaLinkClassName } from "@/lib/peachPrimaryCtaLink";
-import { PartyPopper } from "lucide-react";
+import { PartyPopper } from "@/components/icons/solar";
 import type { UserBirthdayParty } from "@/features/me/types/userBirthdayParty";
 import { sortPartiesForProfile } from "@/features/me/lib/userBirthdayPartyUi";
 import { BirthdayPartyCard } from "@/features/me/components/BirthdayPartyCard";

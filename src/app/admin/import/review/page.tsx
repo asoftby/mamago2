@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AdminStats } from "@/components/admin/AdminStats";
 import { Button } from "@/components/ui/button";
 import { EmptyBlock } from "@/components/admin/ui/StateBlock";
-import { CheckCircle2, Clock3, CircleAlert, Link2 } from "lucide-react";
+import { CheckCircle2, Clock3, CircleAlert, Link2 } from "@/components/icons/solar";
 import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
 import type {

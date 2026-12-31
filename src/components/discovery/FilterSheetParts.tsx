@@ -7,7 +7,7 @@ import type { StarIcon } from "@/components/icons/solar";
 import { filterTileClass } from "./filterStyles";
 
 /** Sections of the filter window: a divider and one heading style. */
-export const FILTER_SECTIONS_CLASS = "pb-1 [&>fieldset]:border-b [&>fieldset]:border-[#141210]/10 [&>fieldset]:py-6 [&>fieldset:last-of-type]:border-b-0 [&_legend]:float-left [&_legend]:mb-3.5 [&_legend]:w-full [&_legend]:text-[21px] [&_legend]:font-semibold [&_legend]:tracking-[-0.015em] [&_legend+*]:clear-left";
+export const FILTER_SECTIONS_CLASS = "pb-1 [&>fieldset]:border-b [&>fieldset]:border-[#141210]/10 [&>fieldset]:py-6 [&>fieldset:last-of-type]:border-b-0 [&_legend]:float-left [&_legend]:mb-3.5 [&_legend]:w-full [&_legend]:text-[19px] [&_legend]:font-semibold [&_legend]:tracking-[-0.015em] [&_legend+*]:clear-left";
 
 export type FilterTile = { key: string; label: string; Icon: typeof StarIcon; active: boolean; onClick: () => void };
 

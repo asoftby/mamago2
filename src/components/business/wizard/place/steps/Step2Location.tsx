@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/icons/solar";
 import { PlaceLocationPicker } from "@/components/business/place/PlaceLocationPicker";
 import { GoogleReviewsSync } from "@/components/place/GoogleReviewsSync";
 import { isCoordinatePlaceholderAddress } from "@/lib/place/placeAddressLabel";

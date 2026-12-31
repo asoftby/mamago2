@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/icons/solar";
 
 export function DiscoveryTableChevronCell() {
   return (

@@ -49,7 +49,7 @@ export const DISCOVERY_INTENT_CONFIG: Record<Intent, DiscoveryIntentConfig> = {
   },
   birthday: {
     id: "birthday",
-    label: "Праздник",
+    label: "Праздники",
     titleTemplate: "Организация детского праздника в {city}",
     href: (city) => `/${city}/birthday`,
     hasFilters: true,
@@ -88,7 +88,7 @@ export const PRIMARY_NAVIGATION_ITEMS: PrimaryNavigationItem[] = [
     id: "journal",
     label: "Журнал",
     href: (city) => buildPublicPath(`/${city}/blog`),
-    image: "/mag.svg",
+    image: "/open_book_3d.png",
     navigationEnabled: true,
     comingSoon: false,
   },

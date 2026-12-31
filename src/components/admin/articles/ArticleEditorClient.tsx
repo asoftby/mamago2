@@ -6,22 +6,17 @@ import { useRouter } from "next/navigation";
 import { ContentStatus, type ArticlePublicationType, type GeoScope } from "@prisma/client";
 import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CardMultiSelect } from "@/components/ui/card-multiselect";
+import { CardSelect } from "@/components/ui/card-select";
 import { Input } from "@/components/ui/input";
+import { DateTimeField } from "@/components/ui/date-time-field";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { ArticleEditorSnapshot, ArticleLinkedItemSnapshot } from "@/lib/article/articleAdminTypes";
 import { ArticleLinkedItemsEditor } from "@/components/admin/articles/ArticleLinkedItemsEditor";
@@ -46,6 +41,7 @@ import {
 } from "@/components/admin/articles/PublicationPanel";
 import { resolveArticlePublicationActionPolicy } from "@/components/admin/articles/articlePublicationActionPolicy";
 import { ArticleEditorStickyBar } from "@/components/admin/articles/ArticleEditorStickyBar";
+import { ArticleSeoScore } from "@/features/admin/seo/components/ArticleSeoScore";
 import { SeoPanel } from "@/features/admin/seo/components/SeoPanel";
 import { resolveSeoPublicBase } from "@/lib/admin/seo/seoEditorCanonical";
 import {
@@ -55,7 +51,6 @@ import {
 import { buildArticlePublicPath } from "@/lib/routing/cityPaths";
 import { usePublicationSlugField } from "@/hooks/usePublicationSlugField";
 import { PublicationSlugField } from "@/components/admin/publications/PublicationSlugField";
-import { useHydrated } from "@/hooks/use-hydrated";
 import { useUnsavedChangesNavigationGuard } from "@/hooks/use-unsaved-changes-navigation-guard";
 import { UnsavedPublicationChangesDialog } from "@/components/admin/publications/UnsavedPublicationChangesDialog";
 import {
@@ -79,7 +74,6 @@ import {
   toLocalDatetimeValue,
 } from "@/lib/article/articleEditorComparable";
 import { detachLegacyArticleMainGallery } from "@/lib/article/articleMainGallery";
-import { ARTICLE_SEASON_KIND_LABELS, articlePlainText, type ArticleSeasonSuggestion } from "@/lib/article/articleSeasonSuggestion";
 
 function applySnapshot(setters: {
   setTitle: (v: string) => void;
@@ -92,7 +86,6 @@ function applySnapshot(setters: {
   setOccasionId: (v: string | null) => void;
   setReviewedSeasonStart: (v: string | null) => void;
   setSeasonReviewRequested: (v: boolean) => void;
-  setEvergreenConfirmed: (v: boolean) => void;
   setAdditionalCategoryIds: (v: string[]) => void;
   setAdditionalGeographyTargets: (v: ArticleGeographyTargetInput[]) => void;
   setTagIds: (v: string[]) => void;
@@ -124,7 +117,6 @@ function applySnapshot(setters: {
   setters.setOccasionId(snap.occasionId ?? null);
   setters.setReviewedSeasonStart(snap.seasonReviewedForStart ?? null);
   setters.setSeasonReviewRequested(false);
-  setters.setEvergreenConfirmed(snap.evergreenConfirmed ?? false);
   setters.setAdditionalCategoryIds(snap.additionalCategoryIds ?? []);
   setters.setAdditionalGeographyTargets(snap.additionalGeographyTargets ?? []);
   setters.setTagIds(snap.tagIds);
@@ -194,9 +186,6 @@ export function ArticleEditorClient({
   const [occasionId, setOccasionId] = useState<string | null>(initial.occasionId ?? null);
   const [reviewedSeasonStart, setReviewedSeasonStart] = useState<string | null>(initial.seasonReviewedForStart ?? null);
   const [seasonReviewRequested, setSeasonReviewRequested] = useState(false);
-  const [evergreenConfirmed, setEvergreenConfirmed] = useState(initial.evergreenConfirmed ?? false);
-  const [seasonSuggestion, setSeasonSuggestion] = useState<ArticleSeasonSuggestion | null>(null);
-  const [seasonSuggesting, setSeasonSuggesting] = useState(false);
   const [additionalCategoryIds, setAdditionalCategoryIds] = useState<string[]>(initial.additionalCategoryIds ?? []);
   const [additionalGeographyTargets, setAdditionalGeographyTargets] = useState<ArticleGeographyTargetInput[]>(initial.additionalGeographyTargets ?? []);
   const [tagIds, setTagIds] = useState<string[]>(initial.tagIds);
@@ -207,13 +196,11 @@ export function ArticleEditorClient({
   const [regions, setRegions] = useState<{ id: string; name: string; slug: string }[]>([]);
   const [categories, setCategories] = useState<{ id: string; label: string; slug: string }[]>([]);
   const [occasions, setOccasions] = useState<Array<{
-    id: string; label: string; isActive: boolean; startsAt: string | null; endsAt: string | null;
+    id: string; slug: string; label: string; isActive: boolean; startsAt: string | null; endsAt: string | null;
   }>>([]);
   const [discoveryTags, setDiscoveryTags] = useState<
     { id: string; title: string; description: string | null; isActive: boolean; reviewStatus?: "APPROVED" | "PENDING" }[]
   >([]);
-  const [newTagTitle, setNewTagTitle] = useState("");
-  const [creatingTag, setCreatingTag] = useState(false);
   const [geoScopeError, setGeoScopeError] = useState<string | null>(null);
   const [content, setContent] = useState<ArticleContentPayload>(initialArticleMedia.content);
   const [status, setStatus] = useState<ContentStatus>(initial.status);
@@ -229,7 +216,6 @@ export function ArticleEditorClient({
   const [expiresAtLocal, setExpiresAtLocal] = useState(toLocalDatetimeValue(initial.expiresAt));
   const [linkedItems, setLinkedItems] = useState<ArticleLinkedItemSnapshot[]>(initial.linkedItems);
 
-  const hydrated = useHydrated();
 
   /** Запись в БД ещё не создана — только после первого «Сохранить» / «Опубликовать». */
   const hasPersistedId = Boolean(initial.id?.trim());
@@ -265,7 +251,6 @@ export function ArticleEditorClient({
         categoryId,
         occasionId,
         seasonReviewRequested,
-        evergreenConfirmed,
         additionalCategoryIds,
         additionalGeographyTargets,
         tagIds,
@@ -296,7 +281,6 @@ export function ArticleEditorClient({
       categoryId,
       occasionId,
       seasonReviewRequested,
-      evergreenConfirmed,
       additionalCategoryIds,
       additionalGeographyTargets,
       tagIds,
@@ -353,7 +337,7 @@ export function ArticleEditorClient({
         regions?: { id: string; name: string; slug: string }[];
         authors?: { id: string; label: string; email: string }[];
         categories?: { id: string; label: string; slug: string }[];
-        occasions?: { id: string; label: string; isActive: boolean; startsAt: string | null; endsAt: string | null }[];
+        occasions?: { id: string; slug: string; label: string; isActive: boolean; startsAt: string | null; endsAt: string | null }[];
       } | null;
       if (!data || cancelled) return;
       setCities(data.cities ?? []);
@@ -394,39 +378,34 @@ export function ArticleEditorClient({
     slugHistorySupported: true,
   });
 
-  const trimmedNewTagTitle = newTagTitle.trim();
-  const tagSearchResults = trimmedNewTagTitle
-    ? discoveryTags.filter((tag) => tag.title.toLocaleLowerCase("ru").includes(trimmedNewTagTitle.toLocaleLowerCase("ru"))).slice(0, 5)
-    : [];
-  const matchingTag = trimmedNewTagTitle
-    ? discoveryTags.find((tag) => tag.title.toLocaleLowerCase("ru") === trimmedNewTagTitle.toLocaleLowerCase("ru"))
-    : undefined;
-
-  const createTagInline = async () => {
-    if (!trimmedNewTagTitle || matchingTag || creatingTag) return;
-    setCreatingTag(true);
+  const createTag = async (input: string): Promise<boolean> => {
+    const title = input.trim().slice(0, 80);
+    const existing = discoveryTags.find((tag) => tag.title.toLocaleLowerCase("ru") === title.toLocaleLowerCase("ru"));
+    if (existing) {
+      setTagIds((current) => current.includes(existing.id) ? current : [...current, existing.id]);
+      return true;
+    }
     try {
       const response = await fetch("/api/admin/discovery-tags", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: trimmedNewTagTitle }),
+        body: JSON.stringify({ title }),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.id) {
         toast.error(response.status === 409 ? "Такой тег уже есть в справочнике" : result?.error ?? "Не удалось создать тег");
-        return;
+        return false;
       }
       const created = result as { id: string; title: string; description: string | null; isActive: boolean; reviewStatus: "APPROVED" | "PENDING" };
       setDiscoveryTags((current) => [...current, created]);
       setTagIds((current) => current.includes(created.id) ? current : [...current, created.id]);
-      setNewTagTitle("");
       toast.success(created.reviewStatus === "PENDING"
         ? "Тег добавлен в черновик и отправлен на одобрение"
         : "Тег создан и выбран");
+      return true;
     } catch {
       toast.error("Не удалось создать тег");
-    } finally {
-      setCreatingTag(false);
+      return false;
     }
   };
 
@@ -463,7 +442,6 @@ export function ArticleEditorClient({
       setOccasionId,
       setReviewedSeasonStart,
       setSeasonReviewRequested,
-      setEvergreenConfirmed,
       setAdditionalCategoryIds,
       setAdditionalGeographyTargets,
       setTagIds,
@@ -540,27 +518,6 @@ export function ArticleEditorClient({
     return true;
   }, [geoScope, cityId, regionId]);
 
-  const suggestedOccasion = occasions.find((occasion) => occasion.id === seasonSuggestion?.occasionId) ?? null;
-
-  async function requestSeasonSuggestion() {
-    setSeasonSuggesting(true);
-    setSeasonSuggestion(null);
-    try {
-      const response = await fetch("/api/admin/articles/suggest-season", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: title.trim(), text: articlePlainText(content) }),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.suggestion) throw new Error(data?.error ?? "Не удалось получить подсказку");
-      setSeasonSuggestion(data.suggestion);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Не удалось получить подсказку");
-    } finally {
-      setSeasonSuggesting(false);
-    }
-  }
-
   const payload = useMemo(
     () => ({
       title,
@@ -575,7 +532,6 @@ export function ArticleEditorClient({
       categoryId,
       occasionId,
       seasonReviewRequested,
-      evergreenConfirmed: occasionId === null && evergreenConfirmed,
       seasonReviewStartsAt: occasions.find((occasion) => occasion.id === occasionId)?.startsAt ?? null,
       additionalCategoryIds,
       additionalGeographyTargets,
@@ -611,7 +567,6 @@ export function ArticleEditorClient({
       categoryId,
       occasionId,
       seasonReviewRequested,
-      evergreenConfirmed,
       occasions,
       additionalCategoryIds,
       additionalGeographyTargets,
@@ -1078,36 +1033,18 @@ export function ArticleEditorClient({
               </Link>
               .
             </p>
-            {hydrated ? (
-              <Select
-                value={categoryId ?? "__none__"}
-                onValueChange={(v) => {
-                  const next = v === "__none__" ? null : v;
+            <CardSelect
+                id="article-category"
+                doneLabel="Готово"
+                placeholder="Выберите категорию"
+                value={categoryId}
+                onChange={(next) => {
                   setCategoryId(next);
                   if (next) setAdditionalCategoryIds((ids) => ids.filter((id) => id !== next));
                 }}
-              >
-                <SelectTrigger id="article-category" className="w-full">
-                  <SelectValue placeholder="Выберите категорию" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">Не выбрано</SelectItem>
-                  {categories.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <div
-                id="article-category"
-                className="flex h-9 w-full items-center rounded-md border border-input bg-muted/40 px-3 text-sm text-muted-foreground animate-pulse"
-                aria-hidden
-              >
-                …
-              </div>
-            )}
+                options={categories.map((category) => ({ value: category.id, label: category.label }))}
+                allowClear
+              />
           </div>
           <div className="space-y-2">
             <Label htmlFor="article-additional-categories">Дополнительные категории</Label>
@@ -1116,6 +1053,7 @@ export function ArticleEditorClient({
             </p>
             <div id="article-additional-categories">
               <CardMultiSelect
+                doneLabel="Готово"
                 placeholder="Выберите дополнительные категории"
                 values={additionalCategoryIds}
                 maxSelected={2}
@@ -1132,30 +1070,23 @@ export function ArticleEditorClient({
             <p className="text-xs text-muted-foreground">
               Сезонные статьи используют даты повода из админки. После окончания сезона
               они остаются доступны по URL, но опускаются ниже актуальных материалов.
-              Если статья не зависит от сезона, оставьте «Без повода» и включите «Постоянный материал».
+              Если статья не зависит от сезона, оставьте «Без повода».
             </p>
-            {hydrated ? (
-              <Select
-                value={occasionId ?? "__none__"}
-                onValueChange={(value) => {
-                  setOccasionId(value === "__none__" ? null : value);
+            <CardSelect
+                id="article-occasion"
+                doneLabel="Готово"
+                placeholder="Без повода"
+                value={occasionId}
+                onChange={(next) => {
+                  setOccasionId(next);
                   setSeasonReviewRequested(false);
-                  setEvergreenConfirmed(false);
                 }}
-              >
-                <SelectTrigger id="article-occasion" className="w-full">
-                  <SelectValue placeholder="Без повода" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">Без повода</SelectItem>
-                  {occasions.map((occasion) => (
-                    <SelectItem key={occasion.id} value={occasion.id}>
-                      {occasion.label}{!occasion.isActive ? " (неактивен)" : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : <div className="h-9 w-full animate-pulse rounded-md bg-muted/40" aria-hidden />}
+                options={occasions.map((occasion) => ({
+                  value: occasion.id,
+                  label: `${occasion.label}${!occasion.isActive ? " (неактивен)" : ""}`,
+                }))}
+                allowClear
+              />
             {(() => {
               const selected = occasions.find((occasion) => occasion.id === occasionId);
               if (!selected) return null;
@@ -1181,45 +1112,6 @@ export function ArticleEditorClient({
                 </div>
               );
             })()}
-            {occasionId === null && publicationType !== "BREAKING_NEWS" ? (
-              <label className="flex min-h-11 items-start gap-3 rounded-lg border border-gray-200 px-3 py-2.5">
-                <Switch checked={evergreenConfirmed} onCheckedChange={setEvergreenConfirmed} aria-label="Постоянный материал" className="mt-0.5" />
-                <span>
-                  <span className="block text-sm font-semibold text-gray-900">Постоянный материал</span>
-                  <span className="block text-xs text-muted-foreground">Проверено: статья не зависит от сезона. Уходит из списка «Требуют внимания».</span>
-                </span>
-              </label>
-            ) : null}
-            {publicationType !== "BREAKING_NEWS" ? (
-              <Button type="button" size="sm" variant="outline" disabled={seasonSuggesting || title.trim().length < 3} onClick={() => void requestSeasonSuggestion()}>
-                {seasonSuggesting ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
-                Подсказать повод
-              </Button>
-            ) : null}
-            {seasonSuggestion ? (
-              <div className="space-y-2 text-xs text-muted-foreground" role="status">
-                <p>
-                  {ARTICLE_SEASON_KIND_LABELS[seasonSuggestion.kind]}
-                  {suggestedOccasion ? `: ${suggestedOccasion.label}` : ""}
-                  {`, уверенность ${Math.round(seasonSuggestion.confidence * 100)}%. ${seasonSuggestion.reason}`}
-                </p>
-                {suggestedOccasion || seasonSuggestion.kind === "EVERGREEN" ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setOccasionId(suggestedOccasion?.id ?? null);
-                      setEvergreenConfirmed(!suggestedOccasion);
-                      setSeasonReviewRequested(false);
-                      setSeasonSuggestion(null);
-                    }}
-                  >
-                    Применить
-                  </Button>
-                ) : <p>Подходящего повода в календаре нет. Решение за редактором.</p>}
-              </div>
-            ) : null}
           </div>
           <div className="space-y-2">
             <Label htmlFor="article-discovery-tags">Теги</Label>
@@ -1227,48 +1119,13 @@ export function ArticleEditorClient({
               Теги управляют подборками и SEO-страницами, но не зависят от города публикации.
             </p>
             <div className="space-y-2">
-              <Input
-                aria-label="Найти или создать тег"
-                placeholder="Найти или создать тег…"
-                value={newTagTitle}
-                maxLength={80}
-                onChange={(event) => setNewTagTitle(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && trimmedNewTagTitle && !matchingTag) {
-                    event.preventDefault();
-                    void createTagInline();
-                  }
-                }}
-              />
-              {trimmedNewTagTitle ? (
-                <div className="rounded-xl border border-border p-2 space-y-1" aria-label="Результаты поиска тегов">
-                  {tagSearchResults.map((tag) => (
-                    <Button
-                      key={tag.id}
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="w-full justify-start"
-                      onClick={() => {
-                        setTagIds((current) => current.includes(tag.id) ? current : [...current, tag.id]);
-                        setNewTagTitle("");
-                      }}
-                    >
-                      {tag.title}{tag.reviewStatus === "PENDING" ? " (ожидает одобрения)" : ""}
-                    </Button>
-                  ))}
-                  {!matchingTag ? (
-                    <Button type="button" size="sm" variant="outline" disabled={creatingTag} onClick={() => void createTagInline()}>
-                      {creatingTag ? "Создаём…" : `+ Создать «${trimmedNewTagTitle}»`}
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
               <div id="article-discovery-tags">
                 <CardMultiSelect
+                doneLabel="Готово"
                   placeholder="Выберите теги"
                   values={tagIds}
                   onChange={setTagIds}
+                  onCreate={createTag}
                   options={discoveryTags.map((tag) => ({
                     value: tag.id,
                     label: tag.reviewStatus === "PENDING" ? `${tag.title} (ожидает одобрения)` : tag.isActive ? tag.title : `${tag.title} (выключен)`,
@@ -1318,122 +1175,60 @@ export function ArticleEditorClient({
                 Обязательно перед публикацией. Городская статья — в разделе города; региональная и
                 национальная — на /blog/&#123;slug&#125;.
               </p>
-              {hydrated ? (
-                <Select
-                  value={geoScope ?? "__unset__"}
-                  onValueChange={(v) => {
-                    if (v === "__unset__") {
-                      setGeoScope(null);
-                      setCityId(null);
-                      setRegionId(null);
-                      setCityContext("");
-                      return;
-                    }
-                    const scope = v as GeoScope;
-                    setGeoScope(scope);
-                    if (scope === "CITY") {
-                      setRegionId(null);
-                    } else if (scope === "REGION") {
-                      setCityId(null);
-                      setCityContext("");
-                    } else {
-                      setCityId(null);
-                      setRegionId(null);
-                      setCityContext("");
-                    }
-                  }}
-                >
-                  <SelectTrigger id="article-geo-scope" className="w-full">
-                    <SelectValue placeholder="Выберите охват" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__unset__">Не выбрано</SelectItem>
-                    <SelectItem value="CITY">Городская (CITY)</SelectItem>
-                    <SelectItem value="REGION">Региональная (REGION)</SelectItem>
-                    <SelectItem value="COUNTRY">Национальная (COUNTRY)</SelectItem>
-                  </SelectContent>
-                </Select>
-              ) : (
-                <div
+              <CardSelect
                   id="article-geo-scope"
-                  className="flex h-9 w-full items-center rounded-md border border-input bg-muted/40 px-3 text-sm text-muted-foreground animate-pulse"
-                  aria-hidden
-                >
-                  …
-                </div>
-              )}
+                  title="Охват"
+                  placeholder="Выберите охват"
+                  doneLabel="Готово"
+                  value={geoScope}
+                  onChange={(next) => {
+                    const scope = next as GeoScope | null;
+                    setGeoScope(scope);
+                    if (scope !== "CITY") {
+                      setCityId(null);
+                      setCityContext("");
+                    }
+                    if (scope !== "REGION") setRegionId(null);
+                  }}
+                  options={[
+                    { value: "CITY", label: "Городская (CITY)" },
+                    { value: "REGION", label: "Региональная (REGION)" },
+                    { value: "COUNTRY", label: "Национальная (COUNTRY)" },
+                  ]}
+                  allowClear
+                />
             </div>
             {geoScope === "CITY" ? (
               <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="article-city">Город</Label>
-                {hydrated ? (
-                  <Select
-                    value={cityId ?? "__none__"}
-                    onValueChange={(v) => {
-                      if (v === "__none__") {
-                        setCityId(null);
-                        setCityContext("");
-                        return;
-                      }
-                      const city = cities.find((c) => c.id === v);
-                      setCityId(v);
-                      setCityContext(city?.slug ?? "");
-                    }}
-                  >
-                    <SelectTrigger id="article-city" className="w-full">
-                      <SelectValue placeholder="Выберите город" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">Не выбран</SelectItem>
-                      {cities.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <div
+                <CardSelect
                     id="article-city"
-                    className="flex h-9 w-full items-center rounded-md border border-input bg-muted/40 px-3 text-sm text-muted-foreground animate-pulse"
-                    aria-hidden
-                  >
-                    …
-                  </div>
-                )}
+                    title="Город"
+                    placeholder="Выберите город"
+                    doneLabel="Готово"
+                    value={cityId}
+                    onChange={(next) => {
+                      setCityId(next);
+                      setCityContext(cities.find((c) => c.id === next)?.slug ?? "");
+                    }}
+                    options={cities.map((c) => ({ value: c.id, label: c.name }))}
+                    allowClear
+                  />
               </div>
             ) : null}
             {geoScope === "REGION" ? (
               <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="article-region">Область</Label>
-                {hydrated ? (
-                  <Select
-                    value={regionId ?? "__none__"}
-                    onValueChange={(v) => {
-                      setRegionId(v === "__none__" ? null : v);
-                    }}
-                  >
-                    <SelectTrigger id="article-region" className="w-full">
-                      <SelectValue placeholder="Выберите область" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">Не выбрана</SelectItem>
-                      {regions.map((r) => (
-                        <SelectItem key={r.id} value={r.id}>
-                          {r.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <div
+                <CardSelect
                     id="article-region"
-                    className="flex h-9 w-full items-center rounded-md border border-input bg-muted/40 px-3 text-sm text-muted-foreground animate-pulse"
-                    aria-hidden
-                  >
-                    …
-                  </div>
-                )}
+                    title="Область"
+                    placeholder="Выберите область"
+                    doneLabel="Готово"
+                    value={regionId}
+                    onChange={setRegionId}
+                    options={regions.map((r) => ({ value: r.id, label: r.name }))}
+                    allowClear
+                  />
               </div>
             ) : null}
             {geoScopeError ? (
@@ -1447,6 +1242,7 @@ export function ArticleEditorClient({
             </p>
             <div id="article-additional-geography">
               <CardMultiSelect
+                doneLabel="Готово"
                 placeholder="Выберите города и регионы"
                 values={additionalGeographyTargets.map(geographyTargetKey)}
                 onChange={(values) => setAdditionalGeographyTargets(values.map((value) => {
@@ -1502,15 +1298,8 @@ export function ArticleEditorClient({
 
           {publicationType === "BREAKING_NEWS" ? (
             <div className="space-y-2">
-              <Label htmlFor="article-expires-at">Актуально до</Label>
-              <Input
-                id="article-expires-at"
-                type="datetime-local"
-                required
-                value={expiresAtLocal}
-                onChange={(e) => setExpiresAtLocal(e.target.value)}
-                className="sm:max-w-xs"
-              />
+              <Label>Актуально до</Label>
+              <DateTimeField aria-label="Актуально до" value={expiresAtLocal} onChange={setExpiresAtLocal} />
               <p className="text-xs text-muted-foreground">
                 Обязательно. После этой даты новость исчезает из блоков и ленты журнала (страница остаётся по прежнему адресу).
               </p>
@@ -1530,14 +1319,14 @@ export function ArticleEditorClient({
             <label className="flex min-h-11 items-start gap-3 rounded-lg border border-gray-200 px-3 py-2.5">
               <Switch checked={featured} onCheckedChange={setFeatured} aria-label="Главное" className="mt-0.5" />
               <span>
-                <span className="block text-sm font-semibold text-gray-900">Главное</span>
+                <span className="block text-sm font-medium text-gray-900">Главное</span>
                 <span className="block text-xs text-muted-foreground">Кандидат в большую карточку «★ Главное» — показывается самый свежий.</span>
               </span>
             </label>
             <label className="flex min-h-11 items-start gap-3 rounded-lg border border-gray-200 px-3 py-2.5">
               <Switch checked={pinned} onCheckedChange={setPinned} aria-label="Закрепить" className="mt-0.5" />
               <span>
-                <span className="block text-sm font-semibold text-gray-900">Закрепить</span>
+                <span className="block text-sm font-medium text-gray-900">Закрепить</span>
                 <span className="block text-xs text-muted-foreground">В начале ленты «Свежие материалы».</span>
               </span>
             </label>
@@ -1558,12 +1347,13 @@ export function ArticleEditorClient({
             authorUserId={authorUserId}
             articleId={hasPersistedId ? initial.id : null}
             articleMediaSource={articleMediaSource}
+            occasions={occasions}
+            citySlug={geoScope === "CITY" ? cities.find((city) => city.id === cityId)?.slug ?? null : null}
           />
         </CardContent>
       </Card>
 
       <SeoPanel
-        entityKey={initial.id}
         seoTitle={seoTitle}
         seoDescription={seoDescription}
         canonicalUrl={seoCanonicalUrl}
@@ -1578,7 +1368,18 @@ export function ArticleEditorClient({
         onSeoDescriptionChange={setSeoDescription}
         onCanonicalUrlChange={setSeoCanonicalUrl}
         onNoindexChange={setNoindex}
-      />
+      >
+        <ArticleSeoScore
+          title={seoTitle.trim() || (title.trim() ? `${title.trim()} — mamaGo` : "")}
+          description={seoDescription.trim() || derivedExcerpt}
+          hasCover={Boolean(coverImageId.trim())}
+          coverCaption={coverCaption}
+          hasCategory={Boolean(categoryId)}
+          tagCount={tagIds.length}
+          slug={slug}
+          blocks={content.blocks}
+        />
+      </SeoPanel>
 
       {/* Публикация */}
       <PublicationPanel

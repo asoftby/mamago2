@@ -57,7 +57,6 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
       pinned: true,
       occasion: { select: { name: true, type: true, isActive: true, startsAt: true, endsAt: true } },
       seasonReviewedForStart: true,
-      evergreenConfirmedAt: true,
       linkedItems: { select: { kind: true, activityId: true, offerId: true, linkedArticleId: true } },
     },
   });
@@ -150,6 +149,13 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
       }),
     ]]));
   const referenceLookup = await loadReferenceLookup([...referencesById.values()].flat(), now);
+  const coverIds = [...coverImageIdById.values()].filter((id): id is string => Boolean(id));
+  const coverUrlById = new Map(
+    (coverIds.length
+      ? await prisma.mediaAsset.findMany({ where: { id: { in: coverIds } }, select: { id: true, publicUrl: true } })
+      : []
+    ).map((asset) => [asset.id, asset.publicUrl]),
+  );
   return rows.map((r) => {
     const content = parseArticleContentJson(r.contentJson);
     const manual = manualAuthorById.get(r.id)?.trim();
@@ -184,6 +190,7 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
       views: viewsById.get(r.id) ?? 0,
       updatedAt: r.updatedAt.toISOString(),
       hasCover: !!(coverId && String(coverId).trim()),
+      coverUrl: coverId ? (coverUrlById.get(coverId) ?? null) : null,
       hasSlug: !!(r.slug && r.slug.trim()),
       hasBlocks: content.blocks.length > 0,
       missingJournalCategory: !isBreakingNews && !r.categoryId,

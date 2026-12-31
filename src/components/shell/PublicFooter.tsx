@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Copyright } from "lucide-react";
+import { Copyright } from "@/components/icons/solar";
 import { CookieSettingsFooterLink } from "@/components/shell/CookieSettingsFooterLink";
 import { FooterLogoLink } from "@/components/shell/FooterLogoLink";
 import { FooterSocialLinks } from "@/components/shell/FooterSocialLinks";
@@ -43,7 +43,8 @@ type PublicFooterProps = {
 };
 
 export function PublicFooter({ legalLinks = [], withStickyCtaClearance = false, withPlanStickyClearance = false }: PublicFooterProps) {
-  const currentYear = new Date().getFullYear();
+  // Редизайн выходит с 2027 годом, дальше год сменяется сам.
+  const currentYear = Math.max(2027, new Date().getFullYear());
 
   return (
     <footer className="border-t bg-[#F6F2EA]">
@@ -54,8 +55,9 @@ export function PublicFooter({ legalLinks = [], withStickyCtaClearance = false, 
             ? PLAN_STICKY_FOOTER_PAD
             : withStickyCtaClearance
               ? cn(STICKY_CTA_FOOTER_PAD, "lg:pb-16")
-              // Пока видна beta-плашка, футер оставляет под неё место: иначе она накрывает нижние строки.
-              : "pb-4 max-md:[body:has([data-beta-tip])_&]:pb-[72px] md:pb-[105px]",
+              // В конце страницы нижний бар спрятан и beta-плашка стоит на его месте, поэтому под неё
+              // хватает 12px: зазор до копирайта выходит таким же, как от копирайта до соцсетей.
+              : "pb-4 max-md:[body:has([data-beta-tip])_&]:pb-3 md:pb-[105px]",
         )}
       >
         <nav aria-label="Футер" className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-12">

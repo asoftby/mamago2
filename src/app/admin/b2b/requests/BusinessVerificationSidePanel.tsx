@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { adminPath } from "@/lib/routing/surface";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 import { BusinessVisibilityControl } from "@/components/admin/business/BusinessVisibilityControl";
 import { normalizeBusinessVisibilityStatus } from "@/lib/business/businessStatusModel";
 import { BusinessDangerZonePlaceholder } from "@/components/admin/business/BusinessDangerZonePlaceholder";

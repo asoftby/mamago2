@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Send, ArrowRight, Bot, Bell } from "lucide-react";
+import { Send, ArrowRight, Bot, Bell } from "@/components/icons/solar";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

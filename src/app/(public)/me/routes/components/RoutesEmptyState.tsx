@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MapPin, Plus, Route } from "lucide-react";
+import { MapPin, Plus, Route } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 
 type EmptyVariant = "INITIAL" | "DRAFT" | "PUBLISHED";

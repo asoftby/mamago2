@@ -8,7 +8,7 @@ import { BoostLauncher } from "@/components/business/promotion/BoostLauncher";
 import { PublicationBoostActiveButton } from "@/components/business/shared/PublicationBoostActiveUi";
 import { BOOST_PILL } from "@/components/business/dashboard/dashboardPill";
 
-const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]";
+const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]";
 /** Невидимый слой на всю строку: нажатие открывает главное, кнопки лежат выше него. */
 const COVER = `absolute inset-0 ${FOCUS}`;
 const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" };
@@ -19,7 +19,7 @@ export type PublicationRowStatus = { label: string; tone: keyof typeof TONE };
 /** «Активно · 28 декабря» — одинаково в строке и в шапке окна действий. */
 export function PublicationStatusLine({ status, meta }: { status: PublicationRowStatus; meta?: string | null }) {
   return (
-    <span className="block truncate text-[13px] text-[#6F675F]">
+    <span className="block truncate text-sm text-[#6F675F]">
       <span className={`font-medium ${TONE[status.tone]}`}>{status.label}</span>
       {meta ? ` · ${meta}` : null}
     </span>
@@ -64,7 +64,7 @@ export function PublicationRow({
           )}
         </span>
         <span className="min-w-0 flex-1">
-          <span className={`block truncate text-[16px] font-semibold text-[#141210] ${menu ? "pr-11" : ""}`}>{title}</span>
+          <span className={`block truncate text-base font-semibold text-[#141210] ${menu ? "pr-11" : ""}`}>{title}</span>
           <PublicationStatusLine status={status} meta={meta} />
         </span>
         </span>
@@ -100,11 +100,11 @@ export type PublicationMenuItem = { label: string; icon: ComponentType<SVGProps<
 /** Редкие действия строки: окно снизу. */
 export function PublicationMenu({ title, subtitle, items }: { title: string; subtitle?: ReactNode; items: PublicationMenuItem[] }) {
   const [open, setOpen] = useState(false);
-  const item = `flex h-14 w-full items-center gap-3 rounded-2xl px-4 text-left text-[16px] font-semibold disabled:opacity-50 ${FOCUS}`;
+  const item = `flex h-14 w-full items-center gap-3 rounded-2xl px-4 text-left text-base font-semibold disabled:opacity-50 ${FOCUS}`;
   return (
     <>
       <button type="button" aria-label={`Действия: ${title}`} onClick={() => setOpen(true)}
-        className={`absolute right-0 top-1.5 z-10 flex h-11 w-11 items-center justify-center rounded-full text-[22px] leading-none text-[#6F675F] ${FOCUS}`}>
+        className={`absolute right-0 top-1.5 z-10 flex h-11 w-11 items-center justify-center rounded-full t-page leading-none text-[#6F675F] ${FOCUS}`}>
         ⋯
       </button>
       <ResponsiveOverlay open={open} onOpenChange={setOpen} a11yTitle={title} title={title} subtitle={subtitle} heightMode="content">

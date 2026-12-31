@@ -26,12 +26,12 @@ export function DashboardBookings({ items, newCount, href }: { items: DashboardB
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="dashboard-bookings" className="t-section text-[#141210]">
           Записи{" "}
-          {newCount > 0 ? <small className="text-[13px] font-semibold text-[#0369A1]">новых: {newCount}</small> : null}
+          {newCount > 0 ? <small className="text-sm font-semibold text-[#0369A1]">новых: {newCount}</small> : null}
         </h2>
-        <Link href={href} className="shrink-0 py-2 text-[15px] font-semibold text-[#0369A1]">Все</Link>
+        <Link href={href} className="shrink-0 py-2 text-sm font-semibold text-[#0369A1]">Все</Link>
       </div>
       {items.length === 0 ? (
-        <p className="py-2 text-[15px] text-[#6F675F]">Пока нет записей</p>
+        <p className="py-2 text-sm text-[#6F675F]">Пока нет записей</p>
       ) : (
         <ul className="space-y-2">
           {items.map((item) => {
@@ -44,11 +44,11 @@ export function DashboardBookings({ items, newCount, href }: { items: DashboardB
                   className={`block rounded-[20px] px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] ${isNew ? "bg-[#E0F2FE]" : "bg-[#F6F1E9]"}`}
                 >
                   <span className="flex items-center justify-between gap-3">
-                    <span className="truncate text-[16px] font-semibold text-[#141210]">{item.customerName || "Клиент"}</span>
-                    <span className={`shrink-0 text-[13px] font-medium ${isNew ? "text-[#0369A1]" : "text-[#6F675F]"}`}>{STATUS[item.status] ?? item.status}</span>
+                    <span className="truncate text-base font-semibold text-[#141210]">{item.customerName || "Клиент"}</span>
+                    <span className={`shrink-0 text-sm font-medium ${isNew ? "text-[#0369A1]" : "text-[#6F675F]"}`}>{STATUS[item.status] ?? item.status}</span>
                   </span>
-                  {item.title ? <span className="block truncate text-[14px] text-[#141210]">{item.title}</span> : null}
-                  {item.date ? <span className="block text-[13px] text-[#6F675F]">{day(item.date)}{item.time ? `, ${item.time}` : ""}</span> : null}
+                  {item.title ? <span className="block truncate text-sm text-[#141210]">{item.title}</span> : null}
+                  {item.date ? <span className="block text-sm text-[#6F675F]">{day(item.date)}{item.time ? `, ${item.time}` : ""}</span> : null}
                 </Link>
               </li>
             );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, RefObject, useEffect, useMemo, useState } from "react";
-import { MapPin, Calendar, Users, X } from "lucide-react";
+import { MapPin, Calendar, Users, X } from "@/components/icons/solar";
 import Image from "next/image";
 import { useCity } from "@/contexts/CityContext";
 import { usePathname } from "next/navigation";

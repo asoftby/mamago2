@@ -71,7 +71,7 @@ export function WelcomeBindingPanel({ scenario = "WELCOME_EMAIL" }: { scenario?:
     ? [binding.active, ...binding.versions] : binding?.versions ?? [];
 
   return (
-    <section className="mx-auto mb-6 w-full max-w-7xl px-4" aria-labelledby={`${scenario}-binding-heading`}>
+    <section className="mx-auto mb-6 w-full max-w-7xl px-4 sm:px-6" aria-labelledby={`${scenario}-binding-heading`}>
       <div className="space-y-4 rounded-lg border p-4">
         <h2 id={`${scenario}-binding-heading`} className="t-section">{definition.title}</h2>
         <p className="text-sm text-muted-foreground">Публикация создаёт неизменяемую версию. Только явная активация переключает отправку.</p>

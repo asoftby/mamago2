@@ -1,20 +1,15 @@
 "use client";
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, Images, Info, Lightbulb, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Images, Plus, Trash2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { CALLOUT_VARIANT_CONFIG } from "@/components/article/blocks/ArticleCalloutBlock";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { ArticleBlockRichEditor } from "@/components/admin/articles/ArticleBlockRichEditor";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { ChoiceSelect } from "@/components/ui/card-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   DEFAULT_ARTICLE_PLACE_SECTIONS,
@@ -27,32 +22,31 @@ import {
 } from "@/lib/publications/articleMvp";
 import { parseArticleEmbed } from "@/lib/article/articleEmbedSanitize";
 import { ArticleEmbedBlock } from "@/components/article/blocks/ArticleEmbedBlock";
-import { ArticleCalloutBlock } from "@/components/article/blocks/ArticleCalloutBlock";
 import { ArticleEditorCoverField } from "@/components/admin/articles/ArticleEditorCoverField";
 import { ActivityCardEntityPicker } from "@/components/admin/articles/ActivityCardEntityPicker";
 import { ArticleEditorGalleryField } from "@/components/admin/articles/ArticleEditorGalleryField";
 import type { useArticleMediaSource } from "@/components/admin/articles/useArticleMediaSource";
-import { useHydrated } from "@/hooks/use-hydrated";
 import { cn } from "@/lib/utils";
 import { ArticleContactsBlockEditor, ArticleInfoBlockEditor, ArticleOpeningHoursBlockEditor, ArticlePriceBlockEditor } from "./ArticleStructuredInfoBlockEditors";
+import { ArticleDynamicAfishaEditor } from "./ArticleDynamicAfishaEditor";
 import { ArticleStructuredBlockSubjectEditor } from "./ArticleStructuredBlockSubjectEditor";
 import { convertImageBlockToGallery, mergeImageBlocksIntoGallery } from "./ArticleBlocksMvpEditorHelpers";
 
 const BLOCK_LABEL: Record<ArticleBlockMvp["type"], string> = {
-  intro: "Лид",
+  intro: "Вступление",
   text: "Текст",
   quote: "Цитата",
   callout: "Акцент",
   heading: "Заголовок",
   image: "Изображение",
   gallery: "Галерея",
-  activityCard: "Карточка сущности",
+  activityCard: "Карточка",
   dynamicAfisha: "Динамическая афиша",
   embed: "Вставка",
   contacts: "Контакты",
   price: "Стоимость",
   openingHours: "Режим работы",
-  info: "Полезная информация",
+  info: "Контакты и цены",
 };
 
 const PICKER_ITEMS: { type: ArticleBlockMvp["type"]; label: string; introOnly?: boolean }[] = [
@@ -63,10 +57,10 @@ const PICKER_ITEMS: { type: ArticleBlockMvp["type"]; label: string; introOnly?: 
   { type: "callout", label: "Акцент" },
   { type: "image", label: "Изображение" },
   { type: "gallery", label: "Галерея" },
-  { type: "activityCard", label: "Карточка активности" },
+  { type: "activityCard", label: "Карточка" },
   { type: "dynamicAfisha", label: "Динамическая афиша" },
   { type: "embed", label: "Вставка" },
-  { type: "info", label: "Полезная информация" },
+  { type: "info", label: "Контакты и цены" },
 ];
 
 const PLACE_SECTION_LABELS: Array<[keyof ArticlePlaceSections, string]> = [
@@ -76,8 +70,6 @@ const PLACE_SECTION_LABELS: Array<[keyof ArticlePlaceSections, string]> = [
   ["contacts", "Контакты"],
   ["openingHours", "Режим работы"],
   ["price", "Стоимость"],
-  ["events", "События"],
-  ["offers", "Предложения"],
   ["cta", "Кнопка перехода"],
 ];
 
@@ -85,20 +77,6 @@ function isStructuredInfoBlock(
   block: ArticleBlockMvp,
 ): block is Extract<ArticleBlockMvp, { type: "contacts" | "price" | "openingHours" | "info" }> {
   return block.type === "contacts" || block.type === "price" || block.type === "openingHours" || block.type === "info";
-}
-
-function SelectSkeleton({ className }: { className?: string }) {
-  return (
-    <div
-      className={cn(
-        "flex h-9 items-center rounded-md border border-input bg-muted/40 px-3 text-sm text-muted-foreground animate-pulse",
-        className,
-      )}
-      aria-hidden
-    >
-      …
-    </div>
-  );
 }
 
 function BlockTypePicker({
@@ -165,45 +143,30 @@ function EmbedBlockEditor({
   onChangeCaption: (v: string) => void;
 }) {
   const resolved = useMemo(() => parseArticleEmbed(embedHtml), [embedHtml]);
+  const result = !embedHtml.trim()
+    ? "YouTube и Instagram показываются прямо в статье."
+    : !resolved
+      ? "Это не похоже на ссылку."
+      : resolved.provider === "youtube"
+        ? "Видео YouTube"
+        : resolved.provider === "instagram"
+          ? "Публикация Instagram"
+          : "Будет обычная ссылка «Открыть материал».";
   return (
     <div className="space-y-3">
       <div className="space-y-1">
-        <Label htmlFor="embed-code">Код вставки</Label>
-        <Textarea
-          id="embed-code"
-          rows={5}
-          placeholder="Ссылка YouTube / Instagram или код iframe"
-          value={embedHtml}
-          onChange={(e) => onChangeEmbedHtml(e.target.value)}
-          className="font-mono text-xs"
-        />
-        <p className="text-xs text-muted-foreground">Вставьте ссылку YouTube / Instagram либо старый код встраивания</p>
+        <Label htmlFor="embed-code">Ссылка</Label>
+        <Input id="embed-code" inputMode="url" placeholder="youtube.com/… или instagram.com/…" value={embedHtml} onChange={(e) => onChangeEmbedHtml(e.target.value)} />
+        <p className={embedHtml.trim() && !resolved ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{result}</p>
       </div>
+      {resolved && resolved.provider !== "external" ? <ArticleEmbedBlock value={embedHtml} compact /> : null}
       <div className="space-y-1">
         <Label htmlFor="embed-caption">Подпись</Label>
-        <Input id="embed-caption" placeholder="Опционально" value={caption} onChange={(e) => onChangeCaption(e.target.value)} />
-      </div>
-      <div className="rounded-lg border border-border/70 bg-muted/25 p-3 text-xs">
-        {resolved ? (
-          <>
-            <p className="text-muted-foreground mb-2">Предпросмотр</p>
-            <ArticleEmbedBlock value={embedHtml} caption={caption} compact />
-          </>
-        ) : embedHtml.trim() ? (
-          <p className="text-amber-800">Не удалось распознать значение. Используйте безопасную http/https-ссылку или поддерживаемую вставку.</p>
-        ) : (
-          <p className="text-muted-foreground">Предпросмотр появится после вставки кода — на сайте и в черновике используется тот же безопасный рендер.</p>
-        )}
+        <Input id="embed-caption" placeholder="Необязательно" value={caption} onChange={(e) => onChangeCaption(e.target.value)} />
       </div>
     </div>
   );
 }
-
-const CALLOUT_VARIANTS: { value: ArticleCalloutVariant; label: string; Icon: typeof Lightbulb }[] = [
-  { value: "tip", label: "Совет", Icon: Lightbulb },
-  { value: "warning", label: "Внимание", Icon: AlertTriangle },
-  { value: "info", label: "Информация", Icon: Info },
-];
 
 function CalloutBlockEditor({
   variant,
@@ -222,20 +185,23 @@ function CalloutBlockEditor({
 }) {
   return (
     <div className="space-y-3">
-      <div className="inline-flex rounded-md border border-input p-0.5 gap-0.5">
-        {CALLOUT_VARIANTS.map(({ value, label, Icon }) => (
+      <div role="group" aria-label="Тип акцента" className="flex flex-col gap-2">
+        {Object.entries(CALLOUT_VARIANT_CONFIG).map(([key, { Icon, label, classes, iconClasses }]) => (
           <button
-            key={value}
+            key={key}
             type="button"
-            onClick={() => onChangeVariant(value)}
-            aria-pressed={variant === value}
+            onClick={() => onChangeVariant(key as ArticleCalloutVariant)}
+            aria-pressed={variant === key}
             className={cn(
-              "flex items-center gap-1.5 rounded-[calc(var(--radius-md)-2px)] px-3 py-1.5 text-sm transition-colors",
-              variant === value ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+              "flex h-12 w-full cursor-pointer touch-manipulation items-center gap-3 rounded-2xl border-2 px-4 outline-none focus-visible:ring-2 focus-visible:ring-brand",
+              classes,
+              iconClasses,
+              variant === key ? "border-current" : "border-transparent",
             )}
           >
-            <Icon className="h-3.5 w-3.5" />
-            {label}
+            <Icon className="h-5 w-5 shrink-0" aria-hidden />
+            <span className="flex-1 text-left text-[16px] font-semibold text-foreground">{label}</span>
+            {variant === key ? <Check className="h-5 w-5 shrink-0" aria-hidden /> : null}
           </button>
         ))}
       </div>
@@ -244,10 +210,6 @@ function CalloutBlockEditor({
         <Input id="callout-title" placeholder="Опционально" value={title ?? ""} onChange={(e) => onChangeTitle(e.target.value)} />
       </div>
       <ArticleBlockRichEditor variant="text" value={text} onChange={onChangeText} placeholder="Текст акцента" minHeightClass="min-h-[100px]" />
-      <div className="rounded-lg border border-border/70 bg-muted/25 p-3">
-        <p className="text-xs text-muted-foreground mb-2">Предпросмотр</p>
-        <ArticleCalloutBlock variant={variant} title={title} text={text} />
-      </div>
     </div>
   );
 }
@@ -258,14 +220,19 @@ export function ArticleBlocksMvpEditor({
   authorUserId,
   articleId,
   articleMediaSource,
+  occasions = [],
+  citySlug = null,
 }: {
   blocks: ArticleBlockMvp[];
   onChange: (next: ArticleBlockMvp[]) => void;
   authorUserId?: string | null;
   articleId?: string | null;
   articleMediaSource?: ReturnType<typeof useArticleMediaSource>;
+  /** Поводы для блока «Динамическая афиша». */
+  occasions?: ReadonlyArray<{ slug: string; label: string; isActive: boolean }>;
+  /** Город публикации — для подсчёта событий в афише. */
+  citySlug?: string | null;
 }) {
-  const hydrated = useHydrated();
   const hasIntro = useMemo(() => blocks.some((b) => b.type === "intro"), [blocks]);
   const availableSubjects = useMemo(() => {
     const byId = new Map<string, ArticleSubject>();
@@ -337,7 +304,7 @@ export function ArticleBlocksMvpEditor({
   const renderBlockBody = (block: ArticleBlockMvp, i: number) => (
     <>
       {block.type === "intro" && (
-        <ArticleBlockRichEditor key={`${block.id}-intro`} variant="intro" value={block.text} onChange={(html) => updateAt(i, { ...block, text: html })} placeholder="Краткий лид для превью и начала статьи" minHeightClass="min-h-[120px]" />
+        <ArticleBlockRichEditor key={`${block.id}-intro`} variant="intro" value={block.text} onChange={(html) => updateAt(i, { ...block, text: html })} placeholder="Краткое вступление для превью и начала статьи" minHeightClass="min-h-[120px]" />
       )}
       {block.type === "text" && (
         <ArticleBlockRichEditor key={`${block.id}-text`} variant="text" value={block.text} onChange={(html) => updateAt(i, { ...block, text: html })} placeholder="Текст абзаца" minHeightClass="min-h-[200px]" />
@@ -353,7 +320,7 @@ export function ArticleBlocksMvpEditor({
             minHeightClass="min-h-[120px]"
             onToggleQuote={() => updateAt(i, { id: block.id, type: "text", text: block.text })}
           />
-          <div className="flex gap-2">
+          <div className="grid gap-2 sm:grid-cols-2">
             <Input placeholder="Автор (опционально)" value={block.attribution ?? ""} onChange={(e) => updateAt(i, { ...block, attribution: e.target.value || undefined })} />
             <Input placeholder="Роль / должность" value={block.authorRole ?? ""} onChange={(e) => updateAt(i, { ...block, authorRole: e.target.value || undefined })} />
           </div>
@@ -372,13 +339,9 @@ export function ArticleBlocksMvpEditor({
       {block.type === "heading" && (
         <div className="space-y-2">
           <div className="space-y-1 max-w-[200px]">
-            <Label className="text-xs text-muted-foreground">Уровень</Label>
-            {hydrated ? (
-              <Select value={String(block.level)} onValueChange={(v) => updateAt(i, { ...block, level: Number(v) === 3 ? 3 : 2 })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="2">H2</SelectItem><SelectItem value="3">H3</SelectItem></SelectContent>
-              </Select>
-            ) : <SelectSkeleton className="w-full" />}
+            <Label>Уровень</Label>
+            <ChoiceSelect title="Уровень" value={String(block.level)} onChange={(v) => updateAt(i, { ...block, level: Number(v) === 3 ? 3 : 2 })}
+                options={[{ value: "2", label: "H2" }, { value: "3", label: "H3" }]} />
           </div>
           <Input placeholder="Текст заголовка" value={block.text} onChange={(e) => updateAt(i, { ...block, text: e.target.value })} />
         </div>
@@ -416,71 +379,44 @@ export function ArticleBlocksMvpEditor({
           <ActivityCardEntityPicker
             entityType={block.entityType}
             entityId={block.entityId}
-            onChangeType={(t) => updateAt(i, { ...block, entityType: t, entityId: "", placeSections: t === "PLACE" ? { ...DEFAULT_ARTICLE_PLACE_SECTIONS } : undefined })}
-            onChangeId={(id) => updateAt(i, { ...block, entityId: id })}
+            onChange={(t, id) => updateAt(i, {
+              ...block,
+              entityType: t,
+              entityId: id,
+              // Настройки разделов есть только у места; при замене места они сохраняются.
+              placeSections: t === "PLACE" ? block.placeSections ?? { ...DEFAULT_ARTICLE_PLACE_SECTIONS } : undefined,
+            })}
           />
-          {block.entityType === "PLACE" ? (
-            <fieldset className="rounded-lg border border-border/60 p-3">
-              <legend className="px-1 text-sm font-medium">Показывать в карточке места</legend>
-              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {block.entityType === "PLACE" && block.entityId ? (
+            <details className="rounded-xl border border-border/60 px-4">
+              <summary className="flex min-h-12 cursor-pointer items-center text-sm font-medium">Что показывать</summary>
+              <div className="grid gap-1 pb-3 sm:grid-cols-2 sm:gap-x-6">
                 {PLACE_SECTION_LABELS.map(([key, label]) => {
                   const sections = block.placeSections ?? DEFAULT_ARTICLE_PLACE_SECTIONS;
-                  const unavailable = key === "events" || key === "offers";
                   return (
-                    <label key={key} className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
+                    <label key={key} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm">
+                      <span>{label}</span>
+                      <Switch
+                        aria-label={label}
                         checked={sections[key]}
-                        disabled={unavailable}
-                        onChange={(event) => updateAt(i, { ...block, placeSections: { ...sections, [key]: event.target.checked } })}
+                        onCheckedChange={(checked) => updateAt(i, { ...block, placeSections: { ...sections, [key]: checked === true } })}
                       />
-                      <span>{label}{unavailable ? " (скоро)" : ""}</span>
                     </label>
                   );
                 })}
               </div>
-            </fieldset>
+            </details>
           ) : null}
         </>
       )}
       {block.type === "dynamicAfisha" && (
-        <div className="space-y-3">
-          <div className="space-y-2">
-            <Label htmlFor={`dynamic-afisha-period-${block.id}`}>Период</Label>
-            {hydrated ? (
-              <Select
-                value={block.period ?? "ALL"}
-                onValueChange={(value) => updateAt(i, {
-                  ...block,
-                  period: value === "WEEK" || value === "WEEKEND" ? value : "ALL",
-                })}
-              >
-                <SelectTrigger id={`dynamic-afisha-period-${block.id}`}><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">Все актуальные события</SelectItem>
-                  <SelectItem value="WEEK">На этой неделе</SelectItem>
-                  <SelectItem value="WEEKEND">На выходных</SelectItem>
-                </SelectContent>
-              </Select>
-            ) : <SelectSkeleton className="w-full" />}
-          </div>
-          <Label htmlFor={`dynamic-afisha-occasion-${block.id}`}>Повод из «Куда пойти» (необязательно)</Label>
-          <Input
-            id={`dynamic-afisha-occasion-${block.id}`}
-            placeholder="Например: new-year"
-            value={block.occasionSlug ?? ""}
-            onChange={(event) => updateAt(i, {
-              ...block,
-              occasionSlug: event.target.value.trim().toLowerCase() || undefined,
-            })}
-          />
-          <p className="text-xs text-muted-foreground">
-            Город берётся из публикации. Период обновляется автоматически по времени Минска.
-            Выдача, Boost и ранжирование наследуются из «Куда пойти».
-            Вне периода активности повода показывается пустая выдача.
-            События вручную не выбираются.
-          </p>
-        </div>
+        <ArticleDynamicAfishaEditor
+          period={block.period ?? "ALL"}
+          occasionSlug={block.occasionSlug}
+          occasions={occasions}
+          citySlug={citySlug}
+          onChange={(next) => updateAt(i, { ...block, ...next })}
+        />
       )}
       {block.type === "embed" && (
         <EmbedBlockEditor
@@ -529,8 +465,8 @@ export function ArticleBlocksMvpEditor({
           {blocks.map((block, i) => (
             <div key={block.id}>
               <Card className={cn("border-border/60 shadow-none transition-colors", block.type === "intro" && "border-primary/25 bg-primary/[0.03]")}>
-                <div className="flex min-w-0 flex-row items-center gap-2 border-b border-border/50 px-2 py-2 sm:px-4">
-                  <span className={cn("min-w-0 flex-1 truncate text-xs font-medium tracking-tight", block.type === "intro" ? "text-primary" : "text-muted-foreground")}>
+                <div className="flex min-w-0 flex-row items-center gap-2 border-b border-border/50 py-2 pl-6 pr-2 sm:pr-4">
+                  <span className={cn("min-w-0 flex-1 truncate text-sm font-medium tracking-tight", block.type === "intro" ? "text-primary" : "text-muted-foreground")}>
                     {BLOCK_LABEL[block.type]}
                     {block.type === "intro" ? <span className="ml-1.5 hidden font-normal text-muted-foreground sm:inline">· начало статьи</span> : null}
                   </span>

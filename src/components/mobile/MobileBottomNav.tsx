@@ -1,5 +1,6 @@
 "use client";
 
+import { dispatchOpenPublicSearch } from "@/lib/search/openPublicSearchEvent";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -17,8 +18,8 @@ const TAB = cn(BOTTOM_TAB, "focus-visible:ring-[#EF8759]");
 const ACTIVE = "text-[#A84A22]";
 const ICON = BOTTOM_ICON;
 
-/** The only bottom bar below `lg`: Главная · Найти · Мой план · Профиль. */
-export function MobileBottomNav() {
+/** The only bottom bar below `lg`: Главная · Поиск · Мой план · Профиль. */
+export function MobileBottomNav({ hidden }: { hidden: boolean }) {
   const pathname = usePathname() ?? "";
   const { citySlug } = useCity();
   const { today, next, text, dot, label } = usePlanEntry();
@@ -28,7 +29,6 @@ export function MobileBottomNav() {
   const covers = today.filter((e) => e.cover && !broken.includes(e.cover)).slice(0, 3);
   const signedIn = !!useFamilyPersona()?.menuUser;
   const isHome = isCityHubPath(pathname);
-  const isSearch = pathname === `/${citySlug}/search`;
   /** «Мой план · Идеи · Записи» — один раздел. */
   const isPlan = /^\/me\/(plan|day|ideas|bookings)/.test(pathname);
   const isProfile = pathname === "/me" || (pathname.startsWith("/me/") && !isPlan);
@@ -36,16 +36,17 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Основные разделы"
-      className={BOTTOM_BAR}
+      inert={hidden}
+      className={cn(BOTTOM_BAR, "transition-transform duration-[220ms] ease-out motion-reduce:transition-none", hidden && "translate-y-full")}
     >
       <Link href={`/${citySlug}`} aria-current={isHome ? "page" : undefined} className={cn(TAB, isHome && ACTIVE)}>
         <HomeIcon className={ICON} />
         Главная
       </Link>
-      <Link href={`/${citySlug}/search`} aria-current={isSearch ? "page" : undefined} className={cn(TAB, isSearch && ACTIVE)}>
+      <button type="button" onClick={dispatchOpenPublicSearch} aria-haspopup="dialog" className={TAB}>
         <SearchIcon className={ICON} />
-        Найти
-      </Link>
+        Поиск
+      </button>
       <Link href={MY_PLAN_FULL_PAGE_HREF} aria-label={label} aria-current={pathname === MY_PLAN_FULL_PAGE_HREF ? "page" : undefined} className={cn(TAB, (isPlan || next) && ACTIVE, next && "whitespace-nowrap")}>
         <span className="relative">
           {covers.length > 0 ? (

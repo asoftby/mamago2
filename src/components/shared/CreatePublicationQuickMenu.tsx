@@ -3,7 +3,7 @@
 import { Fragment, useMemo, useState, type ComponentType, type SVGProps } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/solar";
 import {
   BookIcon,
   CakeIcon,
@@ -193,11 +193,11 @@ export function CreatePublicationQuickMenu({
   };
 
   const rowClass =
-    "flex min-h-[72px] w-full items-center gap-4 rounded-2xl px-3 text-left outline-none transition-colors hover:bg-[#FBF8F4] focus-visible:ring-2 focus-visible:ring-[#0369A1]";
+    "flex min-h-[72px] w-full items-center gap-4 rounded-2xl px-3 text-left outline-none transition-colors hover:bg-[#FBF8F4] focus-visible:ring-2 focus-visible:ring-[var(--cabinet-accent,#0369A1)]";
 
   const rowContent = ({ Icon, label, description }: Item) => (
     <>
-      <Icon className="h-7 w-7 shrink-0 text-[#0369A1]" />
+      <Icon className="h-7 w-7 shrink-0 text-[var(--cabinet-accent,#0369A1)]" />
       <span className="min-w-0 flex-1">
         <span className="block text-[17px] font-semibold text-[#141210]">{label}</span>
         {description ? <span className="block truncate text-[14px] text-[#6F675F]">{description}</span> : null}
@@ -217,12 +217,12 @@ export function CreatePublicationQuickMenu({
   const tileClass = "flex min-h-[148px] flex-col items-center justify-center gap-1.5 rounded-[20px] px-3 py-4 text-center";
   const tile = ({ Icon, label }: { Icon: Item["Icon"]; label: string }, caption: string, active: boolean) => (
     <>
-      <Icon className={cn("mb-1 h-9 w-9", active ? "text-[#0369A1]" : "text-[#6F675F]")} />
+      <Icon className={cn("mb-1 h-9 w-9", active ? "text-[var(--cabinet-accent,#0369A1)]" : "text-[#6F675F]")} />
       <span className="text-[17px] font-semibold text-[#141210]">{label}</span>
       <span className="text-[13px] leading-snug text-[#6F675F]">{caption}</span>
     </>
   );
-  const activeTileClass = cn(tileClass, "bg-[#F6F1E9] outline-none transition-colors hover:bg-[#ECE6DD] focus-visible:ring-2 focus-visible:ring-[#0369A1]");
+  const activeTileClass = cn(tileClass, "bg-[#F6F1E9] outline-none transition-colors hover:bg-[#ECE6DD] focus-visible:ring-2 focus-visible:ring-[var(--cabinet-accent,#0369A1)]");
 
   /** Бизнес выбирает из двух плиток; место добавляют один раз, поэтому оно отдельно внизу. */
   const renderBusinessChoice = () => {

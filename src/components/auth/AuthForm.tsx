@@ -46,9 +46,15 @@ export interface AuthFormProps {
   cover?: ReactNode;
   /** Без собственной карточки: форма стоит внутри чужого окна. */
   embedded?: boolean;
+  /** Картинка до верха окна, вокруг крестика контейнера. */
+  bleedCover?: boolean;
 }
 
 /** Единый auth source of truth для modal/bottom-sheet/full-page. */
+/* В окне входа картинка идёт до верха и огибает крестик: центр выреза совпадает с центром кнопки. */
+const COVER_BLEED =
+  "-mx-2 w-[calc(100%+1rem)] max-w-none [mask-image:radial-gradient(circle_at_calc(100%-20px)_16px,transparent_27px,#000_27.5px)] lg:[mask-image:radial-gradient(circle_at_calc(100%-20px)_20px,transparent_27px,#000_27.5px)]";
+
 export function AuthForm({
   open,
   onRequestClose,
@@ -66,6 +72,7 @@ export function AuthForm({
   notice,
   cover,
   embedded = false,
+  bleedCover = false,
 }: AuthFormProps) {
   const resolvedSource = postAuthSource ?? getPostAuthContext()?.source;
   const isMyPlanEntry = !embedded && resolvedSource === "my_plan";
@@ -124,7 +131,14 @@ export function AuthForm({
             Размеры заданы, чтобы форма не прыгала при загрузке. */}
         {cover ? null : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src="/auth/auth-snowballs.svg" alt="Семья играет в снежки" width={960} height={400} className="h-auto w-full rounded-3xl" />
+          <img
+            src="/auth/auth-snowballs-v2.svg"
+            alt="Семья играет в снежки"
+            width={960}
+            height={400}
+            data-auth-cover={bleedCover ? "bleed" : undefined}
+            className={cn("aspect-[12/5] h-auto rounded-3xl bg-[#DCEBF2]", bleedCover ? COVER_BLEED : "w-full")}
+          />
         )}
 
         {!isMyPlanEntry ? (

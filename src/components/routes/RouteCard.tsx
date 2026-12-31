@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { RouteCardVisual } from "./RouteCardVisual";
 import { cn } from "@/lib/utils";
-import { Heart } from "lucide-react";
+import { Heart } from "@/components/icons/solar";
 import { formatAgeKeysShort } from "@/lib/config/ages";
 import type { PublicRouteCardModel } from "@/components/routes/types";
 import { AnalyticsCardViewTracker } from "@/components/analytics/AnalyticsCardViewTracker";

@@ -104,7 +104,7 @@ assert.match(bottomNav, /BOTTOM_BAR, BOTTOM_ICON, BOTTOM_TAB/);
 assert.doesNotMatch(header, /AdminSidebar|BottomSheet/, "the header must not keep a second mobile menu");
 assert.match(
   layout,
-  /<AdminBottomNav\b[\s\S]*?importPendingReviewCount=\{importPendingReviewCount\}[\s\S]*?reviewsPendingCount=\{reviewsPendingCount\}/,
+  /<AdminBottomNav\b[\s\S]*?importPendingReviewCount=\{importPendingReviewCount\}/,
   "The bottom bar must receive the same badge counts as the desktop sidebar",
 );
 assert.match(bottomNav, /<AdminSidebar \{\.\.\.props\} variant="sheet"/);

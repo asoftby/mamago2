@@ -1,7 +1,7 @@
 import { SectionWrapper } from "../_components/SectionWrapper";
 import { PatternBlock } from "../_components/PatternBlock";
 import { Button } from "@/components/ui/button";
-import { X, Bell, CheckCircle, AlertCircle, FileText, UserPlus } from "lucide-react";
+import { X, Bell, CheckCircle, AlertCircle, FileText, UserPlus } from "@/components/icons/solar";
 
 export function OverlaysSection() {
   return (

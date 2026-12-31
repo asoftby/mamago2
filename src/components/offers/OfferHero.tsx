@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
-import { Heart, CalendarDays } from "lucide-react";
+import { Heart, CalendarDays } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
@@ -274,7 +274,7 @@ export function BookingCountdown({ until }: { until: string }) {
             index > 0 && "border-l border-[#F0E6DD]",
           )}
         >
-          <span className="font-mono text-[28px] font-bold leading-none tabular-nums text-[#141210]">
+          <span suppressHydrationWarning className="font-mono text-[28px] font-bold leading-none tabular-nums text-[#141210]">
             {String(value).padStart(2, "0")}
           </span>
           <span className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[rgba(20,18,16,0.45)]">

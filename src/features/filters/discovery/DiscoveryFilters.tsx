@@ -11,7 +11,7 @@ import { MobileFilterSheet } from "@/components/discovery/MobileFilterSheet";
 import { WhenSelect } from "@/components/ui/when-select";
 import { CardSelect } from "@/components/ui/card-select";
 import { CardMultiSelect } from "@/components/ui/card-multiselect";
-import { X, SlidersHorizontal } from "lucide-react";
+import { X, SlidersHorizontal } from "@/components/icons/solar";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import type { WhenValue } from "@/components/ui/when-select";
 import { ACTIVITY_FORMAT_OPTIONS } from "@/domain/activities/activity-format";

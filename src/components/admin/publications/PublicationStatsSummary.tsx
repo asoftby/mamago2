@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Users, Heart, CalendarPlus, MousePointerClick, ShoppingCart, TrendingUp, Clock } from "lucide-react";
+import { Eye, Users, Heart, CalendarPlus, MousePointerClick, ShoppingCart, TrendingUp, Clock } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 export interface PublicationStatsSummaryData {
@@ -27,8 +27,8 @@ function StatCell({ icon, label, value, muted }: StatCellProps) {
         {icon}
       </span>
       <div className="min-w-0">
-        <p className="text-[10px] font-medium text-gray-400 leading-none truncate">{label}</p>
-        <p className={cn("text-[13px] font-semibold tabular-nums leading-tight", muted ? "text-gray-400" : "text-gray-700")}>
+        <p className="text-xs font-medium text-gray-400 leading-none truncate">{label}</p>
+        <p className={cn("text-sm font-semibold tabular-nums leading-tight", muted ? "text-gray-400" : "text-gray-700")}>
           {value}
         </p>
       </div>
@@ -77,7 +77,7 @@ export function PublicationStatsSummary({
 
   if (allNull) {
     return (
-      <div className={cn("flex items-center gap-1.5 text-[11px] text-gray-400", className)}>
+      <div className={cn("flex items-center gap-1.5 text-xs text-gray-400", className)}>
         <TrendingUp className="h-3 w-3 shrink-0" />
         <span>Нет данных</span>
         {data.updatedAt && (

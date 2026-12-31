@@ -6,12 +6,12 @@ import { SECTION_NAV_CHIP_HEIGHT, SECTION_NAV_CHIP_HORIZONTAL_PADDING } from "@/
 import { FESTIVE_CHIP_CLASS, FestiveOccasionIcon } from "./FestiveOccasion";
 
 /** Быстрые чипы: один вид на главной, над списком и в окне фильтров. */
-const BASE = `inline-flex ${SECTION_NAV_CHIP_HEIGHT} ${SECTION_NAV_CHIP_HORIZONTAL_PADDING} shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium focus-visible:outline-2 focus-visible:outline-primary`;
+const BASE = `inline-flex ${SECTION_NAV_CHIP_HEIGHT} ${SECTION_NAV_CHIP_HORIZONTAL_PADDING} shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary`;
 
 export const quickChipClass = (active = false) =>
-  `${BASE} text-[15px] transition-colors ${active ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9] text-[#141210] hover:bg-[#ECE6DD]"}`;
+  `${BASE} transition-colors ${active ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9] text-[#141210] hover:bg-[#ECE6DD]"}`;
 
-export const festiveChipClass = `${FESTIVE_CHIP_CLASS} ${BASE} text-sm`;
+export const festiveChipClass = `${FESTIVE_CHIP_CLASS} ${BASE}`;
 
 // Прокрутка обрезает всё за краем, поэтому тени праздничного чипа нужно место (до 22px вниз);
 // отрицательные отступы возвращают раскладку на прежнее место.

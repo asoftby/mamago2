@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, useMemo } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink } from "@/components/icons/solar";
 import {
   PUBLIC_SITE_DEFAULT_ENTRY_PATH,
   buildPublicSiteEntryUrl,

@@ -10,7 +10,7 @@ import {
   XCircle,
   TrendingUp,
   ChevronRight,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { AdminStats } from "@/components/admin/AdminStats";
 import Link from "next/link";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";

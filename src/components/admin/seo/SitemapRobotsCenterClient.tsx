@@ -27,7 +27,7 @@ import {
   Globe2,
   Shield,
   AlertTriangle,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { SeoPageHeader } from "@/components/admin/seo/primitives/SeoPageHeader";
 import { TableContainer } from "@/components/ui/table";
 

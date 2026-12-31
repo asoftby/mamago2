@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import type { ClassCardGroup, ClassCardReviews } from "@/lib/offers/classCard";

@@ -5,6 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/server";
 import { Prisma } from "@prisma/client";
 import { publicReviewInput } from "@/lib/feedback/publicReview";
+import { publicReadRateLimit } from "@/lib/security/publicReadRateLimit";
+import { getTrustedClientIp } from "@/lib/security/clientIp";
+import { publicPersonName } from "@/lib/feedback/publicPersonName";
+import { loadPublicReviews } from "@/server/services/feedback/publicEventReviews.service";
 import { submitPublicReview, LegacyPlaceReviewExists } from "@/server/services/feedback/publicReview.service";
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -32,4 +36,26 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     console.error("[place-review] submission failed", error);
     return NextResponse.json({ error: "INTERNAL_ERROR" }, { status: 500 });
   }
+}
+
+/** Свежие отзывы mamaGo с текстом — для окна праздника. Полный список живёт на странице места. */
+export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  const limit = await checkRateLimit(...publicReadRateLimit("place_reviews", getTrustedClientIp(request)));
+  if (!limit.allowed) return NextResponse.json({ error: "RATE_LIMITED" }, { status: 429 });
+  const { id } = await context.params;
+  const place = await prisma.place.findFirst({ where: { id, ...getPublicPublishedPlaceWhere() }, select: { id: true } });
+  if (!place) return NextResponse.json({ error: "PLACE_NOT_FOUND" }, { status: 404 });
+  const [legacy, verified] = await Promise.all([
+    prisma.placeReview.findMany({
+      where: { placeId: id, status: "PUBLISHED", source: "MAMAGO", text: { not: null } },
+      select: { id: true, authorName: true, rating: true, text: true, publishedAt: true, ownerReplyText: true },
+      orderBy: { publishedAt: "desc" }, take: 20,
+    }),
+    loadPublicReviews("PLACE", id),
+  ]);
+  const reviews = [
+    ...legacy.map((r) => ({ id: r.id, author: publicPersonName(r.authorName) ?? "Пользователь mamaGo", rating: r.rating, text: r.text, date: r.publishedAt.toISOString(), reply: r.ownerReplyText })),
+    ...verified.reviews.map((r) => ({ id: r.id, author: "Пользователь mamaGo", rating: r.rating, text: r.text, date: r.date })),
+  ].filter((r) => r.text?.trim()).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20);
+  return NextResponse.json({ reviews }, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } });
 }

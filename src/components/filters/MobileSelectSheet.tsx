@@ -3,10 +3,11 @@
 import { MobileOverlayResetAction } from "@/components/mobile/MobileOverlayResetAction";
 import { MobileOverlayPrimaryAction } from "@/components/mobile/MobileOverlayPrimaryAction";
 import * as React from "react";
-import { Check, Search } from "lucide-react";
+import { Check, Search } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
+import { CreateOptionButton } from "@/components/ui/create-option-button";
 import { ChipsRow, type ChipItem } from "@/components/ui/chips-row";
 
 export type Option = { value: string; label: string };
@@ -19,12 +20,16 @@ type MobileSelectSheetProps = {
   selectedValues: string[];
   isMulti?: boolean;
   onSelect: (value: string) => void;
-  onClear: () => void;
+  /** Без него выбор обязателен: кнопки сброса нет. */
+  onClear?: () => void;
+  doneLabel?: string;
   placeholderSearch?: string;
   maxSelected?: number;
   showSearch?: boolean;
   /** Список строк (метро/район) или masonry-чипы как в поиске (возраст) */
   layoutVariant?: "list" | "age-masonry";
+  /** Создание варианта из строки поиска; true — создан, поиск очищается. */
+  onCreate?: (title: string) => Promise<boolean>;
 };
 
 export function MobileSelectSheet({
@@ -36,10 +41,12 @@ export function MobileSelectSheet({
   isMulti = false,
   onSelect,
   onClear,
+  doneLabel = "Показать",
   placeholderSearch = "Поиск...",
   maxSelected,
   showSearch = true,
   layoutVariant = "list",
+  onCreate,
 }: MobileSelectSheetProps) {
   const [search, setSearch] = React.useState("");
   
@@ -103,7 +110,7 @@ export function MobileSelectSheet({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={placeholderSearch}
-                className="pl-9 h-10 bg-muted/30 border-none shadow-none focus-visible:ring-1"
+                className="pl-9 h-12 bg-muted/30 border-none text-base shadow-none focus-visible:ring-1 md:text-base"
               />
             </div>
           )}
@@ -123,8 +130,9 @@ export function MobileSelectSheet({
         ) : (
         <div className="flex-1 overflow-y-auto px-2 py-2 pb-24">
           <div className="flex flex-col gap-1">
-            {filteredOptions.length === 0 ? (
-              <div className="py-8 text-center text-sm text-muted-foreground">
+            {onCreate ? <CreateOptionButton query={search} options={options} onCreate={onCreate} onCreated={() => setSearch("")} /> : null}
+            {filteredOptions.length === 0 && !(onCreate && search.trim()) ? (
+              <div className="py-8 text-center text-base text-muted-foreground">
                 Ничего не найдено
               </div>
             ) : (
@@ -138,7 +146,7 @@ export function MobileSelectSheet({
                     disabled={disabled}
                     onClick={() => handleSelect(opt.value)}
                     className={cn(
-                      "flex items-center justify-between w-full px-4 py-3 rounded-xl text-left text-sm transition-colors",
+                      "flex items-center justify-between w-full px-4 py-3 rounded-xl text-left text-base transition-colors",
                       selected 
                         ? "bg-primary/5 text-primary font-medium" 
                         : "hover:bg-muted/40",
@@ -157,9 +165,9 @@ export function MobileSelectSheet({
 
         {/* Sticky Footer Action Bar */}
         <div className="sticky bottom-0 flex shrink-0 items-center gap-3 border-t border-gray-200/80 bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <MobileOverlayResetAction onClick={onClear} />
+          {onClear ? <MobileOverlayResetAction onClick={onClear} /> : null}
           <div className="min-w-0 flex-1" />
-          <MobileOverlayPrimaryAction onClick={handleDone}>Показать</MobileOverlayPrimaryAction>
+          <MobileOverlayPrimaryAction onClick={handleDone}>{doneLabel}</MobileOverlayPrimaryAction>
         </div>
       </SheetContent>
     </Sheet>

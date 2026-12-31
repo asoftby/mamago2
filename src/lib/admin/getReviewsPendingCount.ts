@@ -1,4 +1,3 @@
-import { cache } from "react";
 import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { REVIEW_TARGET_TYPES } from "@/lib/feedback/reviewTarget";
@@ -19,13 +18,3 @@ export async function countPendingReviews(): Promise<number> {
   ]);
   return placeReviews + publicReviews;
 }
-
-/** Счётчик для меню админки: при сбое базы меню остаётся рабочим. */
-export const getReviewsPendingCount = cache(async function getReviewsPendingCount(): Promise<number> {
-  try {
-    return await countPendingReviews();
-  } catch (error) {
-    console.error("Failed to get reviews pending count:", error);
-    return 0;
-  }
-});

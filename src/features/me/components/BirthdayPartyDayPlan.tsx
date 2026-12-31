@@ -22,7 +22,7 @@ import {
   buildPublicPlanPath,
 } from "@/features/me/lib/buildBirthdayPartyShareText";
 import { BirthdayPartyShareModal } from "@/features/me/components/BirthdayPartyShareModal";
-import { Share2 } from "lucide-react";
+import { Share2 } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 type BirthdayPartyDayPlanProps = {

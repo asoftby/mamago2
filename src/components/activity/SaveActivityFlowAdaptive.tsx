@@ -6,7 +6,7 @@ import type { HomePlanAttribution } from "@/features/save/planAttribution";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { persistIdeaCollectionSelection, type IdeaCollectionTarget } from "@/features/save/persistIdeaCollectionSelection";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { AuthWindowBody } from "@/components/auth/AuthWindow";
@@ -21,6 +21,7 @@ import {
 } from "@/components/activity/SaveToPlanModal";
 import { ProfileCompletionFlow } from "@/components/post-auth/ProfileCompletionFlow";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { DESKTOP_MEDIA } from "@/components/ui/overlay-layout";
 import {
   savePostAuthContext,
   finishPostAuthOnboarding,
@@ -125,7 +126,7 @@ export function SaveActivityFlowAdaptive({
   showVisibilityToggle = false,
 }: SaveActivityFlowAdaptiveProps) {
   const router = useRouter();
-  const isMobile = !useMediaQuery("(min-width: 640px)");
+  const isMobile = !useMediaQuery(DESKTOP_MEDIA);
   const isIdeaOnly = scenario.kind === "quickdate" && scenario.ideaOnly === true;
   const [phase, setPhase] = React.useState<Phase>("select");
   const [pending, setPending] = React.useState<SaveToPlanResult | null>(null);

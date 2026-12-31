@@ -3,6 +3,7 @@
 import type { EventSeatMode } from "@/lib/booking/eventSeatPolicy";
 import { LABEL, PILL, choice } from "@/components/activity/sheetUi";
 import { cn } from "@/lib/utils";
+import { FIELD, Stepper, STEP_BUTTON } from "@/components/request/bookingForm";
 import {
   BOOKING_CHILD_NAME_MAX,
   BOOKING_MAX_ADULTS,
@@ -18,9 +19,6 @@ import {
 
 export type ProfileChild = { id: string; name: string | null; age: number | null };
 
-/** Поле ввода окна записи. */
-export const FIELD = "h-14 w-full min-w-0 rounded-2xl border-0 bg-[#F6F1E9] px-4 text-[16px] text-[#141210] outline-none placeholder:text-[#6F675F] focus-visible:ring-2 focus-visible:ring-[#EF8759] aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-red-500";
-
 type Props = {
   value: ParticipantsDraft;
   onChange: (next: ParticipantsDraft) => void;
@@ -33,24 +31,6 @@ type Props = {
 };
 
 let manualSeq = 0;
-
-const STEP = "flex size-11 items-center justify-center rounded-full bg-[#F6F1E9] text-[20px] outline-none focus-visible:ring-2 focus-visible:ring-[#141210] disabled:opacity-40";
-
-/** Счётчик людей «− N +»: общий для окон записи. */
-export function Stepper({ label, of, value, max, onChange }: {
-  label: string; of: string; value: number; max: number; onChange: (next: number) => void;
-}) {
-  return (
-    <div className="mt-3 flex items-center justify-between gap-3">
-      <span className="text-[16px]">{label}</span>
-      <div className="flex items-center gap-3">
-        <button type="button" aria-label={`Меньше ${of}`} disabled={value <= 0} className={STEP} onClick={() => onChange(value - 1)}>−</button>
-        <span className="min-w-6 text-center text-[17px] font-semibold" aria-live="polite">{value}</span>
-        <button type="button" aria-label={`Больше ${of}`} disabled={value >= max} className={STEP} onClick={() => onChange(value + 1)}>+</button>
-      </div>
-    </div>
-  );
-}
 
 function Warning({ text }: { text: string }) {
   return (
@@ -111,7 +91,7 @@ export function BookingParticipantsField({ value, onChange, profile = [], ageRul
                 onChange={(e) => patch({ age: e.target.value.replace(/\D/g, "") })} />
               <input type="text" maxLength={BOOKING_CHILD_NAME_MAX} placeholder="Имя" aria-label="Имя ребёнка"
                 className={FIELD} value={child.name} onChange={(e) => patch({ name: e.target.value })} />
-              <button type="button" aria-label="Убрать ребёнка" className={STEP}
+              <button type="button" aria-label="Убрать ребёнка" className={STEP_BUTTON}
                 onClick={() => onChange({ ...value, manual: value.manual.filter((m) => m.key !== child.key) })}>
                 ×
               </button>

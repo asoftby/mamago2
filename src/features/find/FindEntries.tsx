@@ -29,8 +29,8 @@ export function FindEntries({ citySlug }: { citySlug: string }) {
             <>
               <Icon className={cn("h-8 w-8", color)} />
               <span className="flex flex-col gap-1">
-                <span className="text-[21px] font-semibold leading-tight">{item.label}</span>
-                <span className="text-[15px] leading-snug text-[#4A433B]">{text}</span>
+                <span className="text-[15px] font-semibold leading-[1.3] tracking-[-0.01em]">{item.label}</span>
+                <span className="text-[12px] leading-[1.5] text-[#4A433B]">{text}</span>
               </span>
             </>
           );

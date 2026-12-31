@@ -16,7 +16,7 @@ export function DashboardLearning({ autoOpen }: { autoOpen: boolean }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="min-h-11 text-[15px] font-semibold text-[#0369A1] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]"
+        className="min-h-11 text-sm font-semibold text-[#0369A1] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]"
       >
         Возможности кабинета
       </button>

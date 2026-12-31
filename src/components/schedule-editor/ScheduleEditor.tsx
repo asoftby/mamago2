@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useMemo } from "react";
-import { Plus, Copy, Calendar as CalendarIcon } from "lucide-react";
+import { Plus, Copy, Calendar as CalendarIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { ScheduleEditorValue, ScheduleDate, ScheduleSlot, SlotFormData } from "./types";
 import { ScheduleDateItem } from "./ScheduleDateItem";

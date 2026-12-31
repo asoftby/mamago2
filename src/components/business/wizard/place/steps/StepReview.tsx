@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, ChevronRight } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronRight } from "@/components/icons/solar";
 import { validateForSubmit, validateStep } from "../validation";
 import { buildReviewSections, getPlaceWizardStepConfigs } from "../placeWizardSteps.config";
 import { getPlaceCompletion, getCompletionMessage, getCompletionColor, getProgressBarColor } from "../completion";

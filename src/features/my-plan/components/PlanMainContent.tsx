@@ -49,7 +49,7 @@ import { useDayScenarioEnabled } from "../hooks/useDayScenarioEnabled";
 import { useOptionalPlanOverlay } from "@/lib/my-plan/usePlanOverlay";
 import { PlanMoveSheet, canMovePlanItem } from "./v3/PlanMoveSheet";
 import { fetchPlanExperienceFeed, hasPendingPlanFeedback, type PlanExperienceFeed } from "./v3/planExperienceApi";
-import { ArrowRight, Bookmark, Heart, Lightbulb, Search } from "lucide-react";
+import { ArrowRight, Bookmark, Heart, Lightbulb, Search } from "@/components/icons/solar";
 import { formatPriceFrom, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { MAX_SUGGESTION_BATCHES } from "../lib/suggestionsConfig";
 import {

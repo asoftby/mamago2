@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Star } from "lucide-react";
+import { Star } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { FeedbackSummary } from "@/server/services/booking/bookingFeedback.service";
 
@@ -71,7 +71,7 @@ export function BookingFeedbackSummary() {
 
   return (
     <div className="rounded-[22px] border border-[#ECE6DD] bg-white px-5 py-4">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8B837A] mb-3">
+      <p className="text-xs font-semibold uppercase tracking-wider text-[#8B837A] mb-3">
         Отзывы клиентов
       </p>
 
@@ -79,16 +79,16 @@ export function BookingFeedbackSummary() {
         {/* Average rating */}
         <div className="flex items-center gap-2">
           <StarDisplay rating={data.averageRating ?? 0} />
-          <span className="text-[18px] font-bold tabular-nums text-[#141210]">
+          <span className="text-lg font-bold tabular-nums text-[#141210]">
             {data.averageRating?.toFixed(1) ?? "—"}
           </span>
-          <span className="text-[12px] text-[#8B837A]">
+          <span className="text-xs text-[#8B837A]">
             ({data.feedbackCount} {pluralFeedback(data.feedbackCount)})
           </span>
         </div>
 
         {/* Satisfaction level */}
-        <span className={cn("text-[12px] font-medium", satisfaction.color)}>
+        <span className={cn("text-xs font-medium", satisfaction.color)}>
           {satisfaction.label}
         </span>
       </div>
@@ -98,14 +98,14 @@ export function BookingFeedbackSummary() {
         <div className="mt-3 flex items-center gap-4">
           <div className="flex items-center gap-1.5">
             <div className="h-2 w-2 rounded-full bg-emerald-400" />
-            <span className="text-[12px] text-[#6F675F]">
+            <span className="text-xs text-[#6F675F]">
               {data.positiveRate}% положительных
             </span>
           </div>
           {data.negativeRate > 0 && (
             <div className="flex items-center gap-1.5">
               <div className="h-2 w-2 rounded-full bg-red-400" />
-              <span className="text-[12px] text-[#6F675F]">
+              <span className="text-xs text-[#6F675F]">
                 {data.negativeRate}% отрицательных
               </span>
             </div>

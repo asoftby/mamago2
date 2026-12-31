@@ -2,7 +2,7 @@ import { Container } from "@/components/ui/Container";
 import { RouteCard } from "@/components/routes/RouteCard";
 import { listPublicRoutes } from "@/server/services/route.service";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/solar";
 import type { Metadata } from "next";
 import type { PublicRouteCardModel } from "@/components/routes/types";
 import { applyGlobalRobotsOverride } from "@/lib/seo/globalNoindex";

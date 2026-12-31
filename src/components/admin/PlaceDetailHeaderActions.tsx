@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ExternalLink, Eye, Pencil } from "lucide-react";
+import { ArrowLeft, ExternalLink, Eye, Pencil } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { getPlaceDetailBackLink } from "@/lib/admin/placeDetailNavigation";
 import { getPlacePreviewPath } from "@/lib/content-preview/paths";

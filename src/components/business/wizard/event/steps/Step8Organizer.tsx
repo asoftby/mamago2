@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "@/lib/toast";
-import { Search, Sparkles, Plus, Phone, Globe, Instagram, Building2 } from "lucide-react";
+import { Search, Sparkles, Plus, Phone, Globe, Instagram, Building2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { normalizePhoneToE164 } from "@/lib/phone/e164";
 import type { EventFormData } from "../types";
@@ -343,7 +343,7 @@ export function Step8Organizer({
     <div className="space-y-6">
       <div>
         <h2 className="t-section mb-2">Организатор</h2>
-        <p className="text-[12px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Бизнес, которому принадлежит публикация, и организатор события — разные роли.
           Выберите подтверждённую компанию из поиска, используйте свой бизнес-профиль
           или укажите организатора вручную.
@@ -353,7 +353,7 @@ export function Step8Organizer({
       {businessProfile?.lastUsedOrganizer &&
       data.organizerMode === "existing" &&
       data.organizerId === businessProfile.lastUsedOrganizer.id ? (
-        <p className="rounded-lg bg-stone-50 px-3 py-2 text-[12px] text-stone-600">
+        <p className="rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-600">
           Подставлен организатор из вашего последнего события. Его можно сменить ниже.
         </p>
       ) : null}

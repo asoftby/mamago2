@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Zap } from "lucide-react";
+import { Zap } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { BoltIcon } from "@/components/icons/solar";
 import { useBoostCountdown } from "@/lib/promotion/useBoostCountdown";

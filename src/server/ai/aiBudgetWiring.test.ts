@@ -5,7 +5,6 @@ import { resolve } from "node:path";
 const routes = [
   "src/app/api/ai/rewrite/route.ts",
   "src/app/api/ai/detect-category/route.ts",
-  "src/app/api/admin/articles/suggest-season/route.ts",
   "src/app/api/ai/enrich-event/route.ts",
 ];
 

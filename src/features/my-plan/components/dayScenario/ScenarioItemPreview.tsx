@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, ExternalLink } from "lucide-react";
+import { ArrowLeftRight, ExternalLink } from "@/components/icons/solar";
 import { dayTitle, isoDateOf, itemHref, itemNotes, priceLabel, timeRange, type DraftItem } from "../../lib/dayScenarioUi/model";
 import { CatalogPreviewScreen, PREVIEW_PRIMARY, PreviewFooterButtons, type PreviewRow } from "../CatalogPreviewScreen";
 import { PLAN_FOCUS } from "../v3/planChipStyles";

@@ -1,20 +1,16 @@
+import { BLOCK_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
 import { responsiveMediaImg } from "@/lib/media/responsiveMediaImg";
 import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { ArticleHeader } from "@/components/article/ArticleHeader";
 import { ArticleContent } from "@/components/article/ArticleContent";
-import { ArticleEventCardBlock } from "@/components/article/blocks/ArticleEventCardBlock";
-import { ArticleOfferCardBlock } from "@/components/article/blocks/ArticleOfferCardBlock";
-import { ArticleOfferEmbed } from "@/components/article/blocks/ArticleOfferEmbed";
-import { CollectionOfferCard } from "@/components/article/collection/CollectionOfferCard";
+import { ArticleActivityCard } from "@/components/article/ArticleActivityCard";
 import { CollectionPersonalList } from "@/components/article/collection/CollectionPersonalList";
-import { CollectionEventCard } from "@/components/article/collection/CollectionEventCard";
 import { ArticleDynamicAfishaBlock } from "@/components/article/blocks/ArticleDynamicAfishaBlock";
 import { collectionDuplicateHeadingIds } from "@/lib/article/collectionDuplicateHeadings";
 import { collectionContiguousCardRuns, firstRenderableCollectionBodyBlockIndex } from "@/lib/article/collectionCardRuns";
 import { ArticleEmbedBlock } from "@/components/article/blocks/ArticleEmbedBlock";
-import { ArticleLivePlaceBlock } from "@/components/article/blocks/ArticleLivePlaceBlock";
 import { ArticleCalloutBlock } from "@/components/article/blocks/ArticleCalloutBlock";
 import {
   deriveArticleLeadHtml,
@@ -27,8 +23,8 @@ import {
   buildArticleTocBranches,
   extractHeadingEntriesFromArticleBlocks,
   shouldShowArticleToc,
-  type ArticleTocBranch,
 } from "@/lib/article/articleHeadingAnchors";
+import { ArticleInlineToc } from "@/components/article/mvp/ArticleInlineToc";
 import { ArticleReadingScrollPadding } from "@/components/article/mvp/ArticleReadingScrollPadding";
 import { articleBlockHtmlForEditor, articleBlockHtmlForPublic } from "@/lib/article/articleBlockHtml";
 import { ArticleGallery } from "@/components/article/mvp/ArticleGallery";
@@ -65,35 +61,6 @@ function activityDescriptor(
     catalogEntityType: block.entityType,
     catalogEntityId: block.entityId,
   };
-}
-
-function ArticleInlineToc({ branches }: { branches: ArticleTocBranch[] }) {
-  if (branches.length === 0) return null;
-  return (
-    <nav aria-label="Содержание статьи" className="not-prose max-w-[720px] mb-8 md:mb-10 font-sans">
-      <p className="text-[20px] font-bold leading-none tracking-tight text-foreground mb-2.5">Содержание</p>
-      <ul className="list-none m-0 p-0 space-y-0.5 text-[18px] font-normal leading-snug tracking-tight text-foreground/90">
-        {branches.map((branch) => (
-          <li key={branch.entry.id}>
-            <a href={`#${branch.entry.anchorId}`} className="underline-offset-[3px] hover:underline decoration-foreground/25 hover:decoration-foreground/50">
-              {branch.entry.text}
-            </a>
-            {branch.children.length > 0 ? (
-              <ul className="list-none m-0 mt-1.5 space-y-1 pl-4 border-l border-border/50">
-                {branch.children.map((c) => (
-                  <li key={c.id}>
-                    <a href={`#${c.anchorId}`} className="text-muted-foreground underline-offset-[3px] hover:underline hover:text-foreground decoration-transparent hover:decoration-foreground/30">
-                      {c.text}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
 }
 
 const ARTICLE_IMAGE_SIZES = "(max-width: 767px) 100vw, 768px";
@@ -154,32 +121,13 @@ export function ArticleMvpView({
 
   const renderActivityCard = (block: Extract<ArticleMvpResolvedBlock, { type: "activityCard" }>): ReactNode => {
           const c = block.card;
-          const cardTitle = c && "title" in c ? c.title : null;
-          const wrap = (node: ReactNode) => (
+          if (!c) return null;
+          const cardTitle = "title" in c ? c.title : null;
+          return (
             <ArticlePerformanceScope blocks={[activityDescriptor(block, cardTitle)]} mode="card">
-              {node}
+              <ArticleActivityCard block={block} />
             </ArticlePerformanceScope>
           );
-          if (block.entityType === "PLACE") {
-            if (!c || c.kind !== "place-live") return null;
-            return wrap(<ArticleLivePlaceBlock card={c} />);
-          }
-          if (!c) return <p className="text-sm text-muted-foreground my-6">Карточка: сущность не найдена</p>;
-          const isCollection = publicationType === "COLLECTION";
-          if (isCollection && block.entityType === "EVENT" && c.kind === "basic" && c.event) {
-            return wrap(<CollectionEventCard card={c} activityId={block.entityId} />);
-          }
-          if (isCollection && c.kind === "offer-embed") {
-            return wrap(<CollectionOfferCard card={c} />);
-          }
-          if (block.entityType === "EVENT" && c.kind === "basic") {
-            return wrap(
-              <ArticleEventCardBlock title={c.title} href={c.href} dateLabel={c.meta ?? ""} location="" ageLabel="" badge="" />,
-            );
-          }
-          if (c.kind === "offer-embed") return wrap(<ArticleOfferEmbed card={c} />);
-          if (c.kind === "place-embed" || c.kind === "place-live") return null;
-          return wrap(<ArticleOfferCardBlock title={c.title} href={c.href} image={c.imageUrl ?? undefined} />);
   };
 
   // Keep the author's section headings, descriptions and cards in their authored order.
@@ -278,7 +226,8 @@ export function ArticleMvpView({
           coverImageUrl={coverImageUrl}
           source={`article-detail-${continuousVariant}`}
           citySlug={citySlug}
-          className="mb-3 py-2 md:py-3"
+          // Отступы вокруг автора равны: сверху лид (mb-5/6), снизу столько же и начало текста без своего отступа.
+          className="mb-5 py-2 md:mb-6 md:py-3 [&~.article-body>*:first-child]:!mt-0"
         />
 
         <ArticlePerformanceProvider articleId={articleId}>
@@ -363,8 +312,8 @@ export function ArticleMvpView({
                 if (block.type === "heading") {
                   const Tag = block.level === 2 ? "h2" : "h3";
                   const cls = block.level === 2
-                    ? "not-prose font-serif text-2xl md:text-[1.75rem] font-bold tracking-tight text-foreground mt-10 md:mt-12 mb-4 scroll-mt-28 md:scroll-mt-32"
-                    : "not-prose font-serif text-xl md:text-[1.35rem] font-semibold tracking-tight text-foreground mt-8 md:mt-10 mb-3 scroll-mt-28 md:scroll-mt-32";
+                    ? `not-prose ${BLOCK_TITLE_CLASS} mt-10 md:mt-12 mb-4 scroll-mt-28 md:scroll-mt-32`
+                    : "not-prose t-card text-foreground mt-8 md:mt-10 mb-3 scroll-mt-28 md:scroll-mt-32";
                   return (
                     <Tag
                       id={articleHeadingAnchorId(block.id)}
@@ -386,12 +335,12 @@ export function ArticleMvpView({
                           height={block.imageHeight ?? undefined}
                           loading="lazy"
                           decoding="async"
-                          className="w-full h-auto rounded-xl border border-border/60 shadow-sm"
+                          className="!m-0 w-full h-auto rounded-2xl"
                         />
                       ) : (
                         <div className="rounded-xl border border-dashed border-muted-foreground/30 bg-muted/30 p-8 text-center text-sm text-muted-foreground">Изображение не найдено (mediaId)</div>
                       )}
-                      {block.imageCaption ? <figcaption className="mt-3 text-sm text-muted-foreground text-center px-1">{block.imageCaption}</figcaption> : null}
+                      {block.imageCaption ? <figcaption className="!mt-2 px-1 text-center font-sans text-sm leading-snug text-muted-foreground">{block.imageCaption}</figcaption> : null}
                     </figure>
                   );
                 }

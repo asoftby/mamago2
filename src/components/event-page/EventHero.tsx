@@ -1,6 +1,6 @@
 "use client";
 
-import { Star } from "lucide-react";
+import { Star } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { EventPageData } from "@/lib/event/eventPageTypes";
 

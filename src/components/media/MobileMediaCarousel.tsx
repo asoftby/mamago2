@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Play } from "lucide-react";
+import { Play } from "@/components/icons/solar";
 import { MediaLightbox } from "@/components/media/MediaLightbox";
 import type { MediaGalleryItem } from "@/lib/media/galleryTypes";
 import { cn } from "@/lib/utils";

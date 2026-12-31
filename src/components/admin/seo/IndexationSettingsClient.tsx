@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/alert";
 import { SeoPageHeader } from "@/components/admin/seo/primitives/SeoPageHeader";
 import type { RobotsIndexationSettings } from "@/lib/admin/seo/sitemapRobotsTypes";
-import { AlertTriangle, ExternalLink, Shield } from "lucide-react";
+import { AlertTriangle, ExternalLink, Shield } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 interface IndexationSettingsClientProps {

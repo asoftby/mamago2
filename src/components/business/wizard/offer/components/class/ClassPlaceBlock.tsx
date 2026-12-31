@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MapPin } from "lucide-react";
+import { MapPin } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { PlaceSearchAutocomplete } from "@/components/business/wizard/event/steps/location/PlaceSearchAutocomplete";
 import { QuickPlaceCreate } from "@/components/business/wizard/event/steps/location/QuickPlaceCreate";

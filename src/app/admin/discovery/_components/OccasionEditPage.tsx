@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Save, Trash2 } from "lucide-react";
+import { Save, Trash2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { useAutoSlug } from "@/hooks/useAutoSlug";
 import { messageFromApiError } from "@/lib/admin/messageFromApiError";
@@ -139,12 +139,6 @@ export function OccasionEditPage({
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-4xl">
       <div>
-        <Link
-          href={listHrefWithType}
-          className="text-sm text-gray-600 hover:text-gray-900 underline-offset-4 hover:underline"
-        >
-          {listLabel}
-        </Link>
         <h1 className="t-page text-gray-900 mt-2">Редактирование</h1>
         <p className="text-sm text-gray-600 mt-1 font-mono break-all">{entry.slug}</p>
       </div>

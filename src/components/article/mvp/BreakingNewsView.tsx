@@ -8,10 +8,11 @@
  * Fonts: project primary sans for UI and display · editorial serif
  */
 
+import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
 import { useCallback, useEffect, useState } from "react";
 import { markBreakingNewsSeen } from "@/features/stories/lib/seen";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "@/components/icons/solar";
 import { PublicationTagLinks } from "@/components/article/PublicationTagLinks";
 import { PublicationDiscussions, PublicationDiscussionsLink } from "@/features/discussions/PublicationDiscussions";
 import type { ArticleMvpResolvedBlock, PlaceCardExtra } from "@/lib/article/articleMvpRenderData";
@@ -21,6 +22,7 @@ import { articleBlockHtmlForEditor, articleBlockHtmlForPublic } from "@/lib/arti
 import { SaveHeart } from "@/features/save/SaveHeart";
 import { getCityHomeHref } from "@/lib/header/getCityHomeHref";
 import { ArticleGallery } from "@/components/article/mvp/ArticleGallery";
+import { PublicationMetaRow } from "@/components/article/ArticleHeader";
 import { ArticleBreadcrumbs } from "@/components/article/ArticleBreadcrumbs";
 import { ArticleAuthorActionsBar } from "@/components/article/ArticleAuthorActionsBar";
 import { ContentEmojiRating } from "@/components/content/ContentEmojiRating";
@@ -124,7 +126,7 @@ function Marquee({ items }: { items: string[] }) {
   );
 }
 
-// ─── Published-at chip ────────────────────────────────────────────────────────
+// ─── Published-at label ────────────────────────────────────────────────────────
 
 function useRelativeTime(publishedAt: Date | null) {
   const [label, setLabel] = useState(() => computeLabel(publishedAt));
@@ -165,15 +167,9 @@ function computeLabel(publishedAt: Date | null): string {
   }
   if (days <= 5) return `${days} ${pluralDay(days)} назад`;
   return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" })
-    .format(publishedAt)
-    .replace(/ г\.$/, "");
+    .format(publishedAt);
 }
 
-function PublishedAtChip({ publishedAt }: { publishedAt: Date | null }) {
-  const label = useRelativeTime(publishedAt);
-  if (!label) return null;
-  return <span style={capsStyle}>{label}</span>;
-}
 
 
 // ─── Breadcrumbs ──────────────────────────────────────────────────────────────
@@ -205,53 +201,25 @@ function NewsHero({
   citySlug?: string | null;
   coverImageUrl?: string | null;
 }) {
+  const dateLabel = useRelativeTime(publishedAt);
   return (
-    <section style={{ padding: "4px 0 0" }}>
+    <section>
       <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
-          {/* Meta row */}
-          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18, flexWrap: "wrap" }}>
-            <span style={{
-              display: "inline-flex", alignItems: "center", gap: 8,
-              color: C.breaking,
-              fontFamily: FONT_DISPLAY, letterSpacing: ".14em", textTransform: "uppercase",
-              fontSize: 11, fontWeight: 500,
-            }}>
-              <span
-                aria-hidden
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: 99,
-                  background: C.breaking,
-                  flexShrink: 0,
-                  animation: "bn-pulse 1.6s ease-out infinite",
-                }}
-              />
-              Breaking News
-            </span>
-            <span style={{ ...capsStyle, color: C.ink2 }}>Минск</span>
-            <span style={capsStyle}>·</span>
-            <PublishedAtChip publishedAt={publishedAt} />
-            {editHref ? (
-              <>
-                <span style={capsStyle}>·</span>
-                <Link
-                  href={editHref}
-                  style={{
-                    ...capsStyle,
-                    color: C.ink,
-                    textDecoration: "underline",
-                    textUnderlineOffset: "4px",
-                  }}
-                >
-                  Редактировать
-                </Link>
-              </>
-            ) : null}
-          </div>
+          <PublicationMetaRow
+            lead={
+              <span className="inline-flex items-center gap-2">
+                <span aria-hidden className="size-2 shrink-0 rounded-full bg-[#D6342B] [animation:bn-pulse_1.6s_ease-out_infinite]" />
+                Breaking News
+              </span>
+            }
+            leadClassName="!text-[#D6342B]"
+            category="Минск"
+            date={dateLabel}
+            editHref={editHref}
+          />
 
           {/* H1 */}
-          <h1 className={`${excerpt ? "mb-4" : "mb-0"} font-sans text-3xl font-bold leading-tight tracking-tight text-foreground md:text-4xl lg:text-5xl`}>
+          <h1 className={`${SECTION_TITLE_CLASS} ${excerpt ? "mb-4" : ""}`}>
             {title}
           </h1>
 
@@ -907,7 +875,7 @@ export function BreakingNewsView({
         </div>
       )}
 
-      <div className="mx-auto w-full max-w-3xl px-4 pb-4 pt-7 sm:px-6">
+      <div className="mx-auto w-full max-w-3xl px-4 pt-5 sm:px-6 lg:pb-5 lg:pt-7">
         <ArticleBreadcrumbs title={title} homeHref={cityHomeHref} journalHref={journalHref} className="hidden lg:block" />
       </div>
       <NewsHero

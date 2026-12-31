@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, CheckCheck } from "lucide-react";
+import { Archive, CheckCheck } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 
 export function NotificationActionsBar({

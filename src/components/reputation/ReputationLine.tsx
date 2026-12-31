@@ -13,14 +13,14 @@ export function ReputationLine({ rating, reviewsCount = 0, discussionsCount = 0,
   const score = rating?.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const reviews = `${reviewsCount.toLocaleString("ru-RU")} ${plural(reviewsCount, "отзыв", "отзыва", "отзывов")}`;
   const discussions = `${discussionsCount} ${plural(discussionsCount, "обсуждение", "обсуждения", "обсуждений")}`;
-  const star = compact ? "h-3 w-3" : "h-[18px] w-[18px]";
+  const star = compact ? "h-3 w-3" : "h-[15px] w-[15px]";
   // The bubble glyph fills more of its box than the star, so the box is a touch smaller.
-  const bubble = compact ? "h-[11px] w-[11px]" : "h-4 w-4";
+  const bubble = compact ? "h-[11px] w-[11px]" : "h-[13px] w-[13px]";
   const mark = cn("inline-flex items-center", compact ? "gap-[3px]" : "gap-1.5");
   const link = "underline decoration-dashed underline-offset-4 transition-colors hover:text-foreground";
 
   return (
-    <div className={cn("flex flex-wrap items-center text-muted-foreground", compact ? "gap-x-2.5 text-[12px]" : "gap-x-4 gap-y-1 text-[14px] sm:text-[16px]", className)}>
+    <div className={cn("flex flex-wrap items-center text-muted-foreground", compact ? "gap-x-2.5 text-[12px]" : "gap-x-4 gap-y-1 text-[13px]", className)}>
       {hasRating && (
         <span className={mark}>
           <StarBoldIcon className={cn(star, "text-primary")} />

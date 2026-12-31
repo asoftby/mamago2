@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
-import { Check, Minus, Plus } from "lucide-react";
+import { Check, Minus, Plus } from "@/components/icons/solar";
 import { SaveActivityHeader } from "@/components/activity/SaveActivityHeader";
 import type { ActivityTicketSource } from "@/components/activity/ActivityTicketCard";
 import { SaveFlowContainer } from "@/components/activity/SaveFlowContainer";
@@ -34,20 +34,18 @@ export function RequestSheetFrame({
   onOpenChange,
   ticket,
   heading,
-  kicker = "заявка",
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   ticket: ActivityTicketSource;
   heading: ReactNode;
-  kicker?: string;
   children: ReactNode;
 }) {
   return (
     <SaveFlowContainer open={open} onOpenChange={onOpenChange} title="Оставить заявку">
-      <div className="min-w-0 w-full max-w-full overflow-x-clip px-4 pb-0 pt-0 sm:max-h-[85vh] sm:overflow-y-auto sm:px-6 sm:pt-4">
-        <SaveActivityHeader kicker={kicker} heading={heading} ticket={ticket} />
+      <div className="min-w-0 w-full max-w-full overflow-x-clip px-4 pb-0 pt-4 sm:max-h-[85vh] sm:overflow-y-auto sm:px-6">
+        <SaveActivityHeader heading={heading} ticket={ticket} />
         {children}
       </div>
     </SaveFlowContainer>
@@ -236,7 +234,7 @@ export function RsSuccess({ title, text, children }: { title: ReactNode; text: R
       <span className="flex size-16 items-center justify-center rounded-full" style={{ background: RS.accentSoft, color: RS.accentDeep }}>
         <Check className="size-8" strokeWidth={2.4} aria-hidden="true" />
       </span>
-      <h3 className="mb-2 mt-4 font-serif text-[30px] font-normal leading-none">{title}</h3>
+      <h3 className="t-window mb-2 mt-4">{title}</h3>
       <p className="m-0 max-w-[320px] text-[15px]" style={{ color: RS.ink2 }}>{text}</p>
       {children ? <div className="mt-5 flex w-full flex-col gap-2.5">{children}</div> : null}
     </div>

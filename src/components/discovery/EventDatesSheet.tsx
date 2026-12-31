@@ -40,7 +40,7 @@ export function EventDatesSheet({ open, onOpenChange, applied, onApply }: {
         className="flex max-h-[92dvh] flex-col gap-0 rounded-t-[32px] bg-white p-0">
         <div className="flex shrink-0 items-center border-b border-[#141210]/10 px-3.5 py-3">
           <ModalCloseButton type="button" size="touch" className="shrink-0" onClick={() => onOpenChange(false)} />
-          <SheetTitle className="flex-1 text-center text-[17px] font-semibold text-[#141210]">Даты</SheetTitle>
+          <SheetTitle className="flex-1 text-center text-[#141210]">Даты</SheetTitle>
           <span aria-hidden className="w-11" />
         </div>
         <DatesDraft applied={applied} onApply={(dates) => { onApply(dates); onOpenChange(false); }} />

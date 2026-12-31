@@ -134,7 +134,7 @@ export function GovernmentRequestsClient({
   }
 
   return (
-    <div className="space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="space-y-6 p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="text-xs text-gray-500">Безопасность</div>
@@ -197,7 +197,7 @@ export function GovernmentRequestsClient({
                     <span className="shrink-0 rounded-full bg-gray-100 px-2 py-1 text-xs">{STATUS_LABELS[item.status]}</span>
                   </div>
                   <div className="mt-1 text-xs text-gray-600">Вх. № {item.incomingNumber} · {dateLabel(item.receivedAt)}</div>
-                  <div className="mt-1 font-mono text-[11px] text-gray-400">ID: {item.id}</div>
+                  <div className="mt-1 font-mono text-xs text-gray-400">ID: {item.id}</div>
                 </button>
               ))}
             </div>

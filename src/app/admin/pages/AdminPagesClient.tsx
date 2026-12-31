@@ -4,7 +4,7 @@ import { AdminFilters } from "@/components/admin/AdminFilters";
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search, Filter } from "lucide-react";
+import { Plus, Search, Filter } from "@/components/icons/solar";
 import { PageType, PageStatus, PageVisibility } from "@prisma/client";
 import { getPagePublicUrl } from "@/lib/pagePublicUrl";
 import { toast } from "sonner";

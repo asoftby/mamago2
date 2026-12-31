@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Plus, Sparkles } from "lucide-react";
+import { Plus, Sparkles } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { MyPlanIdea } from "../hooks/useMyPlan";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { EventPageBreadcrumb } from "@/lib/event/eventPageTypes";
 

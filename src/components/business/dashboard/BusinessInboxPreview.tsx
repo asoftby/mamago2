@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
-import { Megaphone } from "lucide-react";
+import { Megaphone } from "@/components/icons/solar";
 import { BusinessSurfaceCard } from "@/components/business/ui/BusinessSurfaceCard";
 import { cn } from "@/lib/utils";
 

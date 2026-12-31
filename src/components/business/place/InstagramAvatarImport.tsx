@@ -12,7 +12,7 @@
 
 import { useState } from "react";
 import type { BeginPlaceMediaOperation } from "@/components/business/wizard/place/placeWizardOperationGate";
-import { Instagram, Loader2 } from "lucide-react";
+import { Instagram, Loader2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";

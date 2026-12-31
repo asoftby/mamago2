@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ContentStatus, type GeoScope } from "@prisma/client";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { ActivityCardEntityPicker } from "@/components/admin/articles/ActivityCardEntityPicker";
 import { ArticleBlockRichEditor } from "@/components/admin/articles/ArticleBlockRichEditor";
@@ -11,6 +11,7 @@ import { ArticleEditorCoverField } from "@/components/admin/articles/ArticleEdit
 import { ArticleEditorGalleryField } from "@/components/admin/articles/ArticleEditorGalleryField";
 import { CardMultiSelect } from "@/components/ui/card-multiselect";
 import { Input } from "@/components/ui/input";
+import { DateTimeField } from "@/components/ui/date-time-field";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -892,8 +893,10 @@ export function NewsPublicationEditor({
             <ActivityCardEntityPicker
               entityType={linkedEntityType}
               entityId={linkedEntityId}
-              onChangeType={setLinkedEntityType}
-              onChangeId={setLinkedEntityId}
+              onChange={(type, id) => {
+                setLinkedEntityType(type);
+                setLinkedEntityId(id);
+              }}
             />
           </div>
           {linkedEntityType === "PLACE" && linkedEntityId.trim() ? (
@@ -913,7 +916,6 @@ export function NewsPublicationEditor({
       </section>
 
       <SeoPanel
-        entityKey={articleId ?? "new-breaking-news"}
         seoTitle={seoTitle}
         seoDescription={seoDescription}
         canonicalUrl={seoCanonicalUrl}
@@ -924,7 +926,6 @@ export function NewsPublicationEditor({
         publicUrl={publicNewsUrl || undefined}
         entityType="breaking-news"
         disabled={actionsBusy}
-        disableAutoFill
         onSeoTitleChange={(value) => {
           seoTitleManualRef.current = value.trim().length > 0;
           setSeoTitle(value);
@@ -946,14 +947,8 @@ export function NewsPublicationEditor({
           <p className="text-sm text-muted-foreground">Срок актуальности и отметки новости в журнале.</p>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="news-expires-at">Актуально до</Label>
-          <Input
-            id="news-expires-at"
-            type="datetime-local"
-            value={expiresAtLocal}
-            onChange={(e) => setExpiresAtLocal(e.target.value)}
-            className="sm:max-w-xs"
-          />
+          <Label>Актуально до</Label>
+          <DateTimeField aria-label="Актуально до" value={expiresAtLocal} onChange={setExpiresAtLocal} />
           <p className="text-xs text-muted-foreground">
             Если не заполнено — {BREAKING_NEWS_DEFAULT_TTL_DAYS} дней от даты публикации. После срока новость исчезает
             из блоков и ленты журнала, страница остаётся по прежнему адресу.
@@ -1077,7 +1072,6 @@ export function ArticlePublicationEditor() {
         </div>
       </section>
       <SeoPanel
-        entityKey="article-publication-editor-demo"
         seoTitle={seoTitle}
         seoDescription={seoDescription}
         canonicalUrl={canonicalUrl}

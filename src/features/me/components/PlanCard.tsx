@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Plus, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, Plus, ChevronLeft, ChevronRight } from "@/components/icons/solar";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import { Surface } from "@/components/ui/surface";
 import { H2, Body, BodyMuted, Caption } from "@/components/ui/typography";

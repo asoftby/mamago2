@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/icons/solar";
 import { TimePicker } from "@/components/openingHours/TimePicker";
 import { Button } from "@/components/ui/button";
 import { ChipsRow } from "@/components/ui/chips-row";

@@ -76,7 +76,7 @@ export async function StoriesManagementPanel({ searchParams }: Props) {
 
   return <div className="min-w-0 space-y-6 [&>*]:min-w-0">
     <header className="space-y-3">
-      <div><h2 className="t-section">Состав историй</h2><p className="text-[13px] text-[#6F675F]">События добавляются автоматически, предложения — вручную.</p></div>
+      <div><h2 className="t-section">Состав историй</h2><p className="text-sm text-[#6F675F]">События добавляются автоматически, предложения — вручную.</p></div>
       <form className="flex flex-wrap items-end gap-2">
         <label className="text-sm">Город<select name="cityId" defaultValue={cityId} className="mt-1 block rounded-lg border p-2">{cities.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select></label>
         <input name="date" type="hidden" value={date} />

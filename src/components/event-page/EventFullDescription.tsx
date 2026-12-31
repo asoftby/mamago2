@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 

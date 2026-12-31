@@ -24,6 +24,7 @@ export function instrumentalName(name: string): string {
 function companions(personas: readonly FamilyPersona[], selectedIds: readonly string[]): string {
   const selected = personas.filter((p) => selectedIds.includes(p.id));
   if (!selected.length) return "с ребёнком";
+  if (selected.every((p) => p.kind === "adult")) return "";
   // Первый взрослый — сам пользователь: «куда сходить с собой» не пишем.
   const self = personas.find((p) => p.kind === "adult")?.id;
   const others = selected.filter((p) => p.id !== self);
@@ -41,7 +42,9 @@ function companions(personas: readonly FamilyPersona[], selectedIds: readonly st
 export function whereToGoTitle(
   personas: readonly FamilyPersona[], selectedIds: readonly string[], cityPhrase: string, when = "",
 ): string {
-  return `${["Куда сходить", companions(personas, selectedIds), cityPhrase].filter(Boolean).join(" ")}${when}`;
+  const selected = personas.filter((p) => selectedIds.includes(p.id));
+  const adultsOnly = selected.length > 0 && selected.every((p) => p.kind === "adult");
+  return `${["Куда сходить", companions(personas, selectedIds), cityPhrase, adultsOnly && "без детей"].filter(Boolean).join(" ")}${when}`;
 }
 
 const IRREGULAR_GENITIVE: Record<string, string> = { лев: "Льва", павел: "Павла", пётр: "Петра", петр: "Петра", любовь: "Любови" };

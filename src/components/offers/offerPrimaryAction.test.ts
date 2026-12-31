@@ -60,10 +60,10 @@ assert.equal(offerStickyPriceSuffix({ isPartyOffer: false, isClassOffer: false, 
 
 // The page uses one policy for hero, sticky bar and promo block.
 const page = readFileSync(join(__dirname, "OfferPageView.tsx"), "utf8");
-assert.ok(page.includes("hasPurchaseUrl={hasReachablePrimaryAction}"));
+assert.ok(page.includes("hasPurchaseUrl={hasReachablePrimaryAction && !booked}"));
 assert.ok(page.includes('primaryHref={!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL"'));
 assert.equal(page.split("data={actionData}").length - 1, 2, "both heroes");
-assert.ok(page.includes("hasReachablePrimaryAction && data.promoCta && <OfferPromoCta"));
+assert.ok(page.includes("hasReachablePrimaryAction && !booked && data.promoCta && <OfferPromoCta"));
 
 // Class booking form: no «нет занятий» before a group is chosen, a reason for a disabled
 // submit, no empty extras block and a way to the cabinet after a signed-in request.
@@ -72,9 +72,9 @@ assert.ok(overlay.includes("!loading && !awaitingGroup && visibleSlots.length ==
 assert.ok(overlay.includes("Выберите группу, чтобы увидеть её расписание."));
 assert.ok(!overlay.includes("Дополнительных услуг нет."));
 assert.ok(overlay.includes("(optionsLoading || optionsError || bookingOptions.length > 0) && <fieldset"));
-assert.ok(overlay.includes('<Link href="/me/bookings">Мои записи</Link>'));
+assert.ok(overlay.includes("<RequestSent requestNumber={requestNumber}"));
 // Guest note only when prefill said «not signed in»; a failed prefill keeps the link.
-assert.ok(overlay.includes("useState<boolean | null>(null)") && overlay.includes("authenticated !== false ?"));
+assert.ok(overlay.includes("useState<boolean | null>(null)") && overlay.includes("authenticated={authenticated !== false}"));
 assert.ok(overlay.includes("{submitHint && <p"));
 
 assert.ok(overlay.includes("classTariffPriceLabel(tariff.price, tariff.unit)"));

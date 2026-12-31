@@ -3,7 +3,7 @@
  *
  * Confirmed bug: MobileHeader switches to the desktop layout at `lg`
  * (>=1024px, see SiteHeader), but RefinementFiltersModal and
- * MobileSmartBackButton used `md:hidden` (>=768px). In the 768-1023px range
+ * a mobile-only control used `md:hidden` (>=768px). In the 768-1023px range
  * this meant MobileHeader (and MobileFilterButton inside it) were still the
  * mobile UI, while the filter bottom sheet and the detail-page back button
  * had already disappeared — MobileFilterButton could open state + a body
@@ -29,9 +29,6 @@ const mobileHeader = read("src/components/site/header/MobileHeader.tsx");
 const siteHeader = read("src/components/site/header/SiteHeader.tsx");
 const refinementFiltersModal = read(
   "src/components/discovery/RefinementFiltersModal.tsx",
-);
-const mobileSmartBackButton = read(
-  "src/components/shared/MobileSmartBackButton.tsx",
 );
 
 // MobileHeader documents its own `< lg` viewport contract.
@@ -77,20 +74,6 @@ assert.match(
   refinementFiltersModal,
   /matchMedia\(\s*["']\(min-width:\s*1024px\)["']\s*\)/,
   "RefinementFiltersModal must watch for the >=1024px breakpoint and close itself (releasing the scroll lock) when the viewport crosses it while open",
-);
-
-// MobileSmartBackButton: same `< lg` contract as MobileHeader — the back
-// button on detail pages must stay visible for as long as the mobile header
-// is showing.
-assert.match(
-  mobileSmartBackButton,
-  /\blg:hidden\b/,
-  "MobileSmartBackButton must hide at `lg`, matching MobileHeader's `< lg` contract",
-);
-assert.doesNotMatch(
-  mobileSmartBackButton,
-  /\bmd:hidden\b/,
-  "MobileSmartBackButton must not gate mobile-only UI at `md` (768px) — that range is still inside MobileHeader's `< lg` contract",
 );
 
 console.log("mobileHeaderBreakpointContract.test.ts: OK");

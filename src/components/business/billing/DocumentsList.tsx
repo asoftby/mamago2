@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText } from "lucide-react";
+import { FileText } from "@/components/icons/solar";
 import { DocumentCard } from "./DocumentCard";
 import type { Invoice, Act } from "@/types/billing";
 

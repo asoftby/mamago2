@@ -7,7 +7,7 @@ import { EventCardCtaButton } from "@/components/events/EventCardCtaButton";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
 import { useExternalParticipationNow } from "../../hooks/useExternalParticipationNow";
 import { planEventRowPresentation } from "../../lib/planEventRowPresentation";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink } from "@/components/icons/solar";
 import { useOptionalCity } from "@/contexts/CityContext";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import { DEFAULT_CITY_SLUG } from "@/lib/city/resolveCityContext";

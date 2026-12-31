@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, Bell, RotateCcw } from "lucide-react";
+import { Archive, Bell, RotateCcw } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 import type { NotificationApiRow } from "@/lib/notifications/types";

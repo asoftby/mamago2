@@ -1,5 +1,6 @@
 "use client";
 
+import { TelegramReminder } from "@/components/shared/TelegramReminder";
 import Link from "next/link";
 import { PageSlide } from "@/components/shared/PageSlide";
 import { PlanTabs } from "@/components/account/PlanTabs";
@@ -386,6 +387,7 @@ export function PlanPageClient({
           <div className="grid items-start gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,1fr)_380px]">
             <div className="flex min-w-0 flex-col gap-4">
               <PlanTabs current="plan" />
+              <TelegramReminder />
               <SegmentedControl aria-label="Как показать план" options={PLAN_VIEWS} value={view} onChange={setView} />
               <PlanPersonFilter
                 options={planPersonFilterOptions([

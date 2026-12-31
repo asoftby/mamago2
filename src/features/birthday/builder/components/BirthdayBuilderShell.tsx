@@ -9,6 +9,7 @@ import { BirthdayAgeSignalHydration } from "./BirthdayAgeSignalHydration";
 import { BirthdayBuilderAuthProvider } from "../context/BirthdayBuilderAuthContext";
 import { PostLoginChildChoiceModal } from "./PostLoginChildChoiceModal";
 import { getDisplayedAgeLabel } from "../lib/ageSignalMapper";
+import { StepStart } from "./steps/StepStart";
 import { StepWhen } from "./steps/StepWhen";
 import { StepWho } from "./steps/StepWho";
 import { StepFormat } from "./steps/StepFormat";
@@ -21,6 +22,7 @@ import {
   isLocationCompatible, placeTypeForBase, selectedCatalogOffers,
 } from "../lib/catalogSelection";
 import { ageMonthsOnDate, calendarDateKeyToIso, calendarKeyIsPast } from "../lib/partyDate";
+import { interestSlugsForTheme } from "../lib/themeInterestMatch";
 import { budgetMaxByn } from "../lib/budgetRanges";
 import { BuilderProgressDots } from "./BuilderProgressDots";
 import { BuilderSummaryBar } from "./BuilderSummaryBar";
@@ -35,8 +37,8 @@ import type { PartyFlowState } from "../lib/partySubmitFlow";
 const NEXT_LABELS: Partial<Record<BuilderStep, string>> = {
   when: "Далее — для кого",
   who: "Далее — формат",
-  format: "Далее — подбор",
-  pick: "Далее — обзор",
+  format: "Подобрать",
+  pick: "Дальше",
 };
 
 const GUESTS_RANGE: Record<string, { min: number; max: number | null }> = {
@@ -54,7 +56,7 @@ function canProceedFromStep(
     case "who":
       return Boolean(state.quiz.guestsGroup);
     case "format":
-      return Boolean(state.quiz.placeType) && Boolean(state.quiz.budgetGroup);
+      return Boolean(state.quiz.placeType || state.quiz.anyPlace) && Boolean(state.quiz.budgetGroup);
     case "pick":
       return false; // Checked against the verified published catalog below.
     default:
@@ -62,8 +64,10 @@ function canProceedFromStep(
   }
 }
 
-function venueModeOf(placeType: PlaceType | null): "VENUE" | "PACKAGE" | "HOME" | "OUTDOOR" {
-  return placeType === "HOME" || placeType === "OUTDOOR" || placeType === "PACKAGE" ? placeType : "VENUE";
+/** Пакет на площадке оформляется как PACKAGE: только так сервер принимает дополнения и замены в нём. */
+function venueModeOf(placeType: PlaceType | null, base?: { productType: string } | null): "VENUE" | "PACKAGE" | "HOME" | "OUTDOOR" {
+  if (placeType === "HOME" || placeType === "OUTDOOR" || placeType === "PACKAGE") return placeType;
+  return base?.productType === "PARTY_PACKAGE" ? "PACKAGE" : "VENUE";
 }
 
 function CloseIcon() {
@@ -134,6 +138,8 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
     })),
     [catalog.offers, state.quiz.placeType, ageMonths, guests?.min, guests?.max]);
 
+  const { timeStart, timeEnd } = state.partyPlanning;
+  const slotDate = calendarDateKeyToIso(state.quiz.dateRangeFrom);
   const validBase = hasValidCatalogAnchor(
     visibleOffers, state.selection.selectedBaseId, state.quiz.placeType,
   );
@@ -187,7 +193,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
         }
         try {
           localStorage.setItem(partyReviewStorageKey(partyReviewScope(ownerId, citySlug,
-            venueModeOf(next.quiz.placeType), next.selection.selectedBaseId)), draft.id);
+            venueModeOf(next.quiz.placeType, catalog.offers.find((offer) => offer.id === next.selection.selectedBaseId)), next.selection.selectedBaseId)), draft.id);
         } catch { /* Storage is optional; the parent can save the composition again. */ }
         // Another draft may share city, format and base: drop the one held in memory.
         submissionFlowRef.current = { draft: null, pending: null, key: null, submitted: false };
@@ -199,7 +205,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
       clearRequestedDraft();
     })();
   }, [requestedDraftId, isAuthLoading, isAuthenticated, requestLoginToSubmit, draftHydrated, submissionOwnerId,
-    citySlug, state, replaceState, router, clearRequestedDraft]);
+    citySlug, state, replaceState, router, clearRequestedDraft, catalog.offers]);
 
   // Persisted selections must be pruned when a party format or base changes.
   const { pruneCatalogSelection } = builder;
@@ -214,6 +220,13 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
     }
   }, [catalog.status, currentStep, visibleOffers, state.selection.selectedBaseId,
     state.selection.selectedAddonIds, state.quiz.placeType, pruneCatalogSelection]);
+
+  // Стартовый экран только для нетронутого конструктора: черновик и переход с предложения идут сразу в шаги.
+  const [started, setStarted] = useState(false);
+  const atStart = !started && currentStep === "when" && !requestedBaseId && !requestedDraftId &&
+    !state.selection.selectedBaseId && !state.quiz.dateRangeFrom;
+  const readyPackages = useMemo(() => catalog.offers.filter((offer) =>
+    offer.productType === "PARTY_PACKAGE" && placeTypeForBase(offer)), [catalog.offers]);
 
   const chosenBase = catalog.offers.find((offer) => offer.id === state.selection.selectedBaseId) ?? null;
   const prices = catalogPriceSummary(selectedOffers);
@@ -292,7 +305,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
             >
               <CloseIcon />
             </button>
-            <BuilderProgressDots currentStep={currentStep} />
+            {!atStart && <BuilderProgressDots currentStep={currentStep} />}
           </div>
         </div>
 
@@ -309,7 +322,21 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
               Вы выбрали «{chosenBase.title}». Уточните дату, гостей и формат, и перейдём к оформлению заявки.
             </p>
           )}
-          {(currentStep === "when" || currentStep === "who" || currentStep === "format") && (
+          {atStart && (
+            <StepStart
+              accountId={builder.submissionOwnerId}
+              packages={readyPackages}
+              onStart={(child) => { if (child) builder.setPartyForChild(child); setStarted(true); }}
+              onPickPackage={(offer, child) => {
+                const placeType = placeTypeForBase(offer);
+                if (!placeType) return;
+                if (child) builder.setPartyForChild(child);
+                preselectBase(offer.id, placeType);
+                setStarted(true);
+              }}
+            />
+          )}
+          {!atStart && (currentStep === "when" || currentStep === "who" || currentStep === "format") && (
             <div className="pb-two-col">
               <div>
                 {currentStep === "when" && <StepWhen builder={builder} />}
@@ -328,9 +355,19 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
               error={catalog.error}
               onRetry={catalog.retry}
               placeType={state.quiz.placeType}
+              themeSlugs={interestSlugsForTheme(state.quiz.theme)}
+              slot={slotDate && timeStart && timeEnd && timeStart < timeEnd
+                ? { date: slotDate, timeFrom: timeStart, timeTo: timeEnd, childrenCount: guests?.max ?? guests?.min ?? 1 } : null}
               selectedBaseId={state.selection.selectedBaseId}
               selectedAddonIds={state.selection.selectedAddonIds}
-              onSelectBase={builder.selectBase}
+              onSelectBase={(id) => {
+                const offer = catalog.offers.find((item) => item.id === id);
+                const derived = !state.quiz.placeType && offer ? placeTypeForBase(offer) : null;
+                if (derived) { preselectBase(id, derived); return; }
+                // «Неважно» и замена основы: снова показываем все форматы.
+                if (state.quiz.anyPlace && id === state.selection.selectedBaseId) builder.setBasics({ anyPlace: true });
+                builder.selectBase(id);
+              }}
               onToggleAddon={(id) => {
                 const offer = visibleOffers.find(item => item.id === id);
                 if (offer?.category && !state.selection.selectedAddonIds.includes(id)) {
@@ -338,6 +375,8 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
                 }
                 builder.toggleAddon(id);
               }}
+              packageAddons={state.selection.packageAddons}
+              onPackageAddons={builder.setPackageAddons}
               selectedCategoryKeys={categoryRequests}
               onToggleCategory={(category) => setCategoryRequests(current => current.includes(category)
                 ? current.filter(value => value !== category) : [...current, category])}
@@ -363,7 +402,9 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
             guestsGroup={state.quiz.guestsGroup}
             timeStart={state.partyPlanning.timeStart}
             timeEnd={state.partyPlanning.timeEnd}
-            venueMode={venueModeOf(state.quiz.placeType)}
+            venueMode={venueModeOf(state.quiz.placeType, chosenBase)}
+            packageAddons={state.selection.packageAddons}
+            onPackageAddons={builder.setPackageAddons}
             childName={state.quiz.partyForChild?.name ?? null}
             authenticated={builder.isAuthenticated}
             authLoading={builder.isAuthLoading}
@@ -377,7 +418,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
         </main>
 
         {/* Summary sticky bar */}
-        <BuilderSummaryBar
+        {!atStart && <BuilderSummaryBar
           state={state}
           totalPrice={currentStep === "done" ? 0 : totalPrice}
           priceIsFrom={prices.hasFromPrices}
@@ -390,7 +431,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
           canNext={canNext && !submissionBusy}
           nextLabel={nextLabel}
           showDone={currentStep === "done"}
-        />
+        />}
       </div>
     </>
   );

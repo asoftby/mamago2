@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { invalidatePlanDayMarkers } from "@/features/plan-calendar/usePlanDayCounts";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";

@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, CalendarPlus, Check, Bookmark } from "lucide-react";
+import { Heart, CalendarPlus, Check, Bookmark } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 

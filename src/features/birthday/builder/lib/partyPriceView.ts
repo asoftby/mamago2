@@ -30,7 +30,7 @@ export function partyPriceView(input: PartyPriceInput): PartyPriceView {
       kind: "QUOTE",
       title: "Стоимость согласуется",
       amount: known
-        ? (input.hasFromPrices ? "От " : "") + byn(input.minimumByn) + " + " + onRequest(input.unknownCount)
+        ? (input.hasFromPrices ? "от " : "") + byn(input.minimumByn) + " + " + onRequest(input.unknownCount)
         : "Стоимость уточняется",
       hint: "Часть цены пока неизвестна и уточняется у исполнителя.",
     };
@@ -39,7 +39,7 @@ export function partyPriceView(input: PartyPriceInput): PartyPriceView {
     return {
       kind: "ESTIMATE",
       title: "Предварительная стоимость",
-      amount: known ? "От " + byn(input.minimumByn) : "Стоимость уточняется",
+      amount: known ? "от " + byn(input.minimumByn) : "Стоимость уточняется",
       hint: "Точную цену подтвердит организатор.",
     };
   }

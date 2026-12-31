@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "@/components/icons/solar";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { CompactSaveAuthPanel } from "@/components/auth/CompactSaveAuthPanel";
@@ -178,7 +178,7 @@ export function SaveActivityFlow({
         showCloseButton={false}
         className={cn(
           "fixed inset-x-0 bottom-0 z-50 flex max-h-[90vh] w-full flex-col gap-0 overflow-hidden rounded-t-3xl border-t border-neutral-100 bg-white p-0 shadow-2xl",
-          "sm:inset-x-auto sm:left-1/2 sm:max-w-md sm:-translate-x-1/2",
+          "lg:inset-x-auto lg:left-1/2 lg:max-w-md lg:-translate-x-1/2",
         )}
       >
         <div className="flex shrink-0 justify-center pb-1 pt-3">

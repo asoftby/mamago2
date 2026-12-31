@@ -3,7 +3,7 @@
 import type { EventTemporalState } from "@/lib/events/eventTemporalState";
 import { BusinessContentList } from "@/components/business/shared/BusinessContentList";
 import { EventCardHorizontal } from "@/components/business/events/EventCardHorizontal";
-import { Calendar } from "lucide-react";
+import { Calendar } from "@/components/icons/solar";
 import { ContentStatus, ActivityType, ScheduleMode } from "@prisma/client";
 
 interface Activity {

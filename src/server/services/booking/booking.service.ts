@@ -540,6 +540,9 @@ export async function createPublicClassRequest(input: {
   childId?: string | null;
   childName?: string | null;
   childAge?: number | null;
+  /** День и время из расписания группы, «2027-01-05» и «17:00». */
+  requestedDate?: string | null;
+  requestedTime?: string | null;
   customerName: string;
   customerPhone: string;
   customerEmail?: string | null;
@@ -617,10 +620,23 @@ export async function createPublicClassRequest(input: {
   const replay = await findReplay();
   if (replay) return replay;
 
+  // День берём только из расписания, которое видит родитель.
+  if (input.requestedDate || input.requestedTime) {
+    const { loadClassCard } = await import("@/server/offers/classCard.service");
+    const card = await loadClassCard(offer.id);
+    const slots = card?.groups.find((item) => item.id === (group?.id ?? ""))?.upcoming ?? [];
+    if (!slots.some((slot) => slot.date === input.requestedDate && slot.time === input.requestedTime)) {
+      throw new BookingValidationError("requestedDate", "Этот день уже недоступен. Выберите другой");
+    }
+  }
+
   const customerEmail = normalizeOptionalString(input.customerEmail);
   let result: CreateBookingResult;
   try {
     result = await createBookingWithInitialActivity({
+      ...(input.requestedDate
+        ? { requestedDate: new Date(`${input.requestedDate}T00:00:00.000Z`), requestedTime: input.requestedTime }
+        : {}),
       businessId: business.id,
       userId: input.userId ?? undefined,
       publicationType: PublicationType.OFFER,

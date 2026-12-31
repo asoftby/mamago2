@@ -84,6 +84,8 @@ export async function loadKudaListingPage(input: {
   eventFilters?: EventRuntimeFilters;
   /** SEO landing candidates are bounded before ranking. */
   candidatePoolCap?: number;
+  /** false — служебный подсчёт (редактор статьи): показы не пишутся. */
+  recordExposures?: boolean;
 }): Promise<KudaListingResult> {
   const filters = parseAppliedFromUrl(input.searchParams);
   const eventFilters = input.eventFilters ?? buildKudaEventFilters(input.searchParams, input.activeOccasionSlugs);
@@ -133,7 +135,7 @@ export async function loadKudaListingPage(input: {
     : [];
   const hydrated = restoreHydratedKudaItems(page.items, details);
   const items = await withImageDimensions(hydrated, (card) => card.image);
-  await recordDiscoveryExposures(items, input.cityId, input.citySlug, "kuda", null, page.offset - 1);
+  if (input.recordExposures !== false) await recordDiscoveryExposures(items, input.cityId, input.citySlug, "kuda", null, page.offset - 1);
   return { ...page, items, pool: [...partition.primary, ...partition.secondary] };
 }
 

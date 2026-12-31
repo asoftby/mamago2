@@ -30,6 +30,13 @@ html {
   overflow-anchor: none;
 }
 
+/* Все якорные переходы плавные. Смену страниц Next оставляет мгновенной (data-scroll-behavior на <html>). */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 /* Фон не скроллится при открытых модалках (дополнение к react-remove-scroll / Radix). */
 body:has([data-slot="dialog-overlay"][data-state="open"]),
 body:has([data-slot="sheet-overlay"][data-state="open"]),
@@ -976,7 +983,7 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
 :root:has([data-editor]) [data-chip] { border-radius: 9999px; min-height: 2.75rem; }
 :root:has([data-editor]) [data-chip="on"] { background: var(--brand); border-color: var(--brand); color: #fff; }
 :root:has([data-editor]) [data-chip="off"] { background: #fff; border-color: #ECE6DD; color: #141210; }
-@media (max-width: 639px) {
+@media (max-width: 1023px) {
   .biz-sheet > * { border-bottom-left-radius: 0; border-bottom-right-radius: 0; animation: biz-sheet-in 0.25s ease-out; }
 }
 @keyframes biz-sheet-in { from { transform: translateY(100%); } }
@@ -1006,6 +1013,18 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
 /* Админка написана на серой и синей шкале Tailwind: перекрашиваем шкалу один раз,
    а не 160 страниц по отдельности. Через :has — окна в body получают то же. */
 :root:has([data-admin-cabinet]) {
+  /* Значки общих окон: в кабинете бизнеса синие (по умолчанию), в админке серые. */
+  --cabinet-accent: #6F675F;
+  --color-slate-50: #FBF8F4;
+  --color-slate-100: #F6F1E9;
+  --color-slate-200: #ECE6DD;
+  --color-slate-300: #DDD5C9;
+  --color-slate-400: #A29A90;
+  --color-slate-500: #6F675F;
+  --color-slate-600: #5C554E;
+  --color-slate-700: #433E39;
+  --color-slate-800: #2A2623;
+  --color-slate-900: #141210;
   --color-gray-50: #FBF8F4;
   --color-gray-100: #F6F1E9;
   --color-gray-200: #ECE6DD;
@@ -1042,3 +1061,34 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
 @utility t-section { font-size: 1.125rem; font-weight: 600; }
 @utility t-window { font-size: 1.25rem; font-weight: 600; }
 @utility t-card { font-size: 1rem; font-weight: 600; }
+
+/* Форма в окне: кремовые поля и вторичные кнопки без рамки и тени. Один источник для всех окон. */
+.soft-form :is(input:not([type="checkbox"], .PhoneInputInput), textarea, [role="combobox"][data-slot="button"]),
+.soft-form .international-phone-field .PhoneInput {
+  min-height: 3.5rem;
+  border-color: transparent;
+  border-radius: 1rem;
+  background: #f6f1e9;
+  box-shadow: none;
+  font-size: 1rem;
+}
+.soft-form .international-phone-field .PhoneInput { padding: 0 1rem; }
+.soft-form .international-phone-field .PhoneInputInput { font-size: 1rem; }
+.soft-form :is(input, textarea, [role="combobox"]):focus-visible:not(.PhoneInputInput),
+.soft-form .international-phone-field .PhoneInput--focus {
+  box-shadow: 0 0 0 2px var(--brand);
+}
+.soft-form [aria-invalid="true"]:not(.PhoneInputInput),
+.soft-form .international-phone-field--invalid .PhoneInput {
+  box-shadow: 0 0 0 2px var(--color-danger);
+}
+.soft-form [data-slot="button"][data-variant="outline"]:not([role="combobox"]) {
+  min-height: 3rem;
+  padding-inline: 1.25rem;
+  border-color: transparent;
+  border-radius: 9999px;
+  background: #f6f1e9;
+  box-shadow: none;
+  font-size: 1rem;
+  font-weight: 600;
+}

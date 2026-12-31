@@ -13,10 +13,12 @@ export async function resolveArticleDynamicAfisha({
   citySlug,
   occasionSlug,
   period = "ALL",
+  preview = false,
 }: {
   citySlug?: string | null;
   occasionSlug?: string | null;
   period?: ArticleAfishaPeriod;
+  preview?: boolean;
 }): Promise<ArticleDynamicAfishaData | null> {
   // COUNTRY-wide editorial pages must not silently use Minsk as a fallback.
   if (!citySlug) return null;
@@ -40,7 +42,8 @@ export async function resolveArticleDynamicAfisha({
         userId: null,
         searchParams: filters,
         page: 1,
-        pageSize: 8,
+        pageSize: 10,
+        recordExposures: !preview,
         activeOccasionSlugs: activeSlugs,
       })
     : null;
@@ -53,5 +56,6 @@ export async function resolveArticleDynamicAfisha({
     href: `/${city.slug}/events${query ? `?${query}` : ""}`,
     filterSummary: filters.toString() || "all",
     items: listing?.items ?? [],
+    total: listing?.total ?? 0,
   };
 }

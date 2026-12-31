@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
-import { Zap } from "lucide-react";
+import { Zap } from "@/components/icons/solar";
 import type { BreakingNewsItem } from "../lib/listBreakingNews";
 
 interface BreakingNewsModalProps {
@@ -64,7 +64,7 @@ export function BreakingNewsModal({
   return (
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-50 flex items-end justify-center md:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center lg:items-center"
       style={{ background: "rgba(10,10,10,0.72)", backdropFilter: "blur(10px)" }}
       onClick={handleBackdropClick}
     >
@@ -83,10 +83,10 @@ export function BreakingNewsModal({
         className={cn(
           "relative overflow-hidden bg-white shadow-2xl",
           // Desktop: centered card
-          "md:rounded-3xl md:max-w-[520px] md:w-full md:max-h-[80vh] md:mx-4",
+          "lg:rounded-3xl lg:max-w-[520px] lg:w-full lg:max-h-[80vh] lg:mx-4",
           // Mobile: bottom sheet
-          "max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:rounded-t-3xl",
-          "max-md:max-h-[92dvh]",
+          "max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:rounded-t-3xl",
+          "max-lg:max-h-[92dvh]",
         )}
         onClick={(e) => e.stopPropagation()}
       >
@@ -106,7 +106,7 @@ export function BreakingNewsModal({
         </div>
 
         {/* ── List ── */}
-        <div className="max-h-[calc(92dvh-72px)] overflow-y-auto pb-[env(safe-area-inset-bottom)] md:max-h-[calc(80vh-72px)] md:pb-0">
+        <div className="max-h-[calc(92dvh-72px)] overflow-y-auto pb-[env(safe-area-inset-bottom)] lg:max-h-[calc(80vh-72px)] lg:pb-0">
           <div className="divide-y divide-neutral-100">
             {newsItems.map((item, index) => (
               <article

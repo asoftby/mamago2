@@ -30,8 +30,8 @@ const CARD = "rounded-lg border border-gray-200 bg-white p-5";
 export function DiscussionsModeration() {
   const [tab, setTab] = useState<Tab>("queue");
   return (
-    <div className="space-y-5 p-4 sm:p-8">
-      <h1 className="text-2xl font-semibold">Обсуждения</h1>
+    <div className="space-y-5 p-4 sm:p-6">
+      <h1 className="t-page font-semibold">Обсуждения</h1>
       <nav aria-label="Разделы" className="flex flex-wrap gap-2">
         {TABS.map(([key, label]) => (
           <button
@@ -107,7 +107,7 @@ function Queue() {
           <div className="flex min-w-0 flex-[3_1_380px] flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">{item.why}</span>
-              <span className="text-[13px] text-gray-500">{item.wasPublished ? "Был опубликован, сейчас скрыт" : "Ещё не опубликован"}</span>
+              <span className="text-sm text-gray-500">{item.wasPublished ? "Был опубликован, сейчас скрыт" : "Ещё не опубликован"}</span>
             </div>
             <p className="text-base leading-normal">
               {item.before}
@@ -171,7 +171,7 @@ function DecisionForm({
 
   return (
     <>
-      <DialogTitle className="text-xl font-semibold">{text.title}</DialogTitle>
+      <DialogTitle className="text-lg font-semibold">{text.title}</DialogTitle>
       {decision === "ban" ? (
         <div className="flex flex-col gap-2">
           <span className="text-sm font-medium">На какой срок</span>

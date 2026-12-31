@@ -16,7 +16,7 @@ import type { AbwsQualityFlags } from "@/server/modules/import/normalizers/abws-
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { TableContainer } from "@/components/ui/table";
-import { CheckCheck, Trash2, X, XCircle } from "lucide-react";
+import { CheckCheck, Trash2, X, XCircle } from "@/components/icons/solar";
 import { ReviewQueueActions } from "./ReviewQueueActions";
 import { bulkPublishImportedEventRecords, bulkRejectImportedRecords } from "../../actions";
 import { telegramReviewBadges } from "../../_lib/telegram-review";

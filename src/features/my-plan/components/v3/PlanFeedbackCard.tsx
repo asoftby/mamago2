@@ -140,12 +140,12 @@ function FeedbackCard({
 
   return (
     <>
-      <section className="relative isolate flex h-full min-h-[300px] flex-col justify-end gap-2 overflow-hidden rounded-[24px] bg-[#7A675B] p-4 text-white" aria-label="Как прошло?">
+      <section className="relative isolate flex h-full min-h-[300px] flex-col justify-end gap-2 overflow-hidden rounded-[24px] bg-[#4A4A4A] p-4 text-white" aria-label="Как прошло?">
         {current.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- covers may live on hosts outside the Next/Image allowlist.
           <img src={current.imageUrl} alt="" loading="lazy" className="absolute inset-0 -z-20 h-full w-full object-cover" />
         ) : null}
-        <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-[#2A1D16]/80 via-[#2A1D16]/45 to-[#2A1D16]/15" />
+        <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/45 to-black/25" />
         <button
           type="button"
           aria-label="Закрыть вопрос о посещении"

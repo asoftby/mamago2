@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Heart, User, Search } from "lucide-react";
+import { Heart, User, Search } from "@/components/icons/solar";
 
 export function HeaderTopChrome() {
   return (

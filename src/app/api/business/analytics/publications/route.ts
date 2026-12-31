@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { getBusinessPublicationsPerformance } from "@/server/services/business/businessWorkspace.service";
+import { getBusinessCtaBreakdown } from "@/server/services/business/businessPublicationDailyMetrics";
 import { getBusinessPublicationBookingCounts } from "@/server/services/business/businessPublicationBookings";
 import { emptyPublicationBookingCounts } from "@/lib/business/publicationBookingCounts";
 import { resolveBusinessStatsRange } from "@/lib/business/publicationAnalyticsRange";
@@ -39,11 +40,13 @@ export async function GET(request: NextRequest) {
       dateRange: { start, end },
     });
     const bookings = await getBusinessPublicationBookingCounts({ businessId: business.id, publications, range });
+    const ctaBreakdown = await getBusinessCtaBreakdown(publications, range);
     return NextResponse.json({
       publications: publications.map(row => ({
         ...row,
         bookings: bookings.get(`${row.entityType}:${row.entityId}`) ?? emptyPublicationBookingCounts(),
       })),
+      ctaBreakdown,
       range: { start: start.toISOString(), end: end.toISOString() },
     });
   } catch (err) {

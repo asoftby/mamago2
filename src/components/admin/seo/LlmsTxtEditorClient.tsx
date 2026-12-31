@@ -2,7 +2,7 @@
 
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
-import { Bot, ExternalLink, FileText, RotateCcw, Save } from "lucide-react";
+import { Bot, ExternalLink, FileText, RotateCcw, Save } from "@/components/icons/solar";
 import Link from "next/link";
 import { startTransition, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, ChevronRight } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronRight } from "@/components/icons/solar";
 import { validateForSubmit, validateStep, type EventValidationContext } from "../validation";
 import { EVENT_WIZARD_STEPS, buildReviewSections } from "../eventWizardSteps.config";
 import type { EventFormData } from "../types";
@@ -51,7 +51,7 @@ export function Step9Review({
     <div className="space-y-6">
       <div>
         <h2 className="t-section mb-2">Проверка и отправка</h2>
-        <p className="text-[12px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Проверьте все данные перед отправкой на модерацию
         </p>
       </div>
@@ -128,7 +128,7 @@ export function Step9Review({
                 </div>
                 
                 {/* Step Content Summary from Config */}
-                <div className="text-[12px] text-muted-foreground space-y-1">
+                <div className="text-xs text-muted-foreground space-y-1">
                   {section.summary.map((item, index) => (
                     <p key={index}>
                       {item.label}: {item.value}

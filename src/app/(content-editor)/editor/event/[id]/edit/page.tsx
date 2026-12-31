@@ -16,7 +16,7 @@ import { parseEventEditorStepQuery } from "@/lib/business/eventEditorStepQuery";
 import { TOTAL_EVENT_WIZARD_STEPS } from "@/components/business/wizard/event/groups";
 import { buildSurfaceRedirectDestination, resolveSurfaceFromHostAndPathname } from "@/lib/routing/surface";
 import { getCurrentRequestRoutingContext } from "@/lib/routing/requestContext";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink } from "@/components/icons/solar";
 import { getEventStep1Taxonomies } from "@/server/admin/activities/get-activity-form-data";
 import { resolveCanonicalEventPublicPathById } from "@/lib/business/resolveCanonicalEventPublicPath";
 import { toAbsolutePublicUrl } from "@/lib/business/eventPublicLink";

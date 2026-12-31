@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, RefreshCcw, Send, Mail, Smartphone } from "lucide-react";
+import { Loader2, RefreshCcw, Send, Mail, Smartphone } from "@/components/icons/solar";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";

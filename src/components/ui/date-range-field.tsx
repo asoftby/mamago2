@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CalendarRange } from "lucide-react";
+import { CalendarRange } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";

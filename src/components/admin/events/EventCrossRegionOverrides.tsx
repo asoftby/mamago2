@@ -22,7 +22,7 @@ export function EventCrossRegionOverrides({ activityId }: { activityId: string }
     setRegions((await regionResponse.json() as { regions: Region[] }).regions);
     setRows(await rowResponse.json() as Override[]);
   }
-  useEffect(() => { void refresh(); }, [activityId]);
+  useEffect(() => { queueMicrotask(() => { void refresh(); }); }, [activityId]);
 
   async function save() {
     if (!regionId || reason.trim().length < 5 || !expiresAt) { setMessage("Укажите область, причину и дату"); return; }

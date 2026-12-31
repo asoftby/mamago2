@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
-import { Clock } from "lucide-react";
+import { Clock } from "@/components/icons/solar";
 import Link from "next/link";
 import { canManagePlaceAsync } from "@/lib/auth/placeAccess";
 

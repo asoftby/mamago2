@@ -1,5 +1,5 @@
 import type { ActivityFormat } from "@prisma/client";
-import { MapPin, Monitor, RefreshCw } from "lucide-react";
+import { MapPin, Monitor, RefreshCw } from "@/components/icons/solar";
 
 export type ActivityFormatOption = {
   value: ActivityFormat;

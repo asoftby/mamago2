@@ -5,7 +5,7 @@ import { useRequireVerifiedEmail } from "@/features/email-verification/hooks/use
 import type { BirthdayOffer } from "../../../types/birthday";
 import type { BirthdayBuilderWithGate } from "../../hooks/useBirthdayBuilderWithGate";
 import { BuilderProgress } from "../BuilderProgress";
-import { CheckCircle2, AlertCircle } from "lucide-react";
+import { CheckCircle2, AlertCircle } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
 import {

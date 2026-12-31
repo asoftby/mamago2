@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { SearchLayout } from "@/components/admin/search/SearchLayout";
-import { Tag, Plus, GripVertical, Edit, Trash2 } from "lucide-react";
+import { Tag, Plus, GripVertical, Edit, Trash2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { QuickTagModal } from "@/components/admin/search/QuickTagModal";
 import type { SearchQuickTagWithCity } from "@/types/search-quick-tag";
@@ -190,7 +190,7 @@ export default function QuickTagsPage() {
               </div>
               <div>
                 <p className="text-sm text-gray-600">Всего тегов</p>
-                <p className="text-2xl font-bold text-gray-900">{tags.length}</p>
+                <p className="t-page font-bold text-gray-900">{tags.length}</p>
               </div>
             </div>
           </div>
@@ -202,7 +202,7 @@ export default function QuickTagsPage() {
               </div>
               <div>
                 <p className="text-sm text-gray-600">Активных</p>
-                <p className="text-2xl font-bold text-gray-900">{activeTags.length}</p>
+                <p className="t-page font-bold text-gray-900">{activeTags.length}</p>
               </div>
             </div>
           </div>
@@ -214,7 +214,7 @@ export default function QuickTagsPage() {
               </div>
               <div>
                 <p className="text-sm text-gray-600">Неактивных</p>
-                <p className="text-2xl font-bold text-gray-900">
+                <p className="t-page font-bold text-gray-900">
                   {tags.length - activeTags.length}
                 </p>
               </div>

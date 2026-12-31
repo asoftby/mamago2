@@ -1,5 +1,4 @@
 import { componentRows } from "@/server/offers/packageComponents";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/server";
@@ -81,11 +80,8 @@ export default async function OfferRevisionPage({ params }: { params: Promise<{ 
   const isPending = revision.status === "PENDING";
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-6">
+    <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
       <div className="space-y-1">
-        <Link href="/admin/content/offers/revisions" className="text-sm underline underline-offset-4">
-          ← К правкам
-        </Link>
         <h1 className="t-page">{revision.offer.title}</h1>
         <p className="text-sm text-muted-foreground">
           Автор: {revision.author?.displayName ?? revision.author?.email ?? "неизвестен"} · статус: {revision.status}

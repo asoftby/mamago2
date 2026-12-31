@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/icons/solar";
 
 export type PublicationEntityType = "event" | "offer" | "place" | "route";
 

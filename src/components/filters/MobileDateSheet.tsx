@@ -10,7 +10,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "@/components/icons/solar";
 import { WhenSelect } from "@/components/ui/when-select";
 import type { WhenValue } from "@/components/ui/when-select";
 

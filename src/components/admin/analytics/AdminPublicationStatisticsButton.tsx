@@ -1,7 +1,7 @@
 "use client";
 
 import { lazy, Suspense, useState } from "react";
-import { BarChart3 } from "lucide-react";
+import { BarChart3 } from "@/components/icons/solar";
 
 const PublicationStatisticsDialog = lazy(() => import("@/components/business/shared/PublicationStatisticsDialog").then(m => ({ default: m.PublicationStatisticsDialog })));
 

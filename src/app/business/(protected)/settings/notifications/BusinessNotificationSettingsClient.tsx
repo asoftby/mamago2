@@ -60,15 +60,15 @@ export function BusinessNotificationSettingsClient({ initialData }: { initialDat
           <details key={group.id} className="group">
             <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 rounded-xl py-3 outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] [&::-webkit-details-marker]:hidden">
               <span className="min-w-0 flex-1">
-                <span className="block text-[17px] font-semibold text-[#141210]">{group.title}</span>
-                {group.description ? <span className="block text-[14px] leading-5 text-[#8a8179]">{group.description}</span> : null}
+                <span className="block text-base font-semibold text-[#141210]">{group.title}</span>
+                {group.description ? <span className="block text-sm leading-5 text-[#8a8179]">{group.description}</span> : null}
               </span>
               <ChevronRightIcon className="h-5 w-5 shrink-0 text-[#6F675F] rotate-90 transition-transform group-open:-rotate-90" />
             </summary>
             <div className="space-y-5 pb-5 pt-1">
               {group.rows.map((row) => (
                 <div key={row.notificationType}>
-                  <p className="text-[15px] font-medium text-[#141210]">{row.label}</p>
+                  <p className="text-sm font-medium text-[#141210]">{row.label}</p>
                   <ChannelChips
                     label={row.label}
                     accentClassName="bg-[#0369A1]"
@@ -83,7 +83,7 @@ export function BusinessNotificationSettingsClient({ initialData }: { initialDat
         ))}
       </div>
 
-      <p className="text-[13px] text-[#8a8179]">Изменения сохраняются автоматически</p>
+      <p className="text-sm text-[#8a8179]">Изменения сохраняются автоматически</p>
     </div>
   );
 }

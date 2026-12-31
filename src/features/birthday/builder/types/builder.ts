@@ -84,6 +84,8 @@ export type BuilderQuizInputs = {
   guestsGroup: BirthdayGuestsGroup | null;
   theme: BirthdayTheme | null;
   themeSelectionSource: ThemeSelectionSource;
+  /** «Неважно»: формат задаст выбранное предложение, после замены основы снова показываем все. */
+  anyPlace?: boolean;
   placeType: PlaceType | null;
   /** Step 1: selected date range (YYYY-M-D keys) */
   dateRangeFrom: string | null;
@@ -95,6 +97,8 @@ export type BuilderSelection = {
   selectedBaseId: string | null;
   /** All chosen addon offer IDs */
   selectedAddonIds: string[];
+  /** Дополнения пакета, выбранные до заявки; ключ — сам пакет. */
+  packageAddons?: import("@/lib/birthday/packageAddonSnapshot").PackageAddonUpdate | null;
 };
 
 export type BuilderValidation = {

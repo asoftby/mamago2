@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, AlertOctagon, Check, Clock, MoreHorizontal, Info } from "lucide-react";
+import { AlertTriangle, AlertOctagon, Check, Clock, MoreHorizontal, Info } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -130,10 +130,10 @@ export function OperationsSignalCard({ signal, now, canResolve }: OperationsSign
               {isCritical ? "Критическая ошибка" : "Предупреждение"}
             </span>
             {signal.isNew && (
-              <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">Новое</span>
+              <span className="rounded bg-blue-100 px-1.5 py-0.5 text-xs font-bold text-blue-700">Новое</span>
             )}
             {isAcknowledged && (
-              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600 normal-case">
+              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600 normal-case">
                 Принято
               </span>
             )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ExternalLink, Phone } from "lucide-react";
+import { AlertCircle, ExternalLink, Phone } from "@/components/icons/solar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CanonicalCtaObject } from "@/lib/cta-platform";
 

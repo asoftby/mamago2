@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Building2, Search, Plus } from "lucide-react";
+import { Building2, Search, Plus } from "@/components/icons/solar";
 import type { BusinessProfile } from "./types";
 
 interface OrganizerSelectorProps {

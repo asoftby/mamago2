@@ -9,6 +9,7 @@ import { offerOwnerBusinessId } from "@/lib/offers/offerOwner";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
 import { formatPublicCardPrice } from "@/domain/pricing/publicCardPrice";
+import { upcomingClassSlots } from "@/lib/offers/classUpcoming";
 import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { stripHtml } from "@/lib/offer/offerPageData";
 import { loadPublicReviews } from "@/server/services/feedback/publicEventReviews.service";
@@ -22,7 +23,7 @@ const classCardSelect = {
   classAgeGroups: true, classGroupProfiles: true, classTeachers: true,
   priceMode: true, priceFrom: true, priceTo: true, currency: true,
   bookingEnabled: true, bookingMode: true, ownerBusinessId: true,
-  offerBooking: { select: { externalUrl: true, durationMin: true } },
+  offerBooking: { select: { externalUrl: true, durationMin: true, exceptions: { select: { date: true } } } },
   place: { select: { title: true, customAddress: true, formattedAddr: true, ownerBusinessId: true } },
   classGroups: {
     where: { active: true },
@@ -80,6 +81,8 @@ export async function loadClassCard(offerId: string, now = new Date()): Promise<
   const single = offer.productType === "ONE_TIME_ACTIVITY";
   const externalUrl = offer.offerBooking?.externalUrl?.trim() || null;
 
+  const closedDates = new Set((offer.offerBooking?.exceptions ?? []).map((item) => dateKey(item.date)!));
+
   const { count, average, reviews } = await loadPublicReviews("OFFER", offer.id);
 
   const card = buildClassCard({
@@ -113,10 +116,12 @@ export async function loadClassCard(offerId: string, now = new Date()): Promise<
         capacity: first?.capacity ?? null,
         period: first && (first.validFrom || first.validTo) ? { from: dateKey(first.validFrom), to: dateKey(first.validTo) } : null,
         tariffs: group.tariffs,
+        upcoming: upcomingClassSlots(rules, closedDates, now),
       };
     }),
     dates: offer.sessions.map(({ startAt }) =>
       `${getLocalDateKey(startAt).split("-").reverse().join(".")} в ${formatHHMM(startAt)}`),
+    upcoming: single ? offer.sessions.map(({ startAt }) => ({ date: getLocalDateKey(startAt), time: formatHHMM(startAt) })) : [],
     singlePrice: formatPublicCardPrice({
       priceMode: offer.priceMode, priceFrom: offer.priceFrom, priceTo: offer.priceTo, currency: offer.currency,
     }) ?? "",

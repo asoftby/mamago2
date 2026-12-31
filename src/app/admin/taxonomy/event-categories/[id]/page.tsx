@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ChevronDown, ChevronUp, Save, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Save, Trash2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { useAutoSlug } from "@/hooks/useAutoSlug";
 import { slugifyLabelToValue } from "@/lib/slugifyLabelToValue";
@@ -208,12 +208,6 @@ export default function EditEventCategoryPage() {
       />
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <Link
-            href={listHref}
-            className="text-sm text-gray-600 hover:text-gray-900 underline-offset-4 hover:underline"
-          >
-            ← К списку категорий
-          </Link>
           <h1 className="t-page text-gray-900 mt-2">Редактирование категории</h1>
           <p className="text-sm text-gray-600 mt-1 font-mono break-all">{category.slug}</p>
         </div>

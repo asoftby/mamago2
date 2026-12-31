@@ -1,3 +1,4 @@
+import { Wallet } from "@/components/icons/solar";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -144,7 +145,7 @@ assert.match(missing, /Запись недоступна/);
 assert.match(missing, /Подробнее/);
 assert.doesNotMatch(missing, /Нужно записаться/);
 assert.match(missing, /Степан/);
-assert.match(missing, /lucide-wallet/);
+assert.ok(missing.includes(renderToStaticMarkup(<Wallet />).match(/ d="[^"]+"/)![0]), "значок кошелька у цены");
 assert.match(missing, /Бесплатно/i);
 for (const cta of [
   { kind: "booking", label: "Записаться" },

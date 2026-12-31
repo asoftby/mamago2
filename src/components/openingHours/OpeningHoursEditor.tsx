@@ -1,20 +1,13 @@
 "use client";
 
 import React from "react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { ChoiceSelect } from "@/components/ui/card-select";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { DayScheduleEditor } from "./DayScheduleEditor";
 import {
   ALL_DAYS,
-  WEEKDAYS,
   WEEKEND_DAYS,
   MODE_LABELS,
 } from "./openingHours.types";
@@ -73,49 +66,20 @@ export function OpeningHoursEditor({
     onChange({ ...data, rules: newRules });
   };
 
-  const handleCopyToAll = () => {
-    const firstDay = data.rules[0];
-    const newRules = data.rules.map((rule) => ({
-      ...rule,
-      isOpen: firstDay.isOpen,
-      allDay: firstDay.allDay,
-      intervals: [...firstDay.intervals],
-    }));
-    onChange({ ...data, rules: newRules });
-  };
-
-  const handleCopyWeekdays = () => {
-    const monday = data.rules.find((r) => r.dayOfWeek === "MON");
-    if (!monday) return;
-
-    const newRules = data.rules.map((rule) =>
-      WEEKDAYS.includes(rule.dayOfWeek)
-        ? {
-            ...rule,
-            isOpen: monday.isOpen,
-            allDay: monday.allDay,
-            intervals: [...monday.intervals],
-          }
-        : rule
-    );
-    onChange({ ...data, rules: newRules });
-  };
-
-  const handleCopyWeekends = () => {
-    const saturday = data.rules.find((r) => r.dayOfWeek === "SAT");
-    if (!saturday) return;
-
-    const newRules = data.rules.map((rule) =>
-      WEEKEND_DAYS.includes(rule.dayOfWeek)
-        ? {
-            ...rule,
-            isOpen: saturday.isOpen,
-            allDay: saturday.allDay,
-            intervals: [...saturday.intervals],
-          }
-        : rule
-    );
-    onChange({ ...data, rules: newRules });
+  /** Открывает выбранные дни с часами понедельника (или 09:00–18:00), остальные делает выходными. */
+  const applyPreset = (isWorkday: (day: DayRule["dayOfWeek"]) => boolean) => {
+    const monday = data.rules.find((rule) => rule.dayOfWeek === "MON");
+    const source = monday?.isOpen
+      ? monday
+      : { allDay: false, intervals: [{ startTime: "09:00", endTime: "18:00" }] };
+    onChange({
+      ...data,
+      rules: data.rules.map((rule) =>
+        isWorkday(rule.dayOfWeek)
+          ? { ...rule, isOpen: true, allDay: source.allDay, intervals: source.intervals.map((item) => ({ ...item })) }
+          : { ...rule, isOpen: false, allDay: false, intervals: [] },
+      ),
+    });
   };
 
   return (
@@ -123,17 +87,16 @@ export function OpeningHoursEditor({
       {/* Mode selector */}
       <div className="space-y-2">
         <Label>Режим работы</Label>
-        <Select value={data.mode} onValueChange={handleModeChange} disabled={disabled}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="bg-white">
-            <SelectItem value="WEEKLY">{MODE_LABELS.WEEKLY}</SelectItem>
-            <SelectItem value="ALWAYS_OPEN">{MODE_LABELS.ALWAYS_OPEN}</SelectItem>
-            <SelectItem value="BY_APPOINTMENT">{MODE_LABELS.BY_APPOINTMENT}</SelectItem>
-            <SelectItem value="TEMPORARILY_CLOSED">{MODE_LABELS.TEMPORARILY_CLOSED}</SelectItem>
-          </SelectContent>
-        </Select>
+        {disabled ? (
+          <p className="text-base">{MODE_LABELS[data.mode]}</p>
+        ) : (
+          <ChoiceSelect
+            title="Режим работы"
+            value={data.mode}
+            onChange={(mode) => handleModeChange(mode as OpeningHoursMode)}
+            options={Object.entries(MODE_LABELS).map(([value, label]) => ({ value, label }))}
+          />
+        )}
       </div>
 
       {/* Note field for TEMPORARILY_CLOSED */}
@@ -153,40 +116,16 @@ export function OpeningHoursEditor({
       {/* Weekly schedule */}
       {data.mode === "WEEKLY" && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <Label>Недельный график</Label>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleCopyToAll}
-                disabled={disabled}
-              >
-                Скопировать на все дни
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleCopyWeekdays}
-                disabled={disabled}
-              >
-                Будни
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleCopyWeekends}
-                disabled={disabled}
-              >
-                Выходные
-              </Button>
-            </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => applyPreset((day) => !WEEKEND_DAYS.includes(day))}>
+              Будни
+            </Button>
+            <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => applyPreset(() => true)}>
+              Ежедневно
+            </Button>
           </div>
 
-          <div className="border rounded-lg">
+          <div className="divide-y divide-border rounded-2xl border border-border px-3">
             {data.rules.map((day) => (
               <DayScheduleEditor
                 key={day.dayOfWeek}

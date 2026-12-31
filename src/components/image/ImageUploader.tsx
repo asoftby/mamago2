@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Upload, X, Image as ImageIcon } from "lucide-react";
+import { Upload, X, Image as ImageIcon } from "@/components/icons/solar";
 import { useImageUpload, type UploadedImage } from "@/hooks/useImageUpload";
 import {
   MAX_UPLOAD_SIZE_MB,

@@ -69,12 +69,12 @@ export function BookingUnitCalendar({ unitId }: { unitId: string }) {
     finally { setBusy(false); }
   }
   const field = `${FIELD} bg-[#F6F1E9]`;
-  const soft = "h-12 w-full rounded-full bg-[#F6F1E9] text-[15px] font-semibold text-[#141210] disabled:opacity-50";
+  const soft = "h-12 w-full rounded-full bg-[#F6F1E9] text-sm font-semibold text-[#141210] disabled:opacity-50";
   return (
     <section aria-label="Занятость" className="space-y-3 rounded-[22px] bg-white p-4">
       <div>
         <h3 className="t-card text-[#141210]">Занятость</h3>
-        <p className="text-[13px] text-[#6F675F]">31 день, по Минску. Подтверждённые брони удалить нельзя.</p>
+        <p className="text-sm text-[#6F675F]">31 день, по Минску. Подтверждённые брони удалить нельзя.</p>
       </div>
       {error ? <p role="alert" className="text-sm text-[#9B1C31]">{error}</p> : null}
       {notice ? <p role="status" className="text-sm text-[#1E7A46]">{notice}</p> : null}
@@ -103,7 +103,7 @@ export function BookingUnitCalendar({ unitId }: { unitId: string }) {
       )}
       <button type="button" disabled={busy} className="min-h-11 text-sm font-semibold text-[#0369A1]" onClick={() => { setError(""); void refresh().catch(e => setError(e instanceof Error ? e.message : "Ошибка")); }}>Обновить занятость</button>
       <details>
-        <summary className="flex min-h-11 cursor-pointer items-center text-[15px] font-semibold text-[#0369A1]">Закрыть время вручную</summary>
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-[#0369A1]">Закрыть время вручную</summary>
         <form onSubmit={event => void add(event)} className="grid gap-3 pt-1">
           <label className={LABEL}>Начало<Input type="datetime-local" required value={start} onChange={event => setStart(event.target.value)} className={field} /></label>
           <label className={LABEL}>Окончание<Input type="datetime-local" required value={end} onChange={event => setEnd(event.target.value)} className={field} /></label>

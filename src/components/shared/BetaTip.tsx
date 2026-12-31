@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
-/** Resting bottom of the plan pill (`12px + safe-area`). */
-const PLAN_BOTTOM_PX = 12;
-/** Beta tip sits 10px above the 56px plan capsule → 12 + 56 + 6 = 74. */
-const BETA_ABOVE_PLAN_PX = 80;
-/** How far the tip slides down when the plan tucks away (stays on-screen). */
-const BETA_TUCK_DELTA_PX = BETA_ABOVE_PLAN_PX - PLAN_BOTTOM_PX;
+/** Bottom of the tip at the screen edge (`+ safe-area`). */
+const EDGE_BOTTOM_PX = 12;
+/** Bottom of the tip while the bottom bar is on screen. */
+const ABOVE_BAR_PX = 80;
+/** How far the tip slides down when the bar hides (stays on-screen). */
+const TUCK_DELTA_PX = ABOVE_BAR_PX - EDGE_BOTTOM_PX;
 
 const STORAGE_KEY = "beta-tip-dismissed";
 
@@ -118,25 +118,25 @@ function BetaTipContent({
 }
 
 /**
- * Мобильный баннер над «Мой план».
- * `tucked` — тот же scroll-сигнал, что у пилюли: опускается к низу, но остаётся видимым.
+ * Мобильный баннер над нижним баром.
+ * `tucked` — тот же scroll-сигнал, что у бара: опускается к краю экрана, но остаётся видимым.
  */
 export function BetaTipMobile({
   tucked = false,
-  dockAbovePlan = true,
+  aboveBar = true,
 }: {
   tucked?: boolean;
-  /** When false (no plan pill), sit near the bottom edge instead of above the pill. */
-  dockAbovePlan?: boolean;
+  /** When false (no bottom bar), sit near the bottom edge. */
+  aboveBar?: boolean;
 }) {
   const { visible, dismiss } = useBetaTipVisible();
   const ref = useRef<HTMLDivElement>(null);
-  // Над пилюлей плана (dockAbovePlan) плашка живёт в общем стеке и места у края не занимает.
+  // Место, занятое плашкой снизу: футер и плавающие кнопки отступают на эту высоту.
   usePublishBottomClearance(ref, visible, "--beta-tip-clearance-mobile");
 
   if (!visible) return null;
 
-  const restingBottom = dockAbovePlan ? BETA_ABOVE_PLAN_PX : PLAN_BOTTOM_PX;
+  const restingBottom = aboveBar ? ABOVE_BAR_PX : EDGE_BOTTOM_PX;
 
   return (
     <div
@@ -146,8 +146,8 @@ export function BetaTipMobile({
       style={{
         bottom: `calc(${restingBottom}px + env(safe-area-inset-bottom, 0px))`,
         transform:
-          tucked && dockAbovePlan
-            ? `translate3d(0, ${BETA_TUCK_DELTA_PX}px, 0)`
+          tucked && aboveBar
+            ? `translate3d(0, ${TUCK_DELTA_PX}px, 0)`
             : "translate3d(0, 0, 0)",
       }}
     >

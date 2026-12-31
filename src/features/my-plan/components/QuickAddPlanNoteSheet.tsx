@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CalendarDays, ChevronRight, Clock3, Plus, Search, UserRound, X } from "lucide-react";
+import { Bell, CalendarDays, ChevronRight, Clock3, Plus, Search, UserRound, X } from "@/components/icons/solar";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
 import { toast } from "@/lib/toast";

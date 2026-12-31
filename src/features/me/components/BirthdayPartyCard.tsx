@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/icons/solar";
 import type { UserBirthdayParty } from "@/features/me/types/userBirthdayParty";
 import {
   formatPartyDateTimeCompact,

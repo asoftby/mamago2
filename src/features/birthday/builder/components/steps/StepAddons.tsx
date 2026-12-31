@@ -11,7 +11,7 @@ import { isVenueBoundAddon } from "../../lib/compatibility";
 import { checkAddonCompatibility } from "../../lib/compatibility";
 import { AddRemoveButton } from "../AddRemoveButton";
 import { BuilderProgress } from "../BuilderProgress";
-import { AlertCircle, Sparkles, Eye } from "lucide-react";
+import { AlertCircle, Sparkles, Eye } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { OfferLayer } from "../../../types/birthday";

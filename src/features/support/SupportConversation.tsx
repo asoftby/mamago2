@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp } from "@/components/icons/solar";
 import { MessageBubble } from "@/components/direct/MessageBubble";
 import styles from "@/components/direct/direct.module.css";
 
@@ -129,7 +129,7 @@ export function SupportConversation({ threadId, viewer, canSend, placeholder, on
     <>
       <div className={styles.messages}>
         {cursor && threadId ? (
-          <button type="button" onClick={() => void load(threadId, cursor)} className="min-h-11 text-[14px] font-semibold text-[#0369A1]">Показать раньше</button>
+          <button type="button" onClick={() => void load(threadId, cursor)} className="min-h-11 text-sm font-semibold text-[#0369A1]">Показать раньше</button>
         ) : null}
         {messages.map((message, index) => (
           <Fragment key={message.id}>
@@ -140,7 +140,7 @@ export function SupportConversation({ threadId, viewer, canSend, placeholder, on
           </Fragment>
         ))}
       </div>
-      {error ? <p role="alert" className="mt-3 text-[14px] text-[#9B1C31]">{error}</p> : null}
+      {error ? <p role="alert" className="mt-3 text-sm text-[#9B1C31]">{error}</p> : null}
       <div ref={end} />
       <div className={styles.inputBar}>
         <textarea className={styles.inputTextarea} value={draft} maxLength={3000} rows={1} placeholder={placeholder} aria-label={placeholder}

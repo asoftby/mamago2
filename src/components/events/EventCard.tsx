@@ -6,7 +6,7 @@ import { DISCUSSIONS_COUNT, REPUTATION_SAMPLE } from "@/features/discussions/cou
 import { cn } from "@/lib/utils";
 import { SaveHeart } from "@/features/save/SaveHeart";
 import type { HomePlanAttribution } from "@/features/save/planAttribution";
-import { resolvePosterFrame } from "@/lib/media/posterFrame";
+import { EVENT_COVER_RATIO } from "./eventCardLayout";
 import type { EventCardCta } from "@/lib/event/eventCardCta";
 import type { PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import { EventCardCtaButton } from "./EventCardCtaButton";
@@ -32,18 +32,10 @@ export type EventCardProps = {
   metaLabel?: string;
   /** Бейдж цены на обложке: "от 48 б", "бесплатно" */
   priceLabel?: string;
-  /** Отношение сторон обложки, по умолчанию 4/5 (только для framing="fixed") */
+  /** Отношение сторон обложки, по умолчанию как у всех событий */
   coverRatio?: string;
   /** Preserve the complete poster when a uniform carousel viewport is required. */
   coverFit?: "cover" | "contain";
-  /** Stored pixel size of the cover (MediaAsset); null = unknown. */
-  imageWidth?: number | null;
-  imageHeight?: number | null;
-  /**
-   * "fixed" — legacy single frame `coverRatio` (carousels, journal embeds).
-   * "poster" — native poster ratio with the 16:9…2:3 crop rule (listings).
-   */
-  framing?: "fixed" | "poster";
   /** Override `sizes` when the card is not in the carousel shell. */
   imageSizes?: string;
   /** Кнопка «Записаться» / «Купить билет» внизу карточки; null — без кнопки. */
@@ -77,21 +69,14 @@ export function EventCard({
   categoryLabel,
   metaLabel,
   priceLabel,
-  coverRatio = "4/5",
+  coverRatio = EVENT_COVER_RATIO,
   coverFit = "cover",
-  imageWidth,
-  imageHeight,
-  framing = "fixed",
   imageSizes,
   saveMeta,
   cta,
   bookingOccurrence,
   className,
 }: EventCardProps) {
-  const poster = framing === "poster" ? resolvePosterFrame(imageWidth, imageHeight) : null;
-  const aspectRatio = poster ? poster.aspectRatio : coverRatio;
-  // Fixed framing keeps the legacy default (center) without extra classes.
-  const objectPositionClass = poster?.objectPosition === "top" ? "object-top" : undefined;
   const sample = realReviews ? null : REPUTATION_SAMPLE;
   const rating = sample?.rating ?? realRating;
   const reviewsCount = sample?.reviewsCount ?? realReviews;
@@ -104,10 +89,9 @@ export function EventCard({
           onOpen();
         } : undefined}>
         <PublicCatalogCardCover
-          imageUrl={imageUrl} title={title} aspectRatio={aspectRatio}
+          imageUrl={imageUrl} title={title} aspectRatio={coverRatio}
           imagePriority={imagePriority} coverFit={coverFit}
-          imageSizes={imageSizes} objectPositionClass={objectPositionClass}
-          posterCrop={poster ? (poster.cropped ? poster.objectPosition : "none") : undefined}
+          imageSizes={imageSizes}
           placeholder={categoryLabel ? <PublicCatalogCardCategory label={categoryLabel} placeholder /> : null}
         />
 
@@ -117,7 +101,7 @@ export function EventCard({
 
       {/* CTA sits on the cover, bottom-right; outside Link so a tap opens the booking, not the card. */}
       {cta ? (
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-end justify-end p-3" style={{ aspectRatio }}>
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-end justify-end p-3" style={{ aspectRatio: coverRatio }}>
           <EventCardCtaButton eventId={id} eventTitle={title} cta={cta} citySlug={href.match(/^\/([^/]+)\/events\//)?.[1]} variant="cover" planAttribution={saveMeta?.planAttribution} planOccurrence={bookingOccurrence} />
         </div>
       ) : null}

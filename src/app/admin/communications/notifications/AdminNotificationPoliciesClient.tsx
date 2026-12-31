@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { NotificationPolicy, NotificationPolicySurface, NotificationScenario, NotificationType } from "@prisma/client";
-import { Bell, Clock3, Lock, Mail, Send, ShieldCheck } from "lucide-react";
+import { Bell, Clock3, Lock, Mail, Send, ShieldCheck } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

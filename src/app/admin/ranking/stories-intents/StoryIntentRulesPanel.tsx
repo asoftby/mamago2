@@ -110,7 +110,7 @@ export function StoryIntentRulesPanel() {
                         className="h-auto min-h-0 rounded-none border-0 border-b border-transparent bg-transparent px-0 py-0.5 text-sm text-gray-900 shadow-none transition-colors hover:border-gray-200 focus-visible:ring-0 focus-visible:border-gray-400 disabled:cursor-default disabled:opacity-60"
                       />
                       <p className="mt-1 text-xs text-gray-500">{INTENT_META[intent.intent]?.description}</p>
-                      <span className="mt-1 inline-block font-mono text-[10px] text-gray-400">{intent.intent}</span>
+                      <span className="mt-1 inline-block font-mono text-xs text-gray-400">{intent.intent}</span>
                     </td>
                     {/* Enabled toggle */}
                     <td className="px-4 py-3 text-center">

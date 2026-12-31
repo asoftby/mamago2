@@ -12,6 +12,10 @@ export const EVENT_CARD_IMAGE_SIZES =
   "(min-width: 1200px) 266px, (min-width: 1024px) calc((100vw - 136px) / 4), " +
   "(min-width: 568px) 250px, 44vw";
 
-/** Home rows: square cards of one size for every offer type. */
+/** One cover shape per kind everywhere: events are portrait, classes and party offers are square. */
+export const EVENT_COVER_RATIO = "4/5";
+export const OFFER_COVER_RATIO = "1/1";
+
+/** Home rows: cards of one width. */
 export const HOME_CARD_SHELL = "w-40 shrink-0 snap-start lg:w-52";
 export const HOME_CARD_IMAGE_SIZES = "(min-width: 1024px) 208px, 160px";

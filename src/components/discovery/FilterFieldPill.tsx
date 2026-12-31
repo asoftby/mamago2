@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { ChevronDown, X, Loader2 } from "lucide-react";
+import { ChevronDown, X, Loader2 } from "@/components/icons/solar";
 
 export type FilterFieldPillProps = {
   label: string;

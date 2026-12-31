@@ -1,9 +1,11 @@
 "use client";
 
-import { Phone } from "lucide-react";
+import { ModalCloseButton } from "@/components/ui/modal-close-button";
+import { Phone } from "@/components/icons/solar";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { DESKTOP_MEDIA } from "@/components/ui/overlay-layout";
 import { formatPhoneForDisplay } from "@/lib/phone/display";
 import type { NormalizedPhone } from "@/lib/phones/normalizePhones";
 
@@ -46,42 +48,10 @@ function CallContent({
   };
 
   return (
-    <div style={{ padding: "26px 26px 24px" }}>
-      <button
-        onClick={onClose}
-        aria-label="Закрыть"
-        style={{
-          position: "absolute",
-          top: 20,
-          right: 20,
-          width: 32,
-          height: 32,
-          borderRadius: 99,
-          background: T.bg,
-          border: "none",
-          cursor: "pointer",
-          color: T.ink3,
-          fontSize: 15,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        ✕
-      </button>
+    <div style={{ padding: "16px 26px 24px" }}>
+      <ModalCloseButton onClick={onClose} className="absolute right-4 top-4" />
 
-      <h2
-        style={{
-          margin: "0 0 6px",
-          fontSize: 38,
-          lineHeight: 1,
-          letterSpacing: "-.025em",
-          color: T.ink,
-          paddingRight: 40,
-          fontFamily: "var(--font-sans), sans-serif",
-          fontWeight: 600,
-        }}
-      >
+      <h2 className="t-window m-0 mb-1.5 flex min-h-10 items-center gap-1.5 pr-12 text-[#141210]">
         Позво&shy;нить{" "}
         <span
           style={{
@@ -164,7 +134,7 @@ function CallContent({
 }
 
 export function CallModal({ open, onOpenChange, phones, subtitle }: CallModalProps) {
-  const isDesktop = useMediaQuery("(min-width: 640px)");
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA);
 
   if (phones.length === 0) return null;
 
@@ -207,23 +177,7 @@ export function CallModal({ open, onOpenChange, phones, subtitle }: CallModalPro
         }}
       >
         <SheetTitle className="sr-only">Позвонить</SheetTitle>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            padding: "14px 0 0",
-          }}
-        >
-          <span
-            style={{
-              width: 36,
-              height: 4,
-              borderRadius: 99,
-              background: T.line2,
-              display: "block",
-            }}
-          />
-        </div>
+        <div aria-hidden className="pointer-events-none absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-[#141210]/15" />
         {innerContent}
         <div style={{ height: "env(safe-area-inset-bottom, 0px)" }} />
       </SheetContent>

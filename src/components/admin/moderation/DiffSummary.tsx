@@ -3,7 +3,7 @@
  */
 
 import { DiffSummary as DiffSummaryType } from "@/lib/moderation/diffUtils";
-import { FileEdit, ImagePlus, ImageMinus } from "lucide-react";
+import { FileEdit, ImagePlus, ImageMinus } from "@/components/icons/solar";
 
 interface DiffSummaryProps {
   summary: DiffSummaryType;

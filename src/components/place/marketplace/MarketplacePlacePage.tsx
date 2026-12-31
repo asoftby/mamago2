@@ -1,5 +1,6 @@
 "use client";
 
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import { DISCUSSIONS_COUNT } from "@/features/discussions/count";
 import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -244,7 +245,7 @@ export function MarketplacePlacePage({
       {place.latitude != null && place.longitude != null ? (
         <section className="bg-white py-5" aria-label="Карта">
           <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7">
-            <h2 className="mb-4 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">Где находится</h2>
+            <h2 className={`mb-4 ${BLOCK_HEADING}`}>Где находится</h2>
             <LocationMap name={place.title} lat={place.latitude} lng={place.longitude}
               className="aspect-video max-w-[760px] rounded-[24px] border border-[rgba(20,18,16,0.1)] bg-[#F6F1E9]" />
           </div>
@@ -255,7 +256,7 @@ export function MarketplacePlacePage({
       {place.priceData && (place.priceData.items.length > 0 || place.priceData.note.trim()) && (
         <section className="bg-white py-5">
           <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7">
-            <h2 className="mb-4 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">Цены</h2>
+            <h2 className={`mb-4 ${BLOCK_HEADING}`}>Цены</h2>
             <PriceListBlock
               items={place.priceData.items}
               note={place.priceData.note}
@@ -304,7 +305,7 @@ export function MarketplacePlacePage({
       )}
 
       {allowReviewSubmission ? <section id={legacyPlaceReviews.length ? undefined : "reviews"} className="mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-6 lg:px-7">
-        {!legacyPlaceReviews.length ? <h2 className="mb-3 text-[21px] font-semibold tracking-[-0.015em]">Отзывы</h2> : null}
+        {!legacyPlaceReviews.length ? <h2 className={`mb-3 ${BLOCK_HEADING}`}>Отзывы</h2> : null}
         <button type="button" className="h-12 rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold hover:bg-[#ECE6DD]" onClick={() => setReviewOpen(true)}>Оставить публичный отзыв</button>
         {reviewOpen ? <ReviewDialog isOpen onClose={() => setReviewOpen(false)} placeId={place.id} placeName={place.title} /> : null}
       </section> : null}
@@ -381,7 +382,7 @@ function WorkingHoursSection({ summary }: { summary: string }) {
   return (
     <section className="bg-white py-5">
       <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7">
-        <h2 className="mb-4 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">Часы работы</h2>
+        <h2 className={`mb-4 ${BLOCK_HEADING}`}>Часы работы</h2>
         {dayRows.length > 0 ? (
           <ul className="max-w-[560px] rounded-[24px] bg-[#F6F1E9] px-5 py-2">
             {dayRows.map((row, i) => {

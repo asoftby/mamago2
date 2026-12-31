@@ -21,10 +21,11 @@ const LEGACY_BELARUS_CURRENCY_GLYPH = "\uE901";
 const LEGACY_WIZARD_CURRENCY_RE = /(\d(?:[\s\u00A0]?\d)*(?:[.,]\d+)?)\s*[ВвBb](?=$|[\s.,;:!?)\]])/gu;
 
 function formatNumber(value: number): string {
-  // Always 2 decimal places: 15 → "15,00", 15.5 → "15,50"
+  // Круглая сумма без копеек, с копейками всегда две цифры: 15 → "15", 15.5 → "15,50".
+  const digits = Math.round(value * 100) % 100 === 0 ? 0 : 2;
   return new Intl.NumberFormat("ru-RU", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   }).format(value);
 }
 
@@ -171,7 +172,7 @@ export function formatTransactionAmount(amount: number): string {
  * Use with {@link BelarusianRubleIcon} to compose price display independently.
  *
  * @example
- *   formatPriceAmount(15)      // "15,00"
+ *   formatPriceAmount(15)      // "15"
  *   formatPriceAmount(15.5)    // "15,50"
  *   formatPriceAmount("25.4")  // "25,40"
  *   formatPriceAmount(null)    // ""

@@ -52,10 +52,10 @@ assert.doesNotMatch(
 );
 
 
-assert.match(
+assert.doesNotMatch(
   navSource,
-  /index > 0[\s\S]*border-l[\s\S]*pl-3/,
-  "Bottom footer sections must have a visible vertical separator between items",
+  /border-l/,
+  "Bottom footer sections are spaced, without vertical separators",
 );
 
 assert.doesNotMatch(

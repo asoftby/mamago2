@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Search, Wallet } from "lucide-react";
+import { X, Search, Wallet } from "@/components/icons/solar";
 import { BYN_SYMBOL, formatPrice } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 

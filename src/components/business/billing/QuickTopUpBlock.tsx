@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FileText } from "lucide-react";
+import { FileText } from "@/components/icons/solar";
 import { BYN_SYMBOL, formatPrice } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { QUICK_TOPUP_AMOUNTS } from "@/services/billing/mock";

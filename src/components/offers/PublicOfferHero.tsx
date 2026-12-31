@@ -1,5 +1,7 @@
 "use client";
 
+import { BookAgain, BookedStateLink } from "@/components/request/BookedState";
+import type { BookedState } from "@/lib/event/ownEventBooking";
 import { publicOfferShowsPaidPrices } from "./publicOfferPriceLabel";
 import { BookingCountdown, pluralReviews } from "./OfferHero";
 import type { ReactNode, RefObject } from "react";
@@ -26,6 +28,8 @@ export interface PublicOfferHeroProps {
   canEditOffer: boolean;
   ctaRef: RefObject<HTMLElement | null>;
   directSlot?: ReactNode;
+  /** Заявка уже отправлена: вместо кнопки записи — её статус. */
+  booked?: BookedState | null;
   ownerEditSlot?: ReactNode;
   onPrimary: () => void;
   onSave: () => void;
@@ -49,6 +53,7 @@ export function PublicOfferHero({
   isSaved,
   ctaRef,
   directSlot,
+  booked = null,
   ownerEditSlot,
   onPrimary,
   onSave,
@@ -115,7 +120,12 @@ export function PublicOfferHero({
               <p className="mt-3 text-[14px] font-semibold text-[#A84A22]">{data.pricing.promotionText}</p>
             )}
             {data.pricing.promoUntil && <BookingCountdown until={data.pricing.promoUntil} />}
-            {data.hasPrimaryAction !== false && (
+            {booked ? (
+              <div className="mt-4 flex flex-col">
+                <BookedStateLink state={booked} testId="offer-booked-state" className="w-full" />
+                {data.hasPrimaryAction !== false && <BookAgain label="Записаться ещё раз" onClick={onPrimary} />}
+              </div>
+            ) : data.hasPrimaryAction !== false && (
               <Button
                 type="button"
                 onClick={onPrimary}

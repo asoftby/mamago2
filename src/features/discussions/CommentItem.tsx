@@ -1,6 +1,8 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { ChatIcon, ClockIcon, HeartFilledIcon, HeartIcon, MenuDotsIcon, SendIcon } from "@/components/icons/solar";
+import { useAuthState } from "@/lib/auth/AuthProvider";
 import { cn } from "@/lib/utils";
 import { initials, publishedReplies, type Comment } from "./model";
 
@@ -16,17 +18,44 @@ export interface CommentActions {
 }
 
 export function Avatar({ name, size = 36 }: { name: string; size?: 28 | 36 | 40 }) {
+  // Свои сообщения и поля ввода показывают кружок профиля, как в шапке сайта.
+  if (name === "Вы") return <MyAvatar size={size} />;
+  return <Circle size={size}>{initials(name)}</Circle>;
+}
+
+function MyAvatar({ size }: { size: 28 | 36 | 40 }) {
+  const { user } = useAuthState();
+  const own = user?.displayName?.trim() || user?.email;
+  return (
+    <Circle size={size}>
+      {user?.avatarUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={user.avatarUrl} alt="" className="h-full w-full object-cover" />
+      ) : (
+        initials(own || "Вы")
+      )}
+    </Circle>
+  );
+}
+
+function Circle({ size, children }: { size: 28 | 36 | 40; children: ReactNode }) {
   return (
     <span
       aria-hidden
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-[#FFE8DC] font-semibold text-[#A84A22]",
+        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#FFE8DC] font-semibold text-[#A84A22]",
         size === 28 ? "h-7 w-7 text-[11px]" : size === 40 ? "h-10 w-10 text-[13px]" : "h-9 w-9 text-[13px]",
       )}
     >
-      {initials(name)}
+      {children}
     </span>
   );
+}
+
+/** «Вы (Анна)»: в скобках имя из профиля, почту не показываем. */
+export function MyName() {
+  const name = useAuthState().user?.displayName?.trim();
+  return name ? `Вы (${name})` : "Вы";
 }
 
 const BADGE = "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold";
@@ -34,15 +63,16 @@ const BADGE = "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs
 function NameRow({ item, author }: { item: Comment; author: boolean }) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pr-11 text-[15px]">
-      <span className="font-semibold">{item.name}</span>
-      <span className="text-[#6F675F]">{item.time}</span>
-      {author ? <span className={cn(BADGE, "bg-[#F6F1E9] text-[#3A332B]")}>Автор</span> : null}
+      <span className="font-semibold">{item.name === "Вы" ? <MyName /> : item.name}</span>
+      <span className="text-[13px] text-[#6F675F]">{item.time}</span>
+      {item.owner ? <span className={cn(BADGE, "bg-[#141210] text-white")}>Автор публикации</span> : null}
+      {author && !item.owner ? <span className={cn(BADGE, "bg-[#F6F1E9] text-[#3A332B]")}>Автор вопроса</span> : null}
       {item.rep ? <span className={cn(BADGE, "bg-[#FFE8DC] text-[#A84A22]")}>Представитель места</span> : null}
     </span>
   );
 }
 
-const ACTION = "inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-1.5 text-sm";
+const ACTION = "inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-1.5 text-[13px]";
 
 const NOTICE = {
   pending: {

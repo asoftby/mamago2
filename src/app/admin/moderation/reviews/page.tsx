@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { EventReviewQueue } from "./EventReviewQueue";
-import { Star, Check, X, Trash2, ExternalLink, MessageSquare, Edit, Trash } from "lucide-react";
+import { Star, Check, X, Trash2, ExternalLink, MessageSquare, Edit, Trash } from "@/components/icons/solar";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";

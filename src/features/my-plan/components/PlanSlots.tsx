@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Sun, Cloud, Moon, Plus, Check } from "lucide-react";
+import { Sun, Cloud, Moon, Plus, Check } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 interface Slot {

@@ -1,4 +1,4 @@
-import { Wallet, AlertCircle } from "lucide-react";
+import { Wallet, AlertCircle } from "@/components/icons/solar";
 import { formatPrice } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { format } from "date-fns";
@@ -68,7 +68,7 @@ export function HeroBalanceCard({
               <p className="mb-1 text-sm font-medium text-[#5C544B]">Текущий баланс</p>
               <p
                 className={`
-                  break-words text-3xl font-bold tracking-tight sm:text-5xl
+                  break-words t-page font-bold tracking-tight
                   ${isLowBalance ? "text-orange-900" : "text-green-900"}
                 `}
               >

@@ -5,7 +5,7 @@ import { PrimaryButton } from "@/components/ui/PrimaryButton";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
-import { Check } from "lucide-react";
+import { Check } from "@/components/icons/solar";
 
 interface EventTopFloatingBarProps {
   visible: boolean;

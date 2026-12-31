@@ -5,7 +5,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { CalendarCheck, CalendarDays, CalendarClock, Bookmark, ChevronLeft } from "lucide-react";
+import { CalendarCheck, CalendarDays, CalendarClock, Bookmark, ChevronLeft } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { DateField } from "@/components/ui/date-field";

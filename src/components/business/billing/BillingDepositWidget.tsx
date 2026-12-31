@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Wallet, TrendingDown } from "lucide-react";
+import { Wallet, TrendingDown } from "@/components/icons/solar";
 import { formatPrice } from "@/lib/formatters/format-price";
 
 export function BillingDepositWidget({ href }: { href: string }) {
@@ -24,7 +24,7 @@ export function BillingDepositWidget({ href }: { href: string }) {
 
       <div className="space-y-3 mb-4">
         <div className="flex items-baseline gap-2">
-          <span className="text-3xl font-bold text-[#141210]">
+          <span className="t-page font-bold text-[#141210]">
             {formatPrice(balance)}
           </span>
         </div>

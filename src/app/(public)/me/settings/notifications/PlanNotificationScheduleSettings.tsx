@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/solar";
 import { Toggle } from "@/components/ui/Toggle";
 import { ChevronDownIcon } from "@/components/icons/solar";
 import {

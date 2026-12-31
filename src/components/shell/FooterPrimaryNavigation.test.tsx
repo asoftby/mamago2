@@ -13,14 +13,14 @@ const html = renderToStaticMarkup(
 assert.ok(html.includes('<nav aria-label="Разделы"'));
 assert.deepEqual(
   availableItems.map((item) => item.label),
-  ["Куда пойти", "Журнал", "Занятия", "Праздник"],
+  ["Куда пойти", "Журнал", "Занятия", "Праздники"],
 );
 assert.ok(html.includes('href="/minsk/events"'));
 assert.ok(html.includes('href="/minsk/blog"'));
-assert.equal(html.split("border-l").length - 1, 3);
+assert.ok(!html.includes("border-l"));
 assert.ok(html.includes("lowercase"));
 
-// Every released section is in the footer; each but the first is divided by a line.
+// Every released section is in the footer; items are spaced, without separator lines.
 assert.equal(html.split("<li").length - 1, 4);
 assert.ok(html.includes("min-[769px]:flex-nowrap"));
 

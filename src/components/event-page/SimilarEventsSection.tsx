@@ -52,9 +52,6 @@ export function SimilarEventsSection({
               title={ev.title}
               href={ev.href}
               imageUrl={ev.imageUrl}
-              imageWidth={ev.imageWidth}
-              imageHeight={ev.imageHeight}
-              framing="fixed"
               coverRatio="2/3"
               coverFit="contain"
               imageSizes={EVENT_CARD_IMAGE_SIZES}

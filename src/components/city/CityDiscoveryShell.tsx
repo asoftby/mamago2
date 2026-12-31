@@ -32,7 +32,7 @@ import type { PublicRouteCardModel } from "@/components/routes/types";
 import type { ActivityMock } from "@/types/activity";
 import type { BudgetConfig } from "./CityShell";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/solar";
 import { useOptionalDiscoveryBudgetConfig } from "@/features/filters/discovery/discoveryBudgetContext";
 import { EventQuickFilters } from "@/components/discovery/EventQuickFilters";
 import { MobileFilterButton } from "@/components/mobile/MobileFilterButton";
@@ -170,12 +170,12 @@ export function CityDiscoveryShell({
   const pageHref = (page: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(listingSearchParams).map(([key, value]) => [key, Array.isArray(value) ? value[0] ?? "" : value ?? ""])), page: String(page) })}`;
   return (
     <main className="min-h-screen bg-white pb-20">
-      <Container className={cn("pt-10 space-y-6", "max-lg:space-y-4 max-lg:px-6 max-lg:pt-2")}>
+      <Container className={cn("pt-10 space-y-6", "max-lg:space-y-4 max-lg:px-6 max-lg:pt-0")}>
+        <ListingWhoRow citySlug={city} />
         <div className="flex items-center justify-between gap-3">
           <h1 className={cn(SECTION_TITLE_CLASS, "px-1", KUDA_PHONE_TITLE_CLASS)}><CityTitle title={pageTitle} citySlug={city} /></h1>
           {filterButton}
         </div>
-        <ListingWhoRow citySlug={city} />
         {intent === "birthday" ? <CityBirthdayCtaBlock href={`/${city}/birthday/make`} /> : null}
         {intent === "kuda" ? (
           <>
@@ -200,7 +200,6 @@ export function CityDiscoveryShell({
           activities={discoveryActivities ?? []}
           kudaListing={intent === "kuda" ? kudaListing : undefined}
           implicitFilters={implicitFilters}
-          coverRatio={intent === "kuda" ? undefined : "1/1"}
           emptyTitle={
             intent === "classes"
               ? "Пока нет занятий по вашему запросу"

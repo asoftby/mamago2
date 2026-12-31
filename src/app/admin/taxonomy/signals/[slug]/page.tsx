@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ChevronDown, ChevronUp, Save, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Save, Trash2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { useAutoSlug } from "@/hooks/useAutoSlug";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -137,12 +137,6 @@ export default function EditSignalPage() {
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-4xl">
       <div>
-        <Link
-          href={LIST_HREF}
-          className="text-sm text-gray-600 hover:text-gray-900 underline-offset-4 hover:underline"
-        >
-          ← К списку сигналов
-        </Link>
         <h1 className="t-page text-gray-900 mt-2">Редактирование сигнала</h1>
         <p className="text-sm text-gray-600 mt-1 font-mono break-all">{signal.slug}</p>
       </div>
@@ -531,7 +525,7 @@ function SignalEditor({
         <p className="text-xs text-gray-500">
           Опций: <span className="font-mono">{signal._count.options}</span>
           {isSystemSignal ? (
-            <span className="ml-3 rounded bg-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-700">
+            <span className="ml-3 rounded bg-gray-200 px-2 py-0.5 text-xs font-medium text-gray-700">
               System
             </span>
           ) : null}

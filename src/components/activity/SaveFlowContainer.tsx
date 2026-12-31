@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { DESKTOP_MEDIA } from "@/components/ui/overlay-layout";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ModalBackButton } from "@/components/ui/modal-close-button";
@@ -40,7 +41,7 @@ export function SaveFlowContainer({
 }: SaveFlowContainerProps) {
   // Та же высота и отступ, что у крестика окна.
   const back = onBack ? <ModalBackButton onClick={onBack} className="absolute left-4 top-4" /> : null;
-  const isDesktop = useMediaQuery("(min-width: 640px)");
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA);
   const [mounted, setMounted] = React.useState(false);
   React.useEffect(() => { setMounted(true); }, []);
 
@@ -79,7 +80,8 @@ export function SaveFlowContainer({
         )}
         style={{ background: "#FFFFFF", borderTopColor: "rgba(20,18,16,.10)" }}
       >
-        <div className="flex shrink-0 justify-center pb-1 pt-3">
+        {/* Полоска лежит поверх и не сдвигает шапку относительно крестика. */}
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-1.5 z-10 flex justify-center">
           <div className="h-1 w-10 rounded-full" style={{ background: "rgba(20,18,16,.18)" }} />
         </div>
         <SheetTitle className="sr-only">{title}</SheetTitle>

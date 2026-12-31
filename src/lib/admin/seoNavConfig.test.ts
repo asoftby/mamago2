@@ -36,7 +36,7 @@ assert.ok(SEO_FOUNDATION_NAV.some((i) => i.label === "Контент"));
 assert.ok(SEO_PRIMARY_NAV.every((item) => sidebar.some((s) => s.href === item.href)));
 
 assert.deepEqual(
-  GROUP_SEO.children.map((c) => c.label),
+  (GROUP_SEO.children ?? []).map((c) => c.label),
   ["Обзор", "Страницы", "План контента", "Темы и тренды", "Настройки SEO"],
 );
 

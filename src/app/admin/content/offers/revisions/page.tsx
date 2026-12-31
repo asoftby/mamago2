@@ -26,7 +26,7 @@ export default async function OfferRevisionsPage() {
   });
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 p-4 sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="t-page">Правки опубликованных предложений</h1>

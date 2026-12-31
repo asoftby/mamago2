@@ -58,7 +58,7 @@ function MetricDetails({ metrics }: { metrics: NonNullable<Registry["detail"]>["
       ["Показы карточки", metrics.views], ["Открытия", metrics.opens], ["Сохранения", metrics.saves],
       ["Добавления в план", metrics.planAdds], ["Нажатия CTA", metrics.ctaClicks],
     ].map(([label, value]) => <div key={label} className="min-w-0 rounded-md border border-gray-200 p-3">
-      <dt className="text-xs text-gray-500">{label}</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
+      <dt className="text-xs text-gray-500">{label}</dt><dd className="mt-1 text-lg font-semibold tabular-nums">{value}</dd>
     </div>)}
   </dl>;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 interface PlanRecommendationCtaProps {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Sparkles, ChevronLeft, ChevronRight } from "lucide-react";
+import { Sparkles, ChevronLeft, ChevronRight } from "@/components/icons/solar";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -64,7 +64,7 @@ export function PlanSuggestionsSheet({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <Sparkles className="h-5 w-5 shrink-0 text-[#EF8759]" />
-              <h2 className="text-lg font-semibold text-neutral-900">
+              <h2 className="t-window text-neutral-900">
                 Подобрать для {slotLabel.toLowerCase()}
               </h2>
             </div>

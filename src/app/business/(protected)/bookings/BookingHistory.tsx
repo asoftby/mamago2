@@ -3,7 +3,7 @@
 import { useState, useCallback } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
-import { ChevronDown, ChevronUp, CheckCircle2, Phone, PlusCircle, MessageSquare } from "lucide-react";
+import { ChevronDown, ChevronUp, CheckCircle2, Phone, PlusCircle, MessageSquare } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { BookingActivityRecord } from "@/server/services/booking/bookingActivity.service";
 
@@ -113,7 +113,7 @@ export function BookingHistory({ bookingId, initialActivities }: BookingHistoryP
         className="flex w-full items-center justify-between px-5 py-3 text-left transition-colors hover:bg-[#FBF8F4]/60"
         aria-expanded={open}
       >
-        <span className="text-[12px] font-semibold uppercase tracking-wider text-[#8B837A]">
+        <span className="text-xs font-semibold uppercase tracking-wider text-[#8B837A]">
           История
         </span>
         {open ? (
@@ -136,7 +136,7 @@ export function BookingHistory({ bookingId, initialActivities }: BookingHistoryP
               ))}
             </div>
           ) : !hasActivities ? (
-            <p className="text-[12px] text-[#8B837A]">История пуста</p>
+            <p className="text-xs text-[#8B837A]">История пуста</p>
           ) : (
             <ol className="space-y-2.5">
               {activities.map((record, idx) => (
@@ -153,10 +153,10 @@ export function BookingHistory({ bookingId, initialActivities }: BookingHistoryP
 
                   {/* Content */}
                   <div className="min-w-0 flex-1 pb-1">
-                    <span className="text-[12px] font-medium text-[#3A342E]">
+                    <span className="text-xs font-medium text-[#3A342E]">
                       {getActivityLabel(record)}
                     </span>
-                    <span className="ml-2 text-[11px] text-[#8B837A]">
+                    <span className="ml-2 text-xs text-[#8B837A]">
                       {formatDistanceToNow(new Date(record.createdAt), {
                         addSuffix: true,
                         locale: ru,

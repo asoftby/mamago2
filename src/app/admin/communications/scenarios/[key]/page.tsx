@@ -1,8 +1,8 @@
 import type { NotificationChannel, NotificationDeliveryStatus } from "@prisma/client";
-import { Bell, Mail, MessageCircle } from "lucide-react";
+import { Bell, Mail, MessageCircle } from "@/components/icons/solar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/icons/solar";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

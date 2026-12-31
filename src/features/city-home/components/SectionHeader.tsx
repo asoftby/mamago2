@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { CityTitle } from "@/components/ui/CityTitle";
 import { ptSerifHome } from "@/lib/fonts";

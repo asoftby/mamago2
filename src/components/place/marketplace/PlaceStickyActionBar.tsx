@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Phone } from "lucide-react";
+import { Phone } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { NormalizedPlacePhone } from "@/lib/place/placePhones";
 import { PlacePhoneActionButton } from "@/components/place/PlacePhoneActions";

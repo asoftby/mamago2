@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, CheckCircle } from "lucide-react";
+import { X, CheckCircle } from "@/components/icons/solar";
 
 interface Props {
   account: {

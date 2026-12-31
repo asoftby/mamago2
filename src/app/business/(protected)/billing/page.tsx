@@ -20,9 +20,9 @@ import { getBusinessPayer } from "@/server/business/payerProfile";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const CARD = "rounded-[22px] bg-[#F6F1E9] p-5";
+const CARD = "flex flex-col rounded-[22px] bg-[#F6F1E9] p-5";
 
-/** Один экран: тариф, баланс и три перехода. */
+/** Один экран: тариф и баланс (на десктопе рядом) и три перехода. */
 export default async function BillingPage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -46,29 +46,35 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
 
       {!payer && <PayerNotice />}
 
-      <section className={CARD} aria-label="Тариф">
-        <p className="text-[13px] text-[#6F675F]">Ваш тариф</p>
-        <p className="text-[28px] font-semibold leading-tight text-[#141210]">{plan.name === "FREE" ? "Бесплатный" : plan.name}</p>
-        {plan.validity ? <p className="text-[14px] text-[#6F675F]">{plan.validity}</p> : null}
-        <BillingAction primary label={plan.action} title={plan.action} initiallyOpen={open === "pro"}>
-          <InvoiceRequest businessId={business.id} offers={offers} payer={payer} invoicing={invoicing} terms={terms} />
-        </BillingAction>
-      </section>
-
-      <section className={CARD} aria-label="Рекламный баланс">
-        <p className="text-[13px] text-[#6F675F]">Баланс на продвижение</p>
-        <p className="break-words text-[28px] font-semibold leading-tight tabular-nums text-[#141210]">
-          {renderCurrencyText(formatPrice(data?.account.depositBalance.toNumber() ?? 0, { hideZero: true }), { iconSize: "digit" })}
-        </p>
-        <p className="text-[14px] text-[#6F675F]">
-          {suspended ? "Счёт приостановлен. Напишите в поддержку." : "Списывается только после вашего подтверждения, не сгорает."}
-        </p>
-        {suspended ? null : (
-          <BillingAction label="Пополнить" title="Пополнить баланс" initiallyOpen={open === "topup"}>
-            <InvoiceRequest businessId={business.id} payer={payer} invoicing={invoicing} terms={terms} />
+      <div className="grid gap-3 lg:grid-cols-2">
+        <section className={CARD} aria-label="Тариф">
+          <div className="flex-1">
+            <p className="text-sm text-[#6F675F]">Ваш тариф</p>
+            <p className="t-page font-semibold leading-tight text-[#141210]">{plan.name === "FREE" ? "Бесплатный" : plan.name}</p>
+            {plan.validity ? <p className="text-sm text-[#6F675F]">{plan.validity}</p> : null}
+          </div>
+          <BillingAction primary label={plan.action} title={plan.action} initiallyOpen={open === "pro"}>
+            <InvoiceRequest businessId={business.id} offers={offers} payer={payer} invoicing={invoicing} terms={terms} />
           </BillingAction>
-        )}
-      </section>
+        </section>
+
+        <section className={CARD} aria-label="Рекламный баланс">
+          <div className="flex-1">
+            <p className="text-sm text-[#6F675F]">Баланс на продвижение</p>
+            <p className="break-words t-page font-semibold leading-tight tabular-nums text-[#141210]">
+              {renderCurrencyText(formatPrice(data?.account.depositBalance.toNumber() ?? 0, { hideZero: true }), { iconSize: "digit" })}
+            </p>
+            <p className="text-sm text-[#6F675F]">
+              {suspended ? "Счёт приостановлен. Напишите в поддержку." : "Списывается только после вашего подтверждения, не сгорает."}
+            </p>
+          </div>
+          {suspended ? null : (
+            <BillingAction label="Пополнить" title="Пополнить баланс" initiallyOpen={open === "topup"}>
+              <InvoiceRequest businessId={business.id} payer={payer} invoicing={invoicing} terms={terms} />
+            </BillingAction>
+          )}
+        </section>
+      </div>
 
       <nav aria-label="Оплата и документы">
         <AccountRow href={BUSINESS_BILLING_HISTORY_HREF} label="История операций" Icon={CalendarIcon} />

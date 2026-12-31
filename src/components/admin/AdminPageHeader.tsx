@@ -16,7 +16,7 @@ export function AdminPageHeader({
       <div className="flex items-center gap-3">
         <div>
           <h1 className="t-page t-page text-[#141210]">{title}</h1>
-          {subtitle && <p className="mt-1 text-[13px] text-[#6F675F]">{subtitle}</p>}
+          {subtitle && <p className="mt-1 text-sm text-[#6F675F]">{subtitle}</p>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}

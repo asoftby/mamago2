@@ -4,14 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ActivityTicketCard } from "@/components/activity/ActivityTicketCard";
-import { BODY, DayTiles, HEADING, LABEL, PILL, PRIMARY, SheetDialog, choice } from "@/components/activity/sheetUi";
-import { PhoneInputByMask } from "@/components/phone/PhoneInputByMask";
+import { DayTiles, LABEL, PILL, PRIMARY, choice } from "@/components/activity/sheetUi";
+import { BookingWindow, CommentField, ContactFields, NOTE, PHONE_ERROR, isBookingPhone } from "@/components/request/bookingForm";
 import { RequestSent } from "@/components/request/RequestSent";
 import { cn } from "@/lib/utils";
 import { restrictPlanBookingSlots, type PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import type { EventSimpleBookingData, EventBookingSlot } from "@/lib/event/eventPageTypes";
-import { BookingParticipantsField, FIELD, type ProfileChild } from "./BookingParticipantsField";
+import { BookingParticipantsField, type ProfileChild } from "./BookingParticipantsField";
 import { getEventSeatError, type EventSeatAvailability } from "@/lib/booking/eventSeatPolicy";
 import {
   INITIAL_PARTICIPANTS_DRAFT,
@@ -25,10 +24,7 @@ import {
 /* ─────────────── validation ─────────────── */
 const schema = z.object({
   customerName: z.string().min(2, "Введите имя (минимум 2 символа)").max(120),
-  customerPhone: z
-    .string()
-    .regex(/^\+\d{7,15}$/, "Введите телефон")
-    .refine((v) => !v.startsWith("+375") || v.length === 13, "Номер введён не полностью"),
+  customerPhone: z.string().refine(isBookingPhone, PHONE_ERROR),
   comment: z.string().max(500),
 });
 type FormValues = z.infer<typeof schema>;
@@ -84,7 +80,6 @@ export function EventSimpleBookingModal({
   const [participantErrors, setParticipantErrors] = useState<Record<string, string>>({});
   const [seatsBySlot, setSeatsBySlot] = useState<SlotSeats>({});
   const [profile, setProfile] = useState<ProfileChild[]>([]);
-  const [commentOpen, setCommentOpen] = useState(false);
   const errorRef = useRef<HTMLParagraphElement | null>(null);
   const contactRef = useRef<HTMLDivElement | null>(null);
   const inFlight = useRef(false);
@@ -214,7 +209,6 @@ export function EventSimpleBookingModal({
       setTimeId("");
       setParticipants(INITIAL_PARTICIPANTS_DRAFT);
       setParticipantErrors({});
-      setCommentOpen(false);
       // Never show an outdated seat count when the sheet is reopened.
       setSeatsBySlot({});
     }
@@ -237,14 +231,10 @@ export function EventSimpleBookingModal({
     : `Свободных мест: ${selectedSeats.remaining}`;
 
   return (
-    <SheetDialog open={open} onOpenChange={handleClose} title={isRequest ? "Оставить заявку" : "Запись на событие"}>
-      <div className={BODY}>
-        {heading ? <h2 className={HEADING}>{heading}</h2> : null}
-        <div className="mt-4">
-          <ActivityTicketCard source={{ title: eventTitle, imageUrl: eventImageUrl ?? null, venue: eventVenue ?? null, address: eventAddress ?? null, priceLabel: priceLabel ?? null }} />
-        </div>
+    <BookingWindow open={open} onOpenChange={handleClose} title={isRequest ? "Оставить заявку" : "Запись на событие"} heading={heading}
+      ticket={{ title: eventTitle, imageUrl: eventImageUrl ?? null, venue: eventVenue ?? null, address: eventAddress ?? null, priceLabel: priceLabel ?? null }}>
         {phase === "success" ? (
-          <RequestSent requestNumber={createdRequestNumber} authenticated={isAuthenticated} onClose={() => handleClose(false)} />
+          <RequestSent requestNumber={createdRequestNumber} authenticated={isAuthenticated} inPlan={isAuthenticated} onClose={() => handleClose(false)} />
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} noValidate>
             {occurrenceUnavailable && <p role="alert" className="mt-4 text-sm text-red-700">На выбранную дату или время запись недоступна. Выберите другое событие или измените дату в плане.</p>}
@@ -279,24 +269,17 @@ export function EventSimpleBookingModal({
 
             <div ref={contactRef} className="space-y-2 pt-[22px]">
               <Controller name="customerPhone" control={control} render={({ field }) => (
-                <PhoneInputByMask valueE164={field.value} onChangeE164={field.onChange} aria-label="Телефон" className={FIELD} />
+                <ContactFields phone={field.value} onPhone={field.onChange} phoneError={errors.customerPhone?.message}
+                  name={register("customerName")} nameError={errors.customerName?.message} />
               )} />
-              {errors.customerPhone ? <p role="alert" className="text-[13px] font-semibold text-red-700">{errors.customerPhone.message}</p> : null}
-              <input type="text" placeholder="Ваше имя" aria-label="Ваше имя" autoComplete="name" aria-invalid={!!errors.customerName} className={FIELD} {...register("customerName")} />
-              {errors.customerName ? <p role="alert" className="text-[13px] font-semibold text-red-700">{errors.customerName.message}</p> : null}
-              {commentOpen ? (
-                <textarea rows={3} autoFocus maxLength={500} placeholder="Вопросы организатору" aria-label="Комментарий" className={cn(FIELD, "h-auto resize-none py-3")} {...register("comment")} />
-              ) : (
-                <button type="button" onClick={() => setCommentOpen(true)} className="min-h-11 text-[16px] font-medium text-[#6F675F]">+ Комментарий</button>
-              )}
+              <CommentField placeholder="Вопросы организатору" {...register("comment")} />
             </div>
 
             {apiError ? <p ref={errorRef} tabIndex={-1} role="alert" className="mt-3 rounded-2xl bg-[#FDECEA] px-4 py-3 text-sm font-semibold text-[#8C2A20]">{apiError}</p> : null}
             <button type="submit" disabled={!valid || submitting} className={PRIMARY}>{action}</button>
-            <p className="mt-2 text-center text-[13px] text-[#6F675F]">Организатор свяжется для подтверждения</p>
+            <p className={NOTE}>Организатор свяжется для подтверждения</p>
           </form>
         )}
-      </div>
-    </SheetDialog>
+    </BookingWindow>
   );
 }

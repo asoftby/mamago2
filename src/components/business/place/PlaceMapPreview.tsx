@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Maximize2 } from "lucide-react";
+import { Maximize2 } from "@/components/icons/solar";
 import { GoogleMapsService } from "@/services/googleMaps";
 
 interface PlaceMapPreviewProps {

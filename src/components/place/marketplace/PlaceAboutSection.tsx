@@ -1,5 +1,6 @@
 "use client";
 
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import { RichContentRenderer } from "@/components/content/RichContentRenderer";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +34,7 @@ export function PlaceAboutSection({
   return (
     <section className="bg-white py-5">
       <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7">
-        <h2 className="mb-4 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">О месте</h2>
+        <h2 className={`mb-4 ${BLOCK_HEADING}`}>О месте</h2>
         <div className="max-w-[720px]">
           {description.trim().length > 0 && (
             <div className="place-about-desc">

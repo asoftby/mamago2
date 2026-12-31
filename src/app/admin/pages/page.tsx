@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
-import { FileText } from "lucide-react";
+import { FileText } from "@/components/icons/solar";
 import { AdminPagesClient } from "./AdminPagesClient";
 
 // Force dynamic rendering

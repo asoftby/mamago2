@@ -1,5 +1,6 @@
 "use client";
 
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import { BelarusianRubleIcon } from "@/components/icons/BelarusianRubleIcon";
 import Link from "next/link";
 import Image from "next/image";
@@ -37,7 +38,7 @@ export function PlaceOffersSection({
   return (
     <section className="bg-white py-5">
       <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7">
-        <h2 className="mb-4 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">Что здесь есть</h2>
+        <h2 className={`mb-4 ${BLOCK_HEADING}`}>Что здесь есть</h2>
         <div className="grid gap-x-8 md:grid-cols-2">
           {offers.slice(0, 4).map((offer) => (
             <OfferRow key={offer.id} offer={offer} href={getOfferPublicPath(offer, citySlug)} />

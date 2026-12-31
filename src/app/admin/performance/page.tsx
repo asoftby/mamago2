@@ -8,7 +8,7 @@ function Trend({ value }: { value: number | null }) {
   return <span className="text-xs text-gray-500">{value == null ? "Нет базы сравнения" : `${value > 0 ? "+" : ""}${value}% к прошлому периоду`}</span>;
 }
 function Card({ label, value, note, trend }: { label: string; value: string | number; note?: string; trend?: number | null }) {
-  return <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"><p className="text-xs font-medium text-gray-600">{label}</p><p className="mt-1 text-2xl font-bold tabular-nums text-gray-950">{value}</p>{trend !== undefined ? <Trend value={trend} /> : note ? <p className="mt-1 text-xs text-gray-500">{note}</p> : null}</div>;
+  return <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"><p className="text-xs font-medium text-gray-600">{label}</p><p className="mt-1 t-page font-bold tabular-nums text-gray-950">{value}</p>{trend !== undefined ? <Trend value={trend} /> : note ? <p className="mt-1 text-xs text-gray-500">{note}</p> : null}</div>;
 }
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return <section className="space-y-3"><h2 className="t-section text-gray-950">{title}</h2>{children}</section>;

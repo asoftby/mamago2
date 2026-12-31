@@ -28,7 +28,7 @@ export function StatisticsDates({ from, to, onApply }: { from?: string; to?: str
       </div>
       <div className="sticky bottom-0 mt-auto border-t border-[#ECE6DD] bg-white px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6">
         <button type="button" disabled={!draft.from} onClick={() => onApply(draft.from!, draft.to ?? draft.from!)}
-          className="h-12 w-full rounded-full bg-[#0369A1] text-[16px] font-semibold text-white disabled:opacity-40">
+          className="h-12 w-full rounded-full bg-[#0369A1] text-base font-semibold text-white disabled:opacity-40">
           Показать статистику
         </button>
       </div>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ElementType, ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/icons/solar";
 import {
   settingsSectionIconClass,
   settingsSectionIconTileClass,

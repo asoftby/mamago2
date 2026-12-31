@@ -41,7 +41,7 @@ import {
   CheckCircle2,
   Pencil,
   XCircle,
-} from "lucide-react";
+} from "@/components/icons/solar";
 
 const TEMPLATE_STATUS: Record<
   SchemaTemplateStatus,
@@ -195,7 +195,7 @@ export function StructuredDataCenterClient({
           <TabsTrigger value="validation" className="justify-center py-2.5">
             Validation
             {validationIssues.length > 0 ? (
-              <Badge variant="secondary" className="ml-2 text-[10px]">
+              <Badge variant="secondary" className="ml-2 text-xs">
                 {validationIssues.length}
               </Badge>
             ) : null}
@@ -473,10 +473,10 @@ export function StructuredDataCenterClient({
                         <tbody className="divide-y">
                           {draft.fieldMappings.map((m) => (
                             <tr key={`${m.schemaField}-${m.source}`}>
-                              <td className="px-3 py-2 font-mono text-[11px]">
+                              <td className="px-3 py-2 font-mono text-xs">
                                 {m.schemaField}
                               </td>
-                              <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">
+                              <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
                                 {m.source}
                               </td>
                             </tr>
@@ -516,7 +516,7 @@ export function StructuredDataCenterClient({
                       Пример сгенерированного фрагмента JSON-LD (только просмотр).
                     </p>
                     <div className="max-h-[280px] overflow-auto rounded-lg border bg-slate-950/5 p-3 dark:bg-slate-950/40">
-                      <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-slate-800 dark:text-slate-100">
+                      <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-100">
                         {formatJsonPreview(draft.sampleJsonLd)}
                       </pre>
                     </div>

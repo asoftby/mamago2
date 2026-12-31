@@ -11,7 +11,7 @@ import {
   Eye,
   ExternalLink,
   Filter,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import type {
@@ -189,7 +189,7 @@ export default function SearchIndexPage() {
               </div>
               <div>
                 <p className="text-xs text-gray-600">Всего</p>
-                <p className="text-2xl font-bold text-gray-900">
+                <p className="t-page font-bold text-gray-900">
                   {data.stats.total.toLocaleString("ru-RU")}
                 </p>
               </div>
@@ -203,7 +203,7 @@ export default function SearchIndexPage() {
               </div>
               <div>
                 <p className="text-xs text-gray-600">Проиндексировано</p>
-                <p className="text-2xl font-bold text-gray-900">
+                <p className="t-page font-bold text-gray-900">
                   {data.stats.indexed.toLocaleString("ru-RU")}
                 </p>
               </div>
@@ -217,7 +217,7 @@ export default function SearchIndexPage() {
               </div>
               <div>
                 <p className="text-xs text-gray-600">В ожидании</p>
-                <p className="text-2xl font-bold text-gray-900">
+                <p className="t-page font-bold text-gray-900">
                   {data.stats.pending.toLocaleString("ru-RU")}
                 </p>
               </div>
@@ -231,7 +231,7 @@ export default function SearchIndexPage() {
               </div>
               <div>
                 <p className="text-xs text-gray-600">Ошибка</p>
-                <p className="text-2xl font-bold text-gray-900">
+                <p className="t-page font-bold text-gray-900">
                   {data.stats.failed.toLocaleString("ru-RU")}
                 </p>
               </div>
@@ -245,7 +245,7 @@ export default function SearchIndexPage() {
               </div>
               <div>
                 <p className="text-xs text-gray-600">Исключено</p>
-                <p className="text-2xl font-bold text-gray-900">
+                <p className="t-page font-bold text-gray-900">
                   {data.stats.excluded.toLocaleString("ru-RU")}
                 </p>
               </div>
@@ -265,7 +265,7 @@ export default function SearchIndexPage() {
               </p>
             </div>
             <div className="text-right">
-              <div className="text-4xl font-bold text-green-600">
+              <div className="t-page font-bold text-green-600">
                 {data.stats.total > 0 ? `${healthScore}%` : "—"}
               </div>
               <p className="text-xs text-gray-600 mt-1">

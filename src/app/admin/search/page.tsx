@@ -4,7 +4,7 @@ import { AdminStats } from "@/components/admin/AdminStats";
 
 import { useEffect, useState } from "react";
 import { SearchLayout } from "@/components/admin/search/SearchLayout";
-import { Search } from "lucide-react";
+import { Search } from "@/components/icons/solar";
 import { TableContainer } from "@/components/ui/table";
 
 interface OverviewData {

@@ -10,7 +10,7 @@ import {
   Star,
   Upload,
   GripVertical,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -522,7 +522,7 @@ export function ReleaseHistoryPanel({
                               className="flex items-start gap-2 text-sm"
                             >
                               <span className={cn(
-                                "mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                                "mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
                                 NOTE_TYPE_BADGE_CLASS[note.type],
                               )}>
                                 {NOTE_TYPE_LABEL[note.type]}
@@ -715,7 +715,7 @@ export function ReleaseHistoryPanel({
                                   value={option.value}
                                 >
                                   <span className={cn(
-                                    "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                                    "rounded-full px-2 py-0.5 text-xs font-medium",
                                     NOTE_TYPE_BADGE_CLASS[option.value],
                                   )}>
                                     {option.label}

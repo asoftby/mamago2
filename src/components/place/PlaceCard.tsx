@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { Heart, MapPin } from "lucide-react";
+import { Heart, MapPin } from "@/components/icons/solar";
 import type { PublicationPriceMode } from "@prisma/client";
 import { formatPublicCardPrice } from "@/domain/pricing/publicCardPrice";
 import { renderPriceWithIcon } from "@/components/icons/BelarusianRubleIcon";

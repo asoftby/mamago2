@@ -2,6 +2,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { canOptimizeWithNextImage } from "@/lib/media/nextImagePolicy";
+import { ReputationLine } from "@/components/reputation/ReputationLine";
+import { DISCUSSIONS_COUNT } from "@/features/discussions/count";
 
 export function JournalCard({ href, title, imageUrl, categoryLabel, tone = 0, homeCard = false }: {
   href: string; title: string; imageUrl?: string | null; categoryLabel?: string | null; geographyLabel?: string | null;
@@ -62,6 +64,7 @@ export function JournalCard({ href, title, imageUrl, categoryLabel, tone = 0, ho
                 )}>
                 {title}
               </p>
+              <ReputationLine compact discussionsCount={DISCUSSIONS_COUNT} className="mt-1.5" />
             </Link>
   );
 }
@@ -96,6 +99,7 @@ export function JournalListRow({ href, title, imageUrl, categoryLabel, tone = 0 
         <p className="line-clamp-3 text-[16px] font-semibold leading-[1.3] tracking-[-0.01em] text-neutral-900 transition-colors duration-150 group-hover:text-primary">
           {title}
         </p>
+        <ReputationLine compact discussionsCount={DISCUSSIONS_COUNT} className="mt-1.5" />
       </div>
     </Link>
   );

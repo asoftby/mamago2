@@ -38,12 +38,12 @@ function Skeleton() {
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="flex flex-col items-center gap-3 p-8 text-center">
-      <p className="text-[14px] font-medium text-gray-700">Не удалось загрузить статистику</p>
-      <p className="text-[12px] text-gray-400 font-mono">{message}</p>
+      <p className="text-sm font-medium text-gray-700">Не удалось загрузить статистику</p>
+      <p className="text-xs text-gray-400 font-mono">{message}</p>
       <button
         type="button"
         onClick={onRetry}
-        className="mt-1 rounded-lg border border-gray-200 px-4 py-1.5 text-[13px] font-medium text-gray-600 hover:bg-gray-50 transition-colors"
+        className="mt-1 rounded-lg border border-gray-200 px-4 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors"
       >
         Повторить
       </button>
@@ -54,8 +54,8 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
 function EmptyState() {
   return (
     <div className="flex flex-col items-center gap-2 p-8 text-center">
-      <p className="text-[14px] font-medium text-gray-600">Данных пока нет</p>
-      <p className="text-[12px] text-gray-400">Статистика появится после того, как публикация наберёт просмотры</p>
+      <p className="text-sm font-medium text-gray-600">Данных пока нет</p>
+      <p className="text-xs text-gray-400">Статистика появится после того, как публикация наберёт просмотры</p>
     </div>
   );
 }
@@ -129,7 +129,7 @@ export function PublicationStatsDetails({ entityId, path }: PublicationStatsDeta
         ) : data && isArticlePerformanceStatsPayload(data) ? (
           <div className={cn(loading && "opacity-60 pointer-events-none")}>
             <ArticlePerformanceStatsView data={data} />
-            {error ? <p className="px-4 pb-4 font-mono text-[10px] text-gray-400">предупреждение: {error}</p> : null}
+            {error ? <p className="px-4 pb-4 font-mono text-xs text-gray-400">предупреждение: {error}</p> : null}
           </div>
         ) : isEmpty ? (
           <EmptyState />
@@ -143,7 +143,7 @@ export function PublicationStatsDetails({ entityId, path }: PublicationStatsDeta
               />
             </div>
             <PublicationStatsSections payload={genericData} />
-            {error ? <p className="font-mono text-[10px] text-gray-400">предупреждение: {error}</p> : null}
+            {error ? <p className="font-mono text-xs text-gray-400">предупреждение: {error}</p> : null}
           </div>
         ) : null}
       </div>

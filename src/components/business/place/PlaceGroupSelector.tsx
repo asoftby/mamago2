@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertCircle, Loader2, Search } from "lucide-react";
+import { AlertCircle, Loader2, Search } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -288,7 +288,7 @@ export function PlaceGroupSelector({
                     <Badge
                       variant="outline"
                       className={cn(
-                        "shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                        "shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium",
                         getPlaceStatusPresentation(place.status).className,
                       )}
                     >

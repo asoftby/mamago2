@@ -6,7 +6,7 @@ export type Cabinet = "public" | "business" | "admin";
 const CABINETS = {
   public: { label: "Личный профиль", Icon: AccountIcon, tone: "bg-[#FFF1EA] text-[#9A3F1A]" },
   business: { label: "Бизнес-кабинет", Icon: BuildingsIcon, tone: "bg-[#E0F2FE] text-[#075985]" },
-  admin: { label: "Админка", Icon: ShieldUserIcon, tone: "bg-[#EFEDE9] text-[#3F3A34]" },
+  admin: { label: "Администраторская", Icon: ShieldUserIcon, tone: "bg-[#EFEDE9] text-[#3F3A34]" },
 };
 
 export const CABINET_TILE =

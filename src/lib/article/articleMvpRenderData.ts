@@ -1,6 +1,7 @@
 import type { MediaGalleryItem } from "@/lib/media/galleryTypes";
+import { buildCollectionOfferSections, type CollectionCardSection } from "@/lib/article/collectionCardSections";
+import { collectionOfferTypeLabel } from "@/lib/article/collectionOfferTypeLabel";
 import { buildCollectionEventMedia } from "@/lib/article/collectionEventMedia";
-import { buildCollectionOfferSections, collectionOfferTypeLabel, type CollectionCardSection } from "@/lib/article/collectionCardSections";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { resolveArticleDynamicAfisha } from "@/server/article/resolveArticleDynamicAfisha";
@@ -12,6 +13,10 @@ import { collectArticlePlaceIds, resolveArticlePlaceCard } from "@/lib/article/a
 import { resolveUniqueConcurrently } from "@/lib/article/resolveUniqueConcurrently";
 import { linkedItemsToCardBlocks } from "@/lib/journal/linkedItemBlocks";
 import { deriveCollectionPartyMode, type CollectionPartyLead } from "@/lib/article/collectionPartyLead";
+import { journalLabel } from "@/lib/journal/journalCardMeta";
+import { loadClassCard } from "@/server/offers/classCard.service";
+import type { ClassCard } from "@/lib/offers/classCard";
+import type { OfferPageData } from "@/lib/offer/offerPageTypes";
 import { buildEventCardData, type ResolvedEventCardData } from "@/lib/article/collectionEventCard";
 import { getOfferPageData } from "@/lib/offer/offerPageData";
 import { getOfferPublicPath, getOfferPublicSection } from "@/lib/offers/offerPublicUrl";
@@ -97,6 +102,22 @@ async function resolveCoverMedia(coverImageId: string | null): Promise<{
   });
 }
 
+const ARTICLE_CARD_SELECT = {
+  heroImage: true,
+  publicationType: true,
+  coverImage: { select: { publicUrl: true } },
+  category: { select: { nameRu: true } },
+} as const;
+
+function articleCardFields(article: {
+  heroImage: string | null;
+  publicationType: string;
+  coverImage: { publicUrl: string | null } | null;
+  category: { nameRu: string } | null;
+}) {
+  return { imageUrl: article.coverImage?.publicUrl ?? article.heroImage, categoryLabel: journalLabel({ publicationType: article.publicationType, category: { name: article.category?.nameRu } }) };
+}
+
 export type ResolvedActivityCard = {
   kind: "basic";
   href: string;
@@ -106,6 +127,8 @@ export type ResolvedActivityCard = {
   placeExtra?: PlaceCardExtra;
   /** Данные карточки события афиши (только EVENT). */
   event?: ResolvedEventCardData;
+  /** Рубрика статьи — подпись на её карточке. */
+  categoryLabel?: string;
 };
 
 
@@ -125,7 +148,13 @@ export type ArticleShiftPreview = {
 
 export type ResolvedOfferEmbedCard = {
   kind: "offer-embed";
+  sections?: CollectionCardSection[];
   offerId: string;
+  /** Занятие с записью по заявке: группы, тарифы и окно записи — те же, что на странице. */
+  classCard?: ClassCard | null;
+  /** Праздничный пакет: что входит и дополнения, которые можно выбрать прямо в карточке. */
+  packageComposition?: OfferPageData["packageComposition"];
+  basePriceByn?: number | null;
   href: string;
   title: string;
   imageUrl?: string | null;
@@ -153,7 +182,6 @@ export type ResolvedOfferEmbedCard = {
   /** «Учтите» (Offer.visitorNote). */
   visitorNote?: string | null;
   mediaItems?: MediaGalleryItem[];
-  sections?: CollectionCardSection[];
 };
 
 export type ArticleMvpResolvedBlock =
@@ -294,6 +322,7 @@ async function resolveActivityCard(
         partyLocationType: true,
         minChildren: true,
         maxChildren: true,
+        priceFrom: true,
         placements: { where: { key: "BIRTHDAY", status: "APPROVED" }, select: { id: true }, take: 1 },
         components: { orderBy: { position: "asc" }, select: { title: true, isOptional: true } },
         place: {
@@ -324,12 +353,15 @@ async function resolveActivityCard(
       offerData.metaGrid.find((item) => item.id === "age")?.value?.trim() || null;
     const formatLabel =
       offerData.metaGrid.find((item) => item.id === "format")?.value?.trim() || null;
-    const priceLabel =
+    const rawPriceLabel =
       offerData.pricing.priceFrom?.trim() ||
       offerData.pricing.singlePrice?.trim() ||
       (offerData.pricing.priceDisplay && offerData.pricing.priceUnit
         ? `${offerData.pricing.priceDisplay} ${offerData.pricing.priceUnit}`
         : null);
+    // «от» — часть условия: без него начальная цена читается как окончательная.
+    const priceLabel = rawPriceLabel && offerData.pricing.priceMode === "FROM" && !rawPriceLabel.startsWith("от")
+      ? `от ${rawPriceLabel}` : rawPriceLabel;
 
     const schedulePreview = sortShiftsNearestFirst(
       (offerData.schedule?.items ?? []).map((item) => ({
@@ -388,6 +420,7 @@ async function resolveActivityCard(
       title: offerData.title,
       imageUrl: offerData.media.posterUrl || undefined,
       typeLabel,
+      sections: buildCollectionOfferSections(offerData, o.components),
       placeName: offerData.place?.name ?? null,
       shortDescription: offerData.shortDescription ?? null,
       ageLabel,
@@ -397,7 +430,10 @@ async function resolveActivityCard(
       ratingValue: offerData.averageRating ?? offerData.place?.rating ?? null,
       ratingCount: offerData.reviewsCount ?? offerData.place?.ratingsCount ?? null,
       metaItems,
-      sections: buildCollectionOfferSections(offerData, o.productType, o.components),
+      classCard: o.productType === "REGULAR_ACTIVITY" || o.productType === "ONE_TIME_ACTIVITY"
+        ? await loadClassCard(o.id) : null,
+      packageComposition: offerData.packageComposition,
+      basePriceByn: o.priceFrom ?? null,
       schedulePreview,
       ctaLabel: offerData.cta.primaryLabel || "Записаться",
       ctaMode,
@@ -432,6 +468,7 @@ async function resolveActivityCard(
       slug: true,
       geoScope: true,
       city: { select: { slug: true } },
+      ...ARTICLE_CARD_SELECT,
     },
   });
   if (!article) return null;
@@ -451,7 +488,14 @@ async function resolveActivityCard(
     kind: "basic",
     href: articleHref,
     title: article.title,
+    ...articleCardFields(article),
   };
+}
+
+/** Карточка одного предложения — для раскрытия строки в списке под местом. */
+export async function resolveOfferEmbedCard(offerId: string): Promise<ResolvedOfferEmbedCard | null> {
+  const card = await resolveActivityCard({ type: "activityCard", entityType: "OFFER", entityId: offerId } as Extract<ArticleBlockMvp, { type: "activityCard" }>);
+  return card?.kind === "offer-embed" ? card : null;
 }
 
 async function loadBasicActivityCards(
@@ -483,13 +527,13 @@ async function loadBasicActivityCards(
     idsByType.ROUTE.size
       ? prisma.route.findMany({
           where: { id: { in: [...idsByType.ROUTE] }, ...getPublicRouteIndexWhere() },
-          select: { id: true, title: true, slug: true },
+          select: { id: true, title: true, slug: true, coverImageUrl: true },
         })
       : [],
     idsByType.ARTICLE.size
       ? prisma.article.findMany({
           where: { id: { in: [...idsByType.ARTICLE] }, ...getPublicPublishedArticleWhere() },
-          select: { id: true, title: true, slug: true, geoScope: true, city: { select: { slug: true } } },
+          select: { id: true, title: true, slug: true, geoScope: true, city: { select: { slug: true } }, ...ARTICLE_CARD_SELECT },
         })
       : [],
   ]);
@@ -500,7 +544,7 @@ async function loadBasicActivityCards(
     cards.set(`EVENT:${event.id}`, { kind: "basic", href: `/${citySlug}/events/${event.slug ?? event.id}`, title: event.title, event: buildEventCardData(event) });
   }
   for (const route of routes) {
-    cards.set(`ROUTE:${route.id}`, { kind: "basic", href: `/routes/${route.slug}`, title: route.title });
+    cards.set(`ROUTE:${route.id}`, { kind: "basic", href: `/routes/${route.slug}`, title: route.title, imageUrl: route.coverImageUrl });
   }
   for (const article of articles) {
     let href = "#";
@@ -509,7 +553,7 @@ async function loadBasicActivityCards(
         ? buildCityPublicPath({ citySlug: article.city.slug, type: "article", slug: article.slug })
         : buildNationalArticlePath(article.slug);
     }
-    cards.set(`ARTICLE:${article.id}`, { kind: "basic", href, title: article.title });
+    cards.set(`ARTICLE:${article.id}`, { kind: "basic", href, title: article.title, ...articleCardFields(article) });
   }
   return cards;
 }

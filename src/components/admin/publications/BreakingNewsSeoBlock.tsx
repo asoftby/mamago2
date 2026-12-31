@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { AlertTriangle, Info, Pencil } from "lucide-react";
+import { AlertTriangle, Info, Pencil } from "@/components/icons/solar";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -72,7 +72,7 @@ function SnippetPreview({
 
   return (
     <div className="space-y-1 rounded-lg border border-gray-200 bg-white px-3 py-3">
-      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         Предпросмотр в поиске
       </p>
       {/* Title row */}

@@ -46,7 +46,7 @@ export function MobileMenuSheet({
         </div>
         {showTitleBar ? (
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-200/90 px-5 pb-3 pt-2">
-            <h2 className="truncate text-lg font-semibold text-neutral-900">
+            <h2 className="t-window truncate text-neutral-900">
               {title}
             </h2>
             <ModalCloseButton

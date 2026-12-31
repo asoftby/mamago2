@@ -470,7 +470,7 @@ function Metric({ title, value }: { title: string; value: number }) {
   return (
     <Card className="min-w-0 gap-2 p-4">
       <h3 className="t-card text-stone-700">{title}</h3>
-      <div className="text-2xl font-semibold tabular-nums">{value}</div>
+      <div className="t-page font-semibold tabular-nums">{value}</div>
     </Card>
   );
 }

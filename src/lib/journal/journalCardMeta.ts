@@ -62,3 +62,9 @@ export function formatCollectionMeta(itemCount: number, eventCount: number): str
   }
   return `${itemCount} ${pluralRu(itemCount, "место", "места", "мест")}`;
 }
+
+/** Рубрика карточки; без неё — тип материала. */
+export function journalLabel(article: { category?: { name?: string | null } | null; publicationType?: string | null }): string {
+  return article.category?.name?.trim()
+    || (article.publicationType === "COLLECTION" ? "Подборка" : article.publicationType === "BREAKING_NEWS" ? "Новость" : "Журнал");
+}

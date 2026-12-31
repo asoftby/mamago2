@@ -1,4 +1,4 @@
-import { ChevronRight, Star } from "lucide-react";
+import { ChevronRight, Star } from "@/components/icons/solar";
 import { formatPublicReviewDate } from "@/components/event-page/EventFeedbackReviewCard";
 import type { ClassCardReviews } from "@/lib/offers/classCard";
 import { pluralRu } from "@/lib/offers/classDisplay";

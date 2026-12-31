@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AlertCircle, Check, ExternalLink, Eye, Loader2 } from "lucide-react";
+import { AlertCircle, Check, ExternalLink, Eye, Loader2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 

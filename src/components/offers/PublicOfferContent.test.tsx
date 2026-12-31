@@ -79,10 +79,10 @@ assert.equal(
   renderToStaticMarkup(createElement(OfferUniqueSections, { data })),
   "",
 );
-assert.match(
+assert.doesNotMatch(
   renderToStaticMarkup(createElement(OfferAccordion, { data })),
-  /5-разовое/,
-); // preview fallback preserved.
+  /5-разовое|Подъём/,
+); // owner preview shows only real data.
 const camp = render({
   offerType: "CAMP",
   productType: "CAMP",

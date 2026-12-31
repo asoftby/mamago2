@@ -47,17 +47,17 @@ function filled({ adults, children, limits }: { adults: number; children: number
 }
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]";
 const CARD = "rounded-[22px] bg-white px-5";
-const PRIMARY = `h-14 w-full rounded-full bg-[#0369A1] text-[16px] font-semibold text-white disabled:opacity-50 ${FOCUS}`;
+const PRIMARY = `h-14 w-full rounded-full bg-[#0369A1] text-base font-semibold text-white disabled:opacity-50 ${FOCUS}`;
 
 /** Одна запись: кто, сколько человек и ждёт ли подтверждения. */
 function Booking({ row, detail, onOpen }: { row: Session["rows"][number]; detail: string; onOpen: (id: string) => void }) {
   return (
     <button type="button" onClick={() => onOpen(row.id)} className={`flex w-full items-center gap-3 py-3 text-left ${FOCUS}`}>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[16px] font-semibold text-[#141210]">{row.name}</span>
-        <span className="block text-[13px] text-[#6F675F]">{detail}{row.manual ? " · вручную" : ""}</span>
-        {row.childLabels.length > 0 && <span className="block text-[13px] text-[#6F675F]">{row.childLabels.join(", ")}</span>}
-        {row.waiting && <span className="block text-[13px] font-medium text-amber-700">Ждёт подтверждения</span>}
+        <span className="block truncate text-base font-semibold text-[#141210]">{row.name}</span>
+        <span className="block text-sm text-[#6F675F]">{detail}{row.manual ? " · вручную" : ""}</span>
+        {row.childLabels.length > 0 && <span className="block text-sm text-[#6F675F]">{row.childLabels.join(", ")}</span>}
+        {row.waiting && <span className="block text-sm font-medium text-amber-700">Ждёт подтверждения</span>}
       </span>
       <ChevronRightIcon className="h-5 w-5 shrink-0 text-[#6F675F]" />
     </button>
@@ -81,24 +81,24 @@ function SessionChange({ activityId, session, onDone }: { activityId: string; se
       <input type="hidden" name="expected" value={change.expected} />
       <input type="hidden" name="key" value={change.requestKey} />
       <input type="hidden" name="kind" value={kind} />
-      <p className="text-[16px] font-semibold text-[#141210]">{when(session.startsAt)}</p>
+      <p className="text-base font-semibold text-[#141210]">{when(session.startsAt)}</p>
       {change.canTransfer && change.canCancel && (
         <SegmentedControl aria-label="Действие с сеансом" value={kind} onChange={setKind}
           options={[{ value: "TRANSFER", label: "Перенести" }, { value: "CANCEL", label: "Отменить" }]} />
       )}
       {!cancel && (
-        <label className="block text-[15px] text-[#141210]">Новое время по Минску
-          <input type="datetime-local" name="next" required className={`mt-1 block h-14 w-full rounded-2xl bg-white px-4 text-[16px] ${FOCUS}`} />
+        <label className="block text-sm text-[#141210]">Новое время по Минску
+          <input type="datetime-local" name="next" required className={`mt-1 block h-14 w-full rounded-2xl bg-white px-4 text-base ${FOCUS}`} />
         </label>
       )}
-      <p className="text-[14px] text-[#6F675F]">
+      <p className="text-sm text-[#6F675F]">
         Старое время исчезнет из расписания. Семьи получат уведомление с учётом их настроек. С гостями нужно связаться отдельно. Возвраты не оформляются автоматически.
         {!cancel && " Семья сама принимает предложение, места проверяются при согласии."}
       </p>
-      <label key={kind} className="flex items-center gap-3 text-[15px] text-[#141210]">
+      <label key={kind} className="flex items-center gap-3 text-sm text-[#141210]">
         <input type="checkbox" name="confirm" required className="h-5 w-5 accent-[#0369A1]" /> Подтверждаю {cancel ? "отмену" : "перенос"}
       </label>
-      {state.message && <p role="alert" className="text-[14px] text-[#9B1C31]">{state.message}</p>}
+      {state.message && <p role="alert" className="text-sm text-[#9B1C31]">{state.message}</p>}
       <button type="submit" disabled={pending} className={cancel ? `${PRIMARY} !bg-[#9B1C31]` : PRIMARY}>
         {cancel ? "Отменить сеанс" : "Предложить перенос"}
       </button>
@@ -157,20 +157,20 @@ export function EventParticipantsDialog({ open, onOpenChange, onChanged, activit
             <nav aria-label="Выбор сеанса" className="-mx-4 flex gap-2 overflow-x-auto px-4">
               {sessions.map((s) => (
                 <button key={s.id} type="button" aria-pressed={s.id === activeId} onClick={() => reload({ sessionId: s.id, page: 1 })}
-                  className={`h-11 shrink-0 rounded-full px-4 text-[14px] font-semibold ${s.id === activeId ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#141210]"} ${FOCUS}`}>
+                  className={`h-11 shrink-0 rounded-full px-4 text-sm font-semibold ${s.id === activeId ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#141210]"} ${FOCUS}`}>
                   {s.title ? `${s.title} · ${when(s.startsAt)}` : when(s.startsAt)}
                 </button>
               ))}
             </nav>
-          ) : solo && session ? <p className="text-[15px] text-[#6F675F]">Сеанс {when(session.startsAt)}</p> : null}
+          ) : solo && session ? <p className="text-sm text-[#6F675F]">Сеанс {when(session.startsAt)}</p> : null}
 
           {data === undefined ? <div aria-busy="true" className="animate-pulse rounded-[22px] bg-[#F6F1E9] p-8 text-sm text-[#6F675F]">Загрузка…</div>
             : !roster ? (
-              <p role="alert" className="text-[15px] text-[#9B1C31]">
+              <p role="alert" className="text-sm text-[#9B1C31]">
                 {data ? "Слишком много запросов. Повторите позже." : "Не удалось загрузить участников."}{" "}
                 <button type="button" className="underline" onClick={() => reload({ sessionId: query.sessionId, page: query.page })}>Повторить</button>
               </p>
-            ) : !session ? <p className={`${CARD} py-5 text-[15px] text-[#6F675F]`}>Ещё нет сеансов. Добавьте расписание события.</p>
+            ) : !session ? <p className={`${CARD} py-5 text-sm text-[#6F675F]`}>Ещё нет сеансов. Добавьте расписание события.</p>
             : <>
               {solo ? (
                 <div className={CARD}><Booking row={solo} detail={filled({ adults: solo.adults, children: solo.children, limits: session.limits })} onOpen={setBookingId} /></div>
@@ -178,22 +178,22 @@ export function EventParticipantsDialog({ open, onOpenChange, onChanged, activit
                 <section className={`${CARD} divide-y divide-[#ECE6DD]`}>
                   <header className="py-4">
                     <h3 className="t-card text-[#141210]">{session.title || when(session.startsAt)}</h3>
-                    <p className="text-[14px] text-[#6F675F]">{filled(session)}</p>
+                    <p className="text-sm text-[#6F675F]">{filled(session)}</p>
                   </header>
                   {session.rows.map((row) => (
                     <Booking key={row.id} row={row} detail={`${people(row.adults, null, "adults")} · ${people(row.children, null, "children")}`} onOpen={setBookingId} />
                   ))}
-                  {!session.rows.length && <p className="py-5 text-center text-[15px] text-[#6F675F]">Пока никто не записался</p>}
+                  {!session.rows.length && <p className="py-5 text-center text-sm text-[#6F675F]">Пока никто не записался</p>}
                 </section>
               )}
-              {session.pages > 1 && <div className="flex items-center justify-between text-[14px]">
+              {session.pages > 1 && <div className="flex items-center justify-between text-sm">
                 <button type="button" className="underline disabled:opacity-40" disabled={session.page === 1} onClick={() => reload({ sessionId: session.id, page: session.page - 1 })}>Назад</button>
                 <span>{session.page} из {session.pages}</span>
                 <button type="button" className="underline disabled:opacity-40" disabled={session.page === session.pages} onClick={() => reload({ sessionId: session.id, page: session.page + 1 })}>Дальше</button>
               </div>}
-              {!session.showNames && session.rows.length > 0 && <p className="text-[13px] text-[#6F675F]">Имена участников видны только в день мероприятия.</p>}
+              {!session.showNames && session.rows.length > 0 && <p className="text-sm text-[#6F675F]">Имена участников видны только в день мероприятия.</p>}
               {session.change && (
-                <button type="button" onClick={() => setChanging(true)} className={`h-14 w-full rounded-full bg-[#F6F1E9] text-[16px] font-semibold text-[#141210] ${FOCUS}`}>
+                <button type="button" onClick={() => setChanging(true)} className={`h-14 w-full rounded-full bg-[#F6F1E9] text-base font-semibold text-[#141210] ${FOCUS}`}>
                   {session.change.canTransfer ? (session.change.canCancel ? "Перенести или отменить сеанс" : "Перенести сеанс") : "Отменить сеанс"}
                 </button>
               )}
@@ -201,10 +201,10 @@ export function EventParticipantsDialog({ open, onOpenChange, onChanged, activit
 
           {roster && roster.withdrawn.length > 0 && (
             <section className={`${CARD} py-4`}>
-              <h3 className="text-[15px] font-semibold text-[#141210]">Заявки снятых сеансов</h3>
-              <p className="text-[13px] text-[#6F675F]">Остаются на прежнее время. Проверьте ответ клиента или свяжитесь с ним.</p>
+              <h3 className="text-sm font-semibold text-[#141210]">Заявки снятых сеансов</h3>
+              <p className="text-sm text-[#6F675F]">Остаются на прежнее время. Проверьте ответ клиента или свяжитесь с ним.</p>
               {roster.withdrawn.map((row) => (
-                <button key={row.id} type="button" onClick={() => setBookingId(row.id)} className="block py-2 text-[15px] font-semibold text-[#0369A1]">
+                <button key={row.id} type="button" onClick={() => setBookingId(row.id)} className="block py-2 text-sm font-semibold text-[#0369A1]">
                   № {row.number}{row.startsAt && " · " + when(row.startsAt)}
                 </button>
               ))}

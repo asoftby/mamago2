@@ -2,7 +2,7 @@
 
 import { TeacherAvatar } from "@/components/offers/class-card/TeacherAvatar";
 import { useEffect, useRef, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { ChipsRow } from "@/components/ui/chips-row";
 import { Input } from "@/components/ui/input";

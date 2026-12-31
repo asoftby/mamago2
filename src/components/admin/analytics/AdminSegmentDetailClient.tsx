@@ -144,7 +144,7 @@ export function AdminSegmentDetailClient({
                   height: `${Math.max(4, (t.usersCount / maxTrend) * 100)}%`,
                 }}
               />
-              <span className="max-w-[48px] truncate text-[9px] text-gray-400">
+              <span className="max-w-[48px] truncate text-xs text-gray-400">
                 {t.date.slice(5)}
               </span>
             </div>
@@ -234,7 +234,7 @@ function Kpi({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50/80 px-4 py-3">
       <p className="text-xs text-gray-600">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums text-gray-900">
+      <p className="mt-1 text-lg font-semibold tabular-nums text-gray-900">
         {value}
       </p>
     </div>

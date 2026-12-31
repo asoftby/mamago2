@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { WizardRichTextField } from "@/components/business/wizard/shared/WizardRichTextField";
-import { MapPinIcon, TruckIcon, ClockIcon, Loader2, Sparkles, PlusCircle } from "lucide-react";
+import { MapPinIcon, TruckIcon, ClockIcon, Loader2, Sparkles, PlusCircle } from "@/components/icons/solar";
 import type { EventFormData } from "../types";
 import type { PendingLocation } from "../types";
 import { PlaceSearchAutocomplete } from "./location/PlaceSearchAutocomplete";
@@ -619,7 +619,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
     <div className="space-y-6">
       <div>
         <h2 className="t-section mb-2">Локация</h2>
-        <p className="text-[12px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Где проходит событие?
         </p>
       </div>
@@ -630,7 +630,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
 
         {data.placeId && data.venueKind === "PLACE" && (
           <div className="rounded-lg border border-green-200 bg-green-50 p-4">
-            <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-green-700">
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-green-700">
               <Sparkles className="h-3.5 w-3.5" />
               {selectedMatchesImportHint ? "Совпадение" : "Выбрано"}
             </div>
@@ -657,7 +657,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
 
         {!data.placeId && importedPlaceMatch && (
           <div className="space-y-2">
-            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-primary">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-primary">
               <Sparkles className="h-3.5 w-3.5" />
               Совпадение
             </div>
@@ -673,7 +673,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
                   importedPlaceMatch.fullAddress ||
                   importedPlaceMatch.address,
               ) ? (
-                <div className="text-[12px] text-muted-foreground">
+                <div className="text-xs text-muted-foreground">
                   {compactPlaceAddress(
                     importedPlaceMatch.displayAddress ||
                       importedPlaceMatch.fullAddress ||
@@ -686,7 +686,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
                   importedPlaceMatch.metroName,
                   importedPlaceMatch.metroDistanceM,
                 )) && (
-                <div className="mt-1 text-[12px] text-muted-foreground">
+                <div className="mt-1 text-xs text-muted-foreground">
                   {importedPlaceMatch.districtName &&
                     importedPlaceMatch.districtName}
                   {importedPlaceMatch.districtName &&
@@ -732,7 +732,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="font-medium text-amber-950">Новое место</div>
-                      <span className="inline-flex items-center rounded-full border border-amber-200 bg-white/80 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                      <span className="inline-flex items-center rounded-full border border-amber-200 bg-white/80 px-2 py-0.5 text-xs font-medium text-amber-800">
                         Будет создано при публикации
                       </span>
                     </div>
@@ -794,21 +794,21 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
             )}
 
             {isLoadingPlaces && (
-              <div className="flex items-center gap-2 px-1 py-2 text-[12px] text-muted-foreground">
+              <div className="flex items-center gap-2 px-1 py-2 text-xs text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Загружаем места...
               </div>
             )}
 
             {placesError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-[12px] text-red-600">
+              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-600">
                 {placesError}
               </div>
             )}
 
             {!isLoadingPlaces && !placesError && suggestedPlaces.length > 0 && (
               <div className="space-y-2">
-                <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   Предлагаем
                 </div>
                 {suggestedPlaces.map((place) => {
@@ -830,12 +830,12 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
                     >
                       <div className="font-medium">{place.title}</div>
                       {addressLine ? (
-                        <div className="text-[12px] text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           {addressLine}
                         </div>
                       ) : null}
                       {(place.districtName || metroSummary) && (
-                        <div className="mt-1 text-[12px] text-muted-foreground">
+                        <div className="mt-1 text-xs text-muted-foreground">
                           {place.districtName && place.districtName}
                           {place.districtName && metroSummary && " • "}
                           {metroSummary}
@@ -877,7 +877,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
               <TruckIcon className="w-5 h-5 text-muted-foreground" />
               <div>
                 <div className="font-medium">Выездное событие</div>
-                <div className="text-[12px] text-muted-foreground">
+                <div className="text-xs text-muted-foreground">
                   Событие проходит на локации клиента или в разных местах
                 </div>
               </div>
@@ -900,7 +900,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
               <ClockIcon className="w-5 h-5 text-muted-foreground" />
               <div>
                 <div className="font-medium">Адрес уточняется</div>
-                <div className="text-[12px] text-muted-foreground">
+                <div className="text-xs text-muted-foreground">
                   {hasConcreteLocation
                     ? "Недоступно: уже выбрана конкретная локация"
                     : "Место проведения будет объявлено позже"}
@@ -912,13 +912,13 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
 
         {/* Active state badges */}
         {data.venueKind === "MOBILE" && (
-          <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] text-blue-800">
+          <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
             <TruckIcon className="h-3.5 w-3.5 shrink-0" />
             <span>Выездное событие — конкретный адрес не указывается</span>
           </div>
         )}
         {data.venueKind === "TBD" && (
-          <div className="flex items-center gap-2 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-[12px] text-orange-800">
+          <div className="flex items-center gap-2 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs text-orange-800">
             <ClockIcon className="h-3.5 w-3.5 shrink-0" />
             <span>Адрес уточняется — будет объявлен позже</span>
           </div>

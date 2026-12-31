@@ -17,7 +17,7 @@ const PERIODS: Array<{ value: TelegramAnalyticsPeriod; label: string }> = [
 function Metric({ label, value }: { label: string; value: number | string; note?: string }) {
   return (
     <div className="min-w-0 bg-white px-4 py-3">
-      <p className="text-[13px] leading-4 text-[#6F675F]">{label}</p>
+      <p className="text-sm leading-4 text-[#6F675F]">{label}</p>
       <p className="mt-1 text-lg font-semibold tabular-nums text-[#141210]">
         {typeof value === "number" ? value.toLocaleString("ru-RU") : value}
       </p>

@@ -23,7 +23,7 @@ import {
   CircleHelp,
   CheckCircle,
   Edit3,
-} from "lucide-react";
+} from "@/components/icons/solar";
 
 interface PlaceEditStepSelectorProps {
   placeId: string;

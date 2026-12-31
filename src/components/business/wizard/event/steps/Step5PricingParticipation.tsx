@@ -263,7 +263,7 @@ export function Step5PricingParticipation({
     <div className="space-y-8">
       <div>
         <h2 className="t-section mb-2">Стоимость и запись</h2>
-        <p className="text-[12px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Быстро настройте цену и сценарий участия
         </p>
       </div>
@@ -340,7 +340,7 @@ export function Step5PricingParticipation({
       </div>
 
       {eventBookingRecipientNotice ?? (showNoRecipientWarning && (
-        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-950">
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-950">
           <p className="font-medium">Кнопка записи пока не появится на странице события</p>
           <p className="mt-0.5 text-amber-900/90">
             Событие принадлежит автору, независимо от организатора. Но для встроенной записи

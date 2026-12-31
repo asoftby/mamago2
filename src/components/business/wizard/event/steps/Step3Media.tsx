@@ -8,7 +8,7 @@ import {
   ImagePlus,
   Loader2,
   Trash2,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { uploadMediaFile } from "@/lib/uploads/uploadClient";
 import { toast } from "@/lib/toast";
 import { Input } from "@/components/ui/input";
@@ -140,7 +140,7 @@ function ImportBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800",
+        "inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800",
         className,
       )}
     >
@@ -151,7 +151,7 @@ function ImportBadge({ className }: { className?: string }) {
 
 function MediaSourceBadge({ label }: { label: string }) {
   return (
-    <span className="inline-flex items-center rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-700">
+    <span className="inline-flex items-center rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700">
       {label}
     </span>
   );
@@ -732,7 +732,7 @@ export function Step3Media({
     <div className="space-y-6">
       <div>
         <h2 className="t-section mb-2">Медиа</h2>
-        <p className="text-[12px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Сначала выберите подходящее изображение из источника, затем при необходимости замените его.
         </p>
       </div>
@@ -752,11 +752,11 @@ export function Step3Media({
                 <div className="flex min-h-[220px] flex-col justify-between gap-4">
                   <div className="space-y-2">
                     <p className="text-sm font-medium text-sky-950">Загружаем изображение из источника</p>
-                    <p className="text-[12px] text-sky-900/75">
+                    <p className="text-xs text-sky-900/75">
                       Это может занять несколько секунд. Изображение появится автоматически.
                     </p>
                   </div>
-                  <div className="inline-flex w-fit items-center gap-2 rounded-full bg-sky-100 px-3 py-1 text-[12px] font-medium text-sky-800">
+                  <div className="inline-flex w-fit items-center gap-2 rounded-full bg-sky-100 px-3 py-1 text-xs font-medium text-sky-800">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     Загружаем...
                   </div>
@@ -777,10 +777,10 @@ export function Step3Media({
                 <div className="flex min-h-[220px] flex-col justify-between gap-4">
                   <div className="space-y-2">
                     <p className="text-sm font-medium text-sky-950">Постер найден в источнике</p>
-                    <p className="text-[12px] text-sky-900/75">
+                    <p className="text-xs text-sky-900/75">
                       Это изображение можно сразу использовать как главное фото события.
                     </p>
-                    <p className="text-[12px] text-sky-900/60">
+                    <p className="text-xs text-sky-900/60">
                       При применении изображение будет сохранено в медиатеку.
                     </p>
                   </div>
@@ -796,7 +796,7 @@ export function Step3Media({
                     </Button>
                   </div>
                   {chosenImportedCoverUrl === importedCoverCandidateUrl ? (
-                    <div className="inline-flex w-fit items-center gap-2 rounded-full bg-emerald-100 px-3 py-1 text-[12px] font-medium text-emerald-800">
+                    <div className="inline-flex w-fit items-center gap-2 rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-800">
                       <Check className="h-3.5 w-3.5" />
                       Главное фото выбрано из источника
                     </div>
@@ -812,7 +812,7 @@ export function Step3Media({
                 </div>
                 <div className="flex min-h-[220px] flex-col justify-center gap-2">
                   <p className="text-sm font-medium text-sky-950">Изображение не найдено</p>
-                  <p className="text-[12px] text-sky-900/75">
+                  <p className="text-xs text-sky-900/75">
                     Вы можете загрузить изображение вручную или выбрать из медиатеки.
                   </p>
                 </div>
@@ -828,7 +828,7 @@ export function Step3Media({
             <h3 className="text-sm font-semibold text-sky-950">Дополнительные изображения из источника</h3>
             <ImportBadge />
           </div>
-          <p className="mb-4 text-[12px] text-sky-900/75">
+          <p className="mb-4 text-xs text-sky-900/75">
             Изображения найдены в источнике. Их можно добавить в галерею в один клик.
           </p>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
@@ -881,7 +881,7 @@ export function Step3Media({
         <h3 className="mb-2 text-sm font-medium">
           Фото события <span className="text-red-500">*</span>
         </h3>
-        <p className="mb-3 text-[12px] text-muted-foreground">
+        <p className="mb-3 text-xs text-muted-foreground">
           Первое фото используется как главное изображение и обложка. Перетащите другое фото на первое место, чтобы сменить обложку.
         </p>
 
@@ -897,7 +897,7 @@ export function Step3Media({
             {({ openFilePicker }) => (
               <div className="space-y-4">
                 <ImagePlus className="mx-auto h-10 w-10 text-muted-foreground" />
-                <p className="text-[12px] text-gray-600">Шаг не будет пустым: можно взять изображения из медиатеки или загрузить файлы</p>
+                <p className="text-xs text-gray-600">Шаг не будет пустым: можно взять изображения из медиатеки или загрузить файлы</p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <Button type="button" className="h-11 px-5" variant="outline" disabled={!isEditable} onClick={(e) => {
                     e.stopPropagation();
@@ -958,7 +958,7 @@ export function Step3Media({
           >
             {({ openFilePicker }) => (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-[12px] text-muted-foreground">Добавьте ещё фото или перетащите их сюда.</p>
+                <p className="text-xs text-muted-foreground">Добавьте ещё фото или перетащите их сюда.</p>
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" className="h-11 px-5" variant="outline" disabled={!isEditable} onClick={(e) => {
                     e.stopPropagation();
@@ -990,9 +990,9 @@ export function Step3Media({
           onChange={(e) => onChange({ reelsUrl: e.target.value })}
           placeholder="https://youtube.com/... или https://instagram.com/..."
           disabled={!isEditable}
-          className="!text-[13px]"
+          className="!text-sm"
         />
-        <p className="mt-2 text-[12px] text-muted-foreground">Поддерживаются Instagram Reel/Post и YouTube watch, Shorts или embed. Ссылка добавляется только вручную.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Поддерживаются Instagram Reel/Post и YouTube watch, Shorts или embed. Ссылка добавляется только вручную.</p>
       </div>
 
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>

@@ -2,7 +2,7 @@
 
 import type { PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Loader2, Save, Send } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Save, Send } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type { FormWizardActionLabels, FormWizardUiPhase } from "./types";
 

@@ -1,5 +1,5 @@
 import { MediaAssetKind } from "@prisma/client";
-import { Image as ImageIcon, Video, FileText } from "lucide-react";
+import { Image as ImageIcon, Video, FileText } from "@/components/icons/solar";
 
 interface MediaPreviewProps {
   kind: MediaAssetKind;

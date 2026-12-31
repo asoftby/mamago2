@@ -32,7 +32,7 @@ export default async function BusinessAnalyticsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-3">
+    <div className="space-y-3">
       <BusinessSectionHeader title="Аналитика" />
       <BusinessAnalyticsClient />
     </div>

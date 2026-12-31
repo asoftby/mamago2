@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -52,7 +51,6 @@ export default async function AssignPlaceOwnerPage({
 
   return (
     <div className="max-w-xl space-y-6 p-4 sm:p-6">
-      <Link href={placePath} className="text-sm text-primary hover:underline">← К карточке места</Link>
       <h1 className="t-page">Назначить владельца</h1>
       <p className="text-sm text-muted-foreground">{place.title}</p>
       {place.ownerBusinessId ? (

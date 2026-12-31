@@ -394,8 +394,8 @@ export function WishlistEditor({ initial }: { initial: WishlistView }) {
       </section>
 
       {conflict ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 lg:items-center lg:p-4" role="dialog" aria-modal="true">
+          <div className="w-full rounded-t-3xl bg-white p-5 shadow-xl lg:max-w-md lg:rounded-2xl">
             <h4 className="text-lg font-semibold text-neutral-950">Этот подарок уже забронирован</h4>
             <p className="mt-2 text-sm text-neutral-700">
               {conflict.reservers.length > 0

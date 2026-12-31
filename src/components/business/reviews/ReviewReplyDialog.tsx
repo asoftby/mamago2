@@ -47,7 +47,7 @@ export function ReviewReplyDialog({ review, onClose, onSaved }: { review: Replya
       onInteractOutside={(event) => event.preventDefault()}
       footer={
         <div className="px-5 pt-3">
-          <Button variant="business" className="h-12 w-full rounded-full text-[16px]" onClick={save} disabled={saving || !text.trim()}>
+          <Button variant="business" className="h-12 w-full rounded-full text-base" onClick={save} disabled={saving || !text.trim()}>
             {saving ? "Отправляем…" : review.ownerReplyText ? "Сохранить ответ" : "Отправить ответ"}
           </Button>
         </div>
@@ -56,10 +56,10 @@ export function ReviewReplyDialog({ review, onClose, onSaved }: { review: Replya
       <div className="space-y-3 p-5">
         <div className="rounded-[20px] bg-[#F6F1E9] p-4">
           <div className="flex items-center justify-between gap-3">
-            <span className="truncate text-[15px] font-semibold text-[#141210]">{review.authorName}</span>
+            <span className="truncate text-sm font-semibold text-[#141210]">{review.authorName}</span>
             <ReviewStars rating={review.rating} />
           </div>
-          {review.text ? <p className="mt-1 whitespace-pre-line text-[15px] leading-snug text-[#141210]">{review.text}</p> : null}
+          {review.text ? <p className="mt-1 whitespace-pre-line text-sm leading-snug text-[#141210]">{review.text}</p> : null}
         </div>
         <textarea
           aria-label="Ответ от бизнеса"
@@ -68,9 +68,9 @@ export function ReviewReplyDialog({ review, onClose, onSaved }: { review: Replya
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Ответ от имени вашего бизнеса"
-          className="w-full rounded-[20px] border border-[#CFC8BF] p-4 text-[16px] outline-none focus:border-[#0369A1]"
+          className="w-full rounded-[20px] border border-[#CFC8BF] p-4 text-base outline-none focus:border-[#0369A1]"
         />
-        {error ? <p role="alert" className="text-[14px] text-[#9B1C31]">{error}</p> : null}
+        {error ? <p role="alert" className="text-sm text-[#9B1C31]">{error}</p> : null}
       </div>
     </ResponsiveOverlay>
   );

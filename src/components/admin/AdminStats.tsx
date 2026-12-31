@@ -16,7 +16,7 @@ export function AdminStats({ items, className }: { items: AdminStat[]; className
       {items.map((item) => {
         const body = (
           <>
-            <dt className="text-[13px] leading-4 text-[#6F675F]">{item.label}</dt>
+            <dt className="text-sm leading-4 text-[#6F675F]">{item.label}</dt>
             <dd className={cn("mt-1 text-lg font-semibold", item.alert ? "text-red-700" : "text-[#141210]")}>{item.value}</dd>
           </>
         );

@@ -70,7 +70,7 @@ export function OfferKindSelector({
               )}
             >
               <div className="flex flex-col items-center text-center space-y-3">
-                <div className="text-5xl">{kind.icon}</div>
+                <div className="t-page">{kind.icon}</div>
                 
                 <div>
                   <h3 className="t-card mb-1">{kind.label}</h3>

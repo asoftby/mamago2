@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -28,8 +27,7 @@ export default async function AssignEventBusinessPage({
   }) : null;
   const path = adminPath(`/content/events/${id}/assign-business`);
   return (
-    <main className="max-w-xl space-y-5 p-6">
-      <Link href={adminPath("/content/events")} className="text-sm underline">← К событиям</Link>
+    <main className="max-w-xl space-y-5 p-4 sm:p-6">
       <h1 className="t-page">Назначить событие бизнесу</h1>
       <p>{event.title}</p>
       <p className="text-sm text-muted-foreground">Текущий бизнес: {event.business?.name ?? "Не назначен"}</p>

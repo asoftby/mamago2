@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Globe, MapPin, Phone, Plus, Store, Trash2, TriangleAlert } from "lucide-react";
+import { Globe, MapPin, Phone, Plus, Store, Trash2, TriangleAlert } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";

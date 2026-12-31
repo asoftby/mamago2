@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 import { formatPrice } from "@/lib/formatters/format-price";
 
 interface Props {

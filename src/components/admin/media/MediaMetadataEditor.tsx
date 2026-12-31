@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Edit2, Check, X, Sparkles } from "lucide-react";
+import { Edit2, Check, X, Sparkles } from "@/components/icons/solar";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 

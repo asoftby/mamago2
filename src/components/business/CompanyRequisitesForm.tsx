@@ -86,14 +86,14 @@ export function CompanyRequisitesForm() {
       <div className="space-y-1">
         <h2 className="t-section !m-0 text-[#141210]">Для счетов и актов</h2>
         {loading || loadFailed ? null : (
-          <p className="text-[14px] text-[#8a8179]">
+          <p className="text-sm text-[#8a8179]">
             {own ? `${businessIdentity.legalName || "Тип деятельности не уточнён"} · УНП ${businessIdentity.unp || "не указан"}` : "Оплачивает другое лицо"}
           </p>
         )}
       </div>
       {loading ? <p role="status">Загрузка реквизитов…</p> : (
         <form onSubmit={save} className="space-y-3">
-          {identityMode === "LEGACY_REVIEW" && <p role="status" className="text-[14px] text-[#9B1C31]">Прежние реквизиты сохранены без изменений. Выберите ниже, кто оплачивает: «Моя компания» заменит название и УНП данными вашего бизнеса.</p>}
+          {identityMode === "LEGACY_REVIEW" && <p role="status" className="text-sm text-[#9B1C31]">Прежние реквизиты сохранены без изменений. Выберите ниже, кто оплачивает: «Моя компания» заменит название и УНП данными вашего бизнеса.</p>}
           {!own && <label className={LABEL}>Тип плательщика
             <select value={form.payerType} onChange={e => setForm(prev => ({ ...prev, payerType: e.target.value as PayerType }))} className={SOFT_SELECT}>
               <option value="LEGAL_ENTITY">Юридическое лицо</option><option value="SOLE_PROPRIETOR">ИП</option><option value="SELF_EMPLOYED">Самозанятый</option>
@@ -102,7 +102,7 @@ export function CompanyRequisitesForm() {
           {visible(MAIN).map(field)}
           {legalEntity && SIGNATORY.map(field)}
           <details className="border-t border-[#EFE9DF]" open={identityMode === "LEGACY_REVIEW" || undefined}>
-            <summary className="flex min-h-14 cursor-pointer items-center text-[16px] font-semibold text-[#0369A1]">Дополнительно</summary>
+            <summary className="flex min-h-14 cursor-pointer items-center text-base font-semibold text-[#0369A1]">Дополнительно</summary>
             <div className="space-y-3 pb-2">
               <label className={LABEL}>Кто оплачивает услуги mamaGo?
                 <select value={identityMode} onChange={e => setIdentityMode(e.target.value)} className={SOFT_SELECT}>

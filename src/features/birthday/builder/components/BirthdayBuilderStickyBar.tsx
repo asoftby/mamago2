@@ -5,7 +5,7 @@ import { BelarusianRubleIcon } from "@/components/icons/BelarusianRubleIcon";
 import { useMemo, useState } from "react";
 import type { BirthdayBuilderWithGate } from "../hooks/useBirthdayBuilderWithGate";
 import { getBudgetEstimate } from "../../lib/getBudgetEstimate";
-import { AlertCircle, ArrowLeft } from "lucide-react";
+import { AlertCircle, ArrowLeft } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { getSystemInterestLabel } from "@/lib/config/interests";
 import { getDisplayedAgeLabel } from "../lib/ageSignalMapper";
@@ -582,8 +582,8 @@ export function BirthdayBuilderStickyBar({ builder }: BirthdayBuilderStickyBarPr
                     showCloseButton
                   >
                     <SheetHeader className="text-left pb-2 space-y-0">
-                      <div className="flex items-start justify-between gap-2 pr-12">
-                        <SheetTitle className="text-left text-base font-semibold leading-snug">
+                      <div className="flex min-h-10 items-center justify-between gap-2 pr-12">
+                        <SheetTitle className="text-left">
                           Параметры праздника
                         </SheetTitle>
                         {hasAnyBuilderData && (

@@ -12,7 +12,7 @@ const TIER: Record<ReputationTier, { label: string; text: string; bar: string }>
   GOLD: { label: "Золото", text: "text-[#8A6100]", bar: "bg-amber-400" },
 };
 
-const ROW = "flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 py-2 text-[15px] text-[#141210]";
+const ROW = "flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 py-2 text-sm text-[#141210]";
 
 function Task({ href, title, note }: { href: string; title: string; note: string }) {
   return (
@@ -36,7 +36,7 @@ export function ReputationCard({ reputation, snapshot, requestsHref }: {
   return (
     // The reminder notifications of the assistant lead to this anchor.
     <section id="assistant" aria-label="Репутация" className="scroll-mt-6 rounded-[20px] bg-[#F6F1E9] p-5">
-      <div className="flex items-center justify-between gap-3 text-[13px]">
+      <div className="flex items-center justify-between gap-3 text-sm">
         <p className="text-[#6F675F]">Репутация</p>
         <p className={cn("flex items-center gap-1 font-semibold", style.text)}>
           <MedalIcon className="h-4 w-4" />{style.label} · <span className="tabular-nums">{score}</span>
@@ -60,13 +60,13 @@ export function ReputationCard({ reputation, snapshot, requestsHref }: {
             </summary>
             {group.publications.map((item) => (
               <Link key={`${item.kind}:${item.id}`} prefetch={false} href={contentAssistantEditHref(item.kind, item.id, group.issue)}
-                className="ml-4 flex min-h-11 items-center rounded-2xl bg-white px-4 py-2 text-[14px] text-[#141210]">
+                className="ml-4 flex min-h-11 items-center rounded-2xl bg-white px-4 py-2 text-sm text-[#141210]">
                 {item.title}
               </Link>
             ))}
           </details>
         ))}
-        {snapshot.hasMore && <p className="text-[13px] text-[#6F675F]">Показана первая часть. После исправления появятся следующие.</p>}
+        {snapshot.hasMore && <p className="text-sm text-[#6F675F]">Показана первая часть. После исправления появятся следующие.</p>}
       </div>
 
       <div className="mt-2"><ReputationRules /></div>

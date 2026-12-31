@@ -1,6 +1,6 @@
 "use client";
 
-import { Star } from "lucide-react";
+import { Star } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 
 interface Review {

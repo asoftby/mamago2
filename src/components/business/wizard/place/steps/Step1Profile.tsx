@@ -226,7 +226,7 @@ export function Step1Profile({ data, onChange, isEditable = true }: Step1Profile
             additionalLimitReached: atMax,
           }),
           onClick: () => handleToggleAdditionalSubcategory(child.id, isSelected),
-          className: "!min-h-[2.25rem] !px-3 !text-[13px]",
+          className: "!min-h-[2.25rem] !px-3 !text-sm",
         };
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -320,7 +320,7 @@ export function Step1Profile({ data, onChange, isEditable = true }: Step1Profile
             maxLength={100}
             disabled={!isEditable}
           />
-          <p className="text-[11px] text-muted-foreground/70 mt-1">
+          <p className="text-xs text-muted-foreground/70 mt-1">
             {shortDesc.length}/100 символов
           </p>
         </div>

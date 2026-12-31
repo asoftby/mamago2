@@ -6,7 +6,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { ImageChange } from "@/lib/moderation/diffUtils";
 import { Badge } from "@/components/ui/badge";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 
 interface ImageDiffProps {
   changes: {

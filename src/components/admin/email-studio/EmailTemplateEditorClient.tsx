@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Grip, Loader2, Plus, Rocket, Save, Send, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Grip, Loader2, Plus, Rocket, Save, Send, Trash2 } from "@/components/icons/solar";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { EmailTemplatePreviewPanel } from "@/components/admin/email-studio/EmailTemplatePreviewPanel";
 import { EmailTemplateStatusBadge } from "@/components/admin/email-studio/EmailTemplateStatusBadge";

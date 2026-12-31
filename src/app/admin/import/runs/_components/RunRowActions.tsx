@@ -13,7 +13,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Archive, Trash2 } from "lucide-react";
+import { Archive, Trash2 } from "@/components/icons/solar";
 import { deleteImportRunAction, archiveImportRunAction } from "../../actions";
 
 type Props = {

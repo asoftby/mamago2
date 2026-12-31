@@ -38,9 +38,7 @@ test("editorial review queue distinguishes unclassified, expired and current pub
   const now = new Date("2026-12-07T12:00:00Z");
   const occasion = { type: "HOLIDAY" as const, isActive: true, startsAt, endsAt };
   const article = { status: "PUBLISHED", publicationType: "ARTICLE", occasion, seasonReviewedForStart: null };
-  assert.equal(getEditorialSeasonStatus({ ...article, occasion: null }, now), "UNCLASSIFIED");
-  assert.equal(getEditorialSeasonStatus({ ...article, occasion: null, evergreenConfirmedAt: now }, now), "EVERGREEN");
-  assert.equal(getEditorialSeasonStatus({ ...article, evergreenConfirmedAt: now }, now), "REVIEW");
+  assert.equal(getEditorialSeasonStatus({ ...article, occasion: null }, now), "EVERGREEN");
   assert.equal(getEditorialSeasonStatus(article, now), "REVIEW");
   assert.equal(getEditorialSeasonStatus({ ...article, seasonReviewedForStart: new Date("2025-11-15T00:00:00Z") }, now), "REVIEW");
   const approved = { ...article, seasonReviewedForStart: startsAt };
@@ -58,7 +56,7 @@ test("editorial review queue distinguishes unclassified, expired and current pub
 });
 
 test("attention queue holds undecided materials and stale links, not finished decisions", () => {
-  for (const editorialSeasonStatus of ["UNCLASSIFIED", "REVIEW", "INACTIVE"] as const) {
+  for (const editorialSeasonStatus of ["REVIEW", "INACTIVE"] as const) {
     assert.equal(needsEditorialAttention({ editorialSeasonStatus }), true);
   }
   for (const editorialSeasonStatus of ["EVERGREEN", "CURRENT", "UPCOMING", "EXPIRED", "NON_SEASONAL"] as const) {

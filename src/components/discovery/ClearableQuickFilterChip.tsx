@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/solar";
 
 /**
  * A selected quick filter has two independent actions: open its picker and

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons/solar";
 import { getCurrentUser } from "@/lib/auth/server";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { EditorialRequestStatusBadge } from "@/components/admin/editorial/EditorialRequestStatusBadge";

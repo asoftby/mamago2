@@ -41,10 +41,10 @@ export default async function AdminInvoicesPage({ searchParams }: { searchParams
               <li key={row.id}>
                 <Link href={adminPath(`/billing/invoices/${row.id}`)} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[#FBF8F4]">
                   <span className="min-w-0">
-                    <span className="block truncate text-[15px] font-semibold text-[#141210]">{row.business.name}</span>
-                    <span className="block truncate text-[13px] text-[#6F675F]">№ {number} от {date}{invoice ? ` · ${invoice.service}` : ""}</span>
+                    <span className="block truncate text-sm font-semibold text-[#141210]">{row.business.name}</span>
+                    <span className="block truncate text-sm text-[#6F675F]">№ {number} от {date}{invoice ? ` · ${invoice.service}` : ""}</span>
                   </span>
-                  <span className="shrink-0 text-[15px] font-semibold text-[#141210]">{invoice ? `${invoice.amount} BYN` : "—"}</span>
+                  <span className="shrink-0 text-sm font-semibold text-[#141210]">{invoice ? `${invoice.amount} BYN` : "—"}</span>
                 </Link>
               </li>
             );

@@ -5,7 +5,7 @@ import type { BirthdayBuilderWithGate } from "../../hooks/useBirthdayBuilderWith
 import { BirthdayOfferCard } from "../../../components/cards/BirthdayOfferCard";
 import { BudgetBar } from "../BudgetBar";
 import { BuilderProgress } from "../BuilderProgress";
-import { CheckCircle2, AlertCircle, Trash2, Home, Trees } from "lucide-react";
+import { CheckCircle2, AlertCircle, Trash2, Home, Trees } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { generatePersonalRecommendation } from "../../lib/offerPersonalRecommendation";
 

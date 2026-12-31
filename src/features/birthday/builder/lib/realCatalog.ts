@@ -10,6 +10,15 @@ export type BirthdayCatalogItem = {
   placeId: string;
   placeTitle: string;
   coverImage: string | null;
+  /** Показ на карточке: рейтинг и адрес площадки, описание, видео и названия того, что входит. */
+  rating?: { value: number; count: number; source: "MAMAGO" | "GOOGLE" } | null;
+  address?: string | null;
+  description?: string | null;
+  videoUrl?: string | null;
+  includedTitles?: string[];
+  /** Строки поля «Программа праздника» из кабинета бизнеса. */
+  program?: string[];
+  interestSlugs?: string[];
   priceFrom: number | null;
   priceMode: string;
   currency: string;
@@ -68,4 +77,11 @@ export function publicPriceFrom(priceMode: string, priceFrom: number | null): nu
   if (priceMode === "FREE") return 0;
   if (priceMode === "ON_REQUEST" || priceMode === "NONE" || priceMode === "UNKNOWN") return null;
   return priceFrom !== null && Number.isFinite(priceFrom) && priceFrom >= 0 ? priceFrom : null;
+}
+
+/** Программа пишется одним текстом: каждая непустая строка — шаг сценария. */
+export function programSteps(details: unknown): string[] {
+  const program = details && typeof details === "object" && !Array.isArray(details)
+    ? (details as Record<string, unknown>).program : null;
+  return typeof program === "string" ? program.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 30) : [];
 }

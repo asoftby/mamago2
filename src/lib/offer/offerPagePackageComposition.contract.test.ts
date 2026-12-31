@@ -30,9 +30,9 @@ assert.equal(packageComponentRuleLabel(null), "Изменение по согл�
 // Add-on surcharge: free reads «Бесплатно», unknown stays null («Цена по запросу»).
 assert.equal(packageAddonDeltaLabel("0.00"), "Бесплатно");
 assert.equal(packageAddonDeltaLabel(null), null);
-assert.match(packageAddonDeltaLabel("40.00") ?? "", /^\+40,00/);
+assert.match(packageAddonDeltaLabel("40.00") ?? "", /^\+40(?!,)/);
 assert.doesNotMatch(packageAddonDeltaLabel("40.00", 1) ?? "", /за 1/);
-assert.match(packageAddonDeltaLabel("40.00", 3) ?? "", /^\+40,00.* за 1$/);
+assert.match(packageAddonDeltaLabel("40.00", 3) ?? "", /^\+40(?!,).* за 1$/);
 assert.equal(packageAddonDeltaLabel("0.00", 3), "Бесплатно");
 assert.equal(packageAddonDeltaLabel(null, 3), null);
 assert.ok(source.includes("priceDeltaLabel: packageAddonDeltaLabel(addon.priceDeltaByn, addon.maxQuantity)"));

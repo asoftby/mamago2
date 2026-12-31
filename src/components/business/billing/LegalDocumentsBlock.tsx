@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Download, ExternalLink } from "lucide-react";
+import { FileText, Download, ExternalLink } from "@/components/icons/solar";
 import type { LegalDocument } from "@/types/billing";
 
 interface LegalDocumentsBlockProps {

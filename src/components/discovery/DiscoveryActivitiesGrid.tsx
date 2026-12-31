@@ -1,7 +1,6 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { isScopedEventBrowsing } from "@/lib/city/scopedEventBrowsing";
 import { getCityNominativeName } from "@/lib/city/cityDisplayNames";
@@ -14,7 +13,6 @@ import {
   type ImplicitListingFilters,
 } from "@/features/filters/discovery/discoveryFilterParams";
 import { OfferCard } from "@/components/offers/OfferCard";
-import type { ClassQuickViewTarget } from "@/components/offers/class-card/ClassQuickView";
 import { AnalyticsCardViewTracker } from "@/components/analytics/AnalyticsCardViewTracker";
 import {
   useDiscoveryFilters,
@@ -39,14 +37,11 @@ import { formatCardAge } from "@/lib/discovery/formatCardAge";
 // are still used by the OfferCard branch below — do not remove.
 
 // Карточка нужна только после клика: в основной бандл каталога не входит.
-const ClassQuickView = dynamic(() => import("@/components/offers/class-card/ClassQuickView").then((module) => module.ClassQuickView), { ssr: false });
 
 type DiscoveryActivitiesGridProps = {
   activities: ActivityMock[];
   listingCitySlug?: string;
   className?: string;
-  /** Соотношение обложки `ActivityCard` (по умолчанию 4/5, для «Занятия» — 1/1) */
-  coverRatio?: string;
   emptyTitle?: string;
   emptyDescription?: string;
   /**
@@ -78,21 +73,10 @@ function filtersSignature(f: DiscoveryFilters): string {
   });
 }
 
-function masonrySkeletonAspect(index: number): string {
-  const variants = [
-    "aspect-[4/5]",
-    "aspect-[3/4]",
-    "aspect-[5/7]",
-    "aspect-[4/6]",
-  ];
-  return variants[index % variants.length] ?? "aspect-[4/5]";
-}
-
 export function DiscoveryActivitiesGrid({
   activities,
   listingCitySlug,
   className,
-  coverRatio,
   emptyTitle = "Пока нет событий по вашему запросу",
   emptyDescription,
   kudaListing,
@@ -103,10 +87,8 @@ export function DiscoveryActivitiesGrid({
   const searchParams = useSearchParams();
   const scopedEvents = isScopedEventBrowsing(pathname, searchParams.get("explore"));
   const citySlug = listingCitySlug ?? cityCtx?.citySlug ?? DEFAULT_CITY_SLUG;
-  const ratio = coverRatio ?? "4/5";
   const { applied, actions, derived } = useDiscoveryFilters();
   const family = useFamilyPersona();
-  const [quickView, setQuickView] = useState<ClassQuickViewTarget | null>(null);
   const debounced = useDebouncedValue(applied, 400);
   const appliedFilterSummary = filtersSignature(applied);
   const filterSummary = filtersSignature(debounced);
@@ -184,11 +166,6 @@ export function DiscoveryActivitiesGrid({
             activity.href ??
             publicActivityPath(activity.id, activity.citySlug ?? citySlug, activity.slug)
           }
-          onOpen={activity.discoveryIntent === "classes" ? () => setQuickView({
-            id: activity.id,
-            title: activity.title,
-            href: activity.href ?? publicActivityPath(activity.id, activity.citySlug ?? citySlug, activity.slug),
-          }) : undefined}
           imageUrl={activity.image}
           categoryLabel={[
             activity.badge || null,
@@ -215,7 +192,6 @@ export function DiscoveryActivitiesGrid({
       ) : (
         <EventCard
           {...activityMockToEventCard(activity, citySlug)}
-          framing="poster"
           imageSizes={EVENT_LISTING_IMAGE_SIZES}
           metaLabel={(() => {
             const meta = activityMockToEventCard(activity, citySlug).metaLabel;
@@ -240,17 +216,16 @@ export function DiscoveryActivitiesGrid({
 
   return (
     <div className={cn("space-y-8", className)}>
-      {quickView ? <ClassQuickView key={quickView.id} target={quickView} citySlug={citySlug} onClose={() => setQuickView(null)} /> : null}
       {showEmpty && (
-        <div className="flex flex-col items-center rounded-[24px] bg-[#F6F1E9]/50 px-6 py-9 text-center">
+        <div className="flex flex-col items-center rounded-[24px] bg-[#F6F1E9]/50 px-4 py-9 text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[#EF8759]">
             <SearchIcon className="h-7 w-7" />
           </span>
-          <p className="mt-4 text-[14px] font-normal leading-snug text-[#6F675F]">
+          <p className="mt-4 text-[15px] font-normal leading-snug text-[#6F675F]">
             {emptyTitle}
           </p>
           {emptyDescription && (
-            <p className="mt-2 max-w-md text-[15px] leading-relaxed text-[#6F675F]">
+            <p className="mt-2 max-w-md text-[13px] leading-relaxed text-[#6F675F]">
               {emptyDescription}
             </p>
           )}
@@ -268,7 +243,7 @@ export function DiscoveryActivitiesGrid({
         isPending ? (
           <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4 lg:gap-8" aria-hidden>
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className={cn("overflow-hidden rounded-[18px] bg-neutral-100 animate-pulse", masonrySkeletonAspect(i))} />
+              <div key={i} className={"aspect-[4/5] animate-pulse rounded-[18px] bg-neutral-100"} />
             ))}
           </div>
         ) : (
@@ -285,14 +260,14 @@ export function DiscoveryActivitiesGrid({
         isPending ? (
           <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4 lg:gap-8" aria-hidden>
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className={cn("overflow-hidden rounded-[18px] bg-neutral-100 animate-pulse", ratio === "1/1" ? "aspect-square" : masonrySkeletonAspect(i))} />
+              <div key={i} className={"aspect-square animate-pulse rounded-[18px] bg-neutral-100"} />
             ))}
           </div>
         ) : (
           <OrderedMasonryGrid
             items={primary.map((activity, index) => ({
               key: activity.id,
-              ratio: activity.analyticsEntityType === "OFFER" ? 5 / 4 : ratio === "1/1" ? 1 : 5 / 4,
+              ratio: activity.analyticsEntityType === "OFFER" ? 1 : 5 / 4,
               content: renderCard(activity, index + 1, "primary"),
             }))}
           />
@@ -305,7 +280,7 @@ export function DiscoveryActivitiesGrid({
           <OrderedMasonryGrid
             items={secondary.map((activity, index) => ({
               key: activity.id,
-              ratio: activity.analyticsEntityType === "OFFER" ? 5 / 4 : ratio === "1/1" ? 1 : 5 / 4,
+              ratio: activity.analyticsEntityType === "OFFER" ? 1 : 5 / 4,
               content: renderCard(activity, primary.length + index + 1, "secondary"),
             }))}
           />

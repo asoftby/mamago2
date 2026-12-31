@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   try {
     const user = await getCurrentUser();
     if (!user) return json({ error: "Unauthorized" }, 401);
-    if (user.role !== "ADMIN") return json({ error: "Forbidden" }, 403);
+    if (user.role !== "ADMIN" && user.role !== "MODERATOR") return json({ error: "Forbidden" }, 403);
 
     if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
       return json({ error: "Unsupported content type" }, 415);

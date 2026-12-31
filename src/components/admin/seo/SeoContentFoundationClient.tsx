@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Lightbulb, CalendarDays } from "lucide-react";
+import { FileText, Lightbulb, CalendarDays } from "@/components/icons/solar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SeoPageHeader } from "@/components/admin/seo/primitives/SeoPageHeader";
 import { SeoEmptyState } from "@/components/admin/seo/primitives/SeoEmptyState";
@@ -126,11 +126,11 @@ function MixShareCard({
     <div className="rounded-lg border border-gray-100 bg-gray-50/80 px-3 py-3">
       <p className="text-xs font-medium text-gray-500">
         {label}{" "}
-        <span className="font-mono text-[10px] uppercase text-gray-400">
+        <span className="font-mono text-xs uppercase text-gray-400">
           {scope}
         </span>
       </p>
-      <p className="mt-1 text-xl font-semibold tabular-nums text-gray-900">
+      <p className="mt-1 text-lg font-semibold tabular-nums text-gray-900">
         {share}%
       </p>
     </div>

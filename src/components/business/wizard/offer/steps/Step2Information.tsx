@@ -11,7 +11,7 @@ import { SYSTEM_INTERESTS } from "@/lib/config/interests";
 import { MAX_OFFER_INTERESTS } from "@/lib/offers/offerInterests";
 import { RichDescriptionEditor } from "@/components/editor/RichDescriptionEditor";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { AdditionalPlacements } from "../components/AdditionalPlacements";
 import { FaqStep } from "../../shared/FaqStep";

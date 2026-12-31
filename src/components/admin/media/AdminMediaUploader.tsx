@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Upload, X } from "lucide-react";
+import { Upload, X } from "@/components/icons/solar";
 import { Input } from "@/components/ui/input";
 import { useImageUpload, type UploadedImage } from "@/hooks/useImageUpload";
 import { useRouter } from "next/navigation";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FileText, RefreshCw, Calendar, Tag } from "lucide-react";
+import { FileText, RefreshCw, Calendar, Tag, Star } from "@/components/icons/solar";
 import { ModerationQueueRowActions } from "./ModerationQueueRowActions";
 import { TableContainer } from "@/components/ui/table";
 import { DataCard, DataCardActions, DataCardHeader, DataCardList } from "@/components/ui/data-card-list";
@@ -9,8 +9,12 @@ import { DataCard, DataCardActions, DataCardHeader, DataCardList } from "@/compo
 export type ModerationQueueTableItem = {
   id: string;
   moderationId: string;
-  kind: "PLACE" | "PLACE_UPDATE" | "EVENT" | "OFFER";
+  kind: "PLACE" | "PLACE_UPDATE" | "EVENT" | "OFFER" | "OFFER_UPDATE" | "REVIEW" | "PLACE_REVIEW";
   title: string;
+  /** Текст отзыва или перечень изменённого. */
+  text?: string;
+  /** Версия отзыва: сервер не опубликует то, что автор успел изменить. */
+  version?: string;
   cityName: string | null;
   businessName: string;
   submittedAtLabel: string;
@@ -22,6 +26,9 @@ const KINDS = {
   PLACE_UPDATE: { label: "Изменение", icon: RefreshCw, tone: "text-amber-600" },
   EVENT: { label: "Событие", icon: Calendar, tone: "text-violet-600" },
   OFFER: { label: "Предложение", icon: Tag, tone: "text-emerald-600" },
+  OFFER_UPDATE: { label: "Изменение", icon: RefreshCw, tone: "text-amber-600" },
+  REVIEW: { label: "Отзыв", icon: Star, tone: "text-orange-600" },
+  PLACE_REVIEW: { label: "Отзыв", icon: Star, tone: "text-orange-600" },
 } as const;
 
 function TypeCell({ kind }: { kind: ModerationQueueTableItem["kind"] }) {
@@ -56,7 +63,7 @@ export function ModerationQueueTable({
       <div className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-14 text-center">
         <p className="text-lg font-medium text-gray-900">Очередь пуста</p>
         <p className="mt-2 text-sm text-gray-500">
-          Сейчас нет публикаций, ожидающих решения по местам, событиям или предложениям.
+          Сейчас нет публикаций, ожидающих решения по местам, событиям, предложениям или отзывам.
         </p>
       </div>
     );
@@ -72,6 +79,7 @@ export function ModerationQueueTable({
             <p className="mt-1 text-sm text-gray-500">
               {[item.businessName, item.cityName, item.submittedAtLabel].filter(Boolean).join(" · ")}
             </p>
+            {item.text ? <p className="mt-2 whitespace-pre-line text-sm text-gray-800">{item.text}</p> : null}
             <DataCardActions>
               <ModerationQueueRowActions item={item} onResolved={handleResolved} />
             </DataCardActions>
@@ -93,7 +101,10 @@ export function ModerationQueueTable({
               {visibleItems.map((item) => (
                 <tr key={`${item.kind}-${item.id}`} className="align-top transition hover:bg-gray-50">
                   <td className="px-4 py-3"><TypeCell kind={item.kind} /></td>
-                  <td className="px-4 py-3 font-medium text-gray-900">{item.title}</td>
+                  <td className="max-w-[360px] px-4 py-3 font-medium text-gray-900">
+                    {item.title}
+                    {item.text ? <p className="mt-1 whitespace-pre-line font-normal text-gray-600">{item.text}</p> : null}
+                  </td>
                   <td className="px-4 py-3 text-gray-600">{item.cityName || "—"}</td>
                   <td className="px-4 py-3 text-gray-600">{item.businessName}</td>
                   <td className="px-4 py-3 text-gray-600">{item.submittedAtLabel}</td>

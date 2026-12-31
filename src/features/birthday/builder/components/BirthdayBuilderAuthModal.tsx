@@ -31,7 +31,7 @@ export function BirthdayBuilderAuthModal({ open, onOpenChange }: BirthdayBuilder
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md" showCloseButton>
         <DialogHeader>
-          <DialogTitle className="text-lg leading-snug">
+          <DialogTitle>
             Войдите в аккаунт,
             <br />
             чтобы сохранить праздник и отправить заявки

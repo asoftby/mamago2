@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown } from "@/components/icons/solar";
 import type { DiscoveryFilters } from "@/features/filters/discovery/filters.store";
-import { ChevronDown } from "lucide-react";
 import { AgePanel } from "@/components/site/header/search-segments/AgePanel";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
 import { MobileOverlayResetAction } from "@/components/mobile/MobileOverlayResetAction";
 import { MobileOverlayPrimaryAction } from "@/components/mobile/MobileOverlayPrimaryAction";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -14,10 +13,7 @@ import { Chip } from "@/components/ui/Chip";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { useDiscoveryFilters } from "@/features/filters/discovery/filters.store";
 import { AGE_GROUPS } from "@/features/filters/age/ageGroups";
-import { MAX_ACTIVE_FAMILY_PERSONAS } from "@/lib/family/wholeFamilyPreset";
 import { mapPlanParticipantsToAudience } from "@/lib/family/audienceSyncMapper";
-import { resolveFamilyAgeMode } from "@/lib/family/familyAgeMode";
-import { useEventAvailableFacets } from "@/features/filters/discovery/useEventAvailableFacets";
 import { ClearableQuickFilterChip } from "./ClearableQuickFilterChip";
 import { filterPillClass } from "./filterStyles";
 
@@ -31,51 +27,25 @@ export function useWhoSelection(setDraft: (patch: Partial<DiscoveryFilters>) => 
   };
 }
 
-/** Shared who/age controls for the Kuda row and dialog; never a second age state. */
-export function DiscoveryWhoFilter({ inline = false, eventFacets = true, draftFilters, onDraftPatch }: { inline?: boolean; /** false outside events: the counts below are event counts. */ eventFacets?: boolean; draftFilters?: DiscoveryFilters; onDraftPatch?: (patch: Partial<DiscoveryFilters>) => void }) {
-  const shared = useDiscoveryFilters();
-  const applied = draftFilters ?? shared.applied;
-  const actions = { setDraft: onDraftPatch ?? shared.actions.setDraft };
-  const [draftPersonaIds, setDraftPersonaIds] = useState<string[]>([]);
-  const controlled = !!draftFilters && !!onDraftPatch;
+/**
+ * «Возраст» в фильтрах. Своих выбирают кругами над списком, и их возраст отмечается здесь сам;
+ * ручной выбор снимает круги.
+ */
+export function DiscoveryWhoFilter({ inline = false }: { inline?: boolean }) {
+  const { applied, actions } = useDiscoveryFilters();
   const family = useFamilyPersona();
   const [open, setOpen] = useState(false);
   const mobile = useIsMobile();
-  const facets = useEventAvailableFacets(controlled ? shared.applied : applied, eventFacets && (inline || open));
-  const selected = controlled ? draftPersonaIds : family?.selectedPersonaIds ?? [];
-  const children = !family?.loading ? family?.childPersonasForFilter ?? [] : [];
-  const childIds = children.map(child => child.id);
-  const ageMode = resolveFamilyAgeMode({
-    hasProfileChildren: children.length > 0,
-    selectedPersonaIds: selected,
-    profileChildIds: childIds,
-  });
-  const appliedProfileIds = applied.profile?.split(",").filter(Boolean) ?? [];
-  const activeProfile = appliedProfileIds.length === 1
-    ? family?.personas.find(p => p.id === appliedProfileIds[0])
-    : null;
-  const hasWhoFilter = Boolean(applied.age.length || applied.profile || applied.adultOnly);
+  // Возраст выбранных кругами отмечен здесь же; ручное изменение начинается с него и снимает круги.
+  const fromFamily = Boolean(family?.selectedPersonaIds.length);
   const agesLabel = applied.age.length === 1
     ? AGE_GROUPS.find(group => group.value === applied.age[0])?.label
     : applied.age.length > 1 ? `${applied.age.length} возраста` : null;
-  const label = activeProfile?.kind === "adult" ? "Я"
-    : activeProfile?.displayName ?? (appliedProfileIds.length > 1 ? `Семья · ${appliedProfileIds.length}` : agesLabel ?? "Для кого");
-
-  const selectShared = useWhoSelection(actions.setDraft);
-  const setSelection = (nextIds: string[]) => {
-    if (!family) return;
-    if (!controlled) return selectShared(nextIds);
-    setDraftPersonaIds(nextIds);
-    actions.setDraft({
-      profile: null,
-      age: mapPlanParticipantsToAudience(nextIds, family.personas),
-      adultOnly: false,
-    });
-  };
+  const label = agesLabel ?? "Возраст";
+  const hasWhoFilter = Boolean(applied.age.length || applied.profile || applied.adultOnly);
 
   const clearWho = (close = true) => {
-    if (controlled) setDraftPersonaIds([]);
-    else family?.setSelectedPersonaIds([]);
+    family?.setSelectedPersonaIds([]);
     actions.setDraft({ age: [], profile: null, adultOnly: false });
     if (close) setOpen(false);
   };
@@ -88,37 +58,15 @@ export function DiscoveryWhoFilter({ inline = false, eventFacets = true, draftFi
       applied={applied}
       actions={{ setDraft: patch => {
         if (!Array.isArray(patch.age)) { actions.setDraft(patch); return; }
-        if (selected.length) {
-          if (controlled) setDraftPersonaIds([]);
-          else family?.setSelectedPersonaIds([]);
-        }
+        if (fromFamily) family?.setSelectedPersonaIds([]);
         actions.setDraft({ age: patch.age, profile: null, adultOnly: false });
       } }}
-      selectedPersonaIds={selected.filter(id => mapPlanParticipantsToAudience([id], family?.personas ?? []).some(age => applied.age.includes(age)))}
-      selectedChildIds={selected.filter(id => childIds.includes(id))}
-      availableChildren={children}
-      onToggleChild={family ? id => setSelection(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]) : undefined}
-      primaryAdult={family?.primaryAdultPersonaId ? {
-        id: family.primaryAdultPersonaId,
-        displayName: "Я",
-      } : null}
-      adultSelected={!!family?.primaryAdultPersonaId && selected.includes(family.primaryAdultPersonaId)}
-      onToggleAdult={family?.primaryAdultPersonaId ? () => {
-        const id = family.primaryAdultPersonaId!;
-        setSelection(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
-      } : undefined}
-      ageMode="manual"
-      autoAgeValues={selected.length ? applied.age : []}
-      availableAgeValues={selected.length ? facets?.ages ?? null : null}
-      personaPickAtLimit={selected.length >= MAX_ACTIVE_FAMILY_PERSONAS}
-      whoFreeMode={selected.length === 0}
-      onSelectEveryone={family ? () => setSelection([]) : undefined}
     />
   );
 
   if (inline) {
     return <fieldset>
-      <legend className="mb-3 text-[21px] font-semibold tracking-[-0.015em]">Для кого</legend>
+      <legend className="mb-3 text-[19px] font-semibold tracking-[-0.015em]">Возраст</legend>
       {panel}
     </fieldset>;
   }
@@ -135,8 +83,8 @@ export function DiscoveryWhoFilter({ inline = false, eventFacets = true, draftFi
         </ClearableQuickFilterChip>
         <SheetContent side="bottom" className="flex h-[92dvh] flex-col gap-0 rounded-t-3xl bg-white p-0">
           <div className="shrink-0 border-b bg-white px-5 py-4">
-            <SheetTitle>Для кого</SheetTitle>
-            <p className="mt-1 text-sm text-muted-foreground">Выберите участников или возраст детей</p>
+            <SheetTitle>Возраст</SheetTitle>
+            <p className="mt-1 text-sm text-muted-foreground">Выберите один или несколько</p>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {panel}

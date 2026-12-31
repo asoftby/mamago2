@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { PartyPopper } from "lucide-react";
+import { PartyPopper } from "@/components/icons/solar";
 import {
   Dialog,
   DialogContent,
@@ -94,7 +94,7 @@ export function ContentSuccessModal({
             <PartyPopper className="h-8 w-8 text-primary" strokeWidth={2} />
           </div>
           <div className="space-y-2">
-            <DialogTitle className="text-balance text-xl font-semibold">
+            <DialogTitle className="text-balance">
               {state.title}
             </DialogTitle>
             <DialogDescription className="text-pretty text-[15px] leading-relaxed">

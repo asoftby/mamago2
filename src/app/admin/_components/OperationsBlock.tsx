@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, AlertTriangle, AlertOctagon, HelpCircle, Info, type LucideIcon } from "lucide-react";
+import { CheckCircle2, AlertTriangle, AlertOctagon, HelpCircle, type LucideIcon } from "@/components/icons/solar";
 import type { NodeKey, NodeState } from "@/server/ops/types";
 import {
   sortSignals,
@@ -11,8 +11,6 @@ import {
   NODE_STATE_LABEL,
   NODE_STATE_STYLE,
   NODE_KEY_DISPLAY_LABEL,
-  DEV_EXPECTED_NODE_LABEL,
-  DEV_EXPECTED_NODE_STYLE,
   DEV_EXPECTED_SIGNAL_HEADING,
   DEV_EXPECTED_SIGNAL_BODY,
   type SortableSignal,
@@ -32,6 +30,8 @@ export interface DashboardSignal extends SortableSignal, Omit<DisplaySignal, "is
 
 export interface OperationsBlockProps {
   stale: boolean;
+  /** Снимка ещё не было ни разу: это не авария, а не запущенный мониторинг. */
+  neverCollected: boolean;
   nodes: { key: NodeKey; state: NodeState }[];
   staleSyntheticTitle: string | null;
   signals: DashboardSignal[];
@@ -43,15 +43,12 @@ export interface OperationsBlockProps {
 }
 
 /**
- * The full-width, visually dominant first block of the /admin dashboard —
- * unchanged Operations Center semantics (stale handling, synthetic stale
- * signal, NEW via attentionChangedAt, openedAt age, frozen signal
- * ordering, release correlation, acknowledge/snooze/ADMIN-only resolve).
- * Freshness display and the refresh control now live at the page shell
- * level, since a refresh now also refreshes the product blocks below.
+ * Incidents right under «Сделать сегодня». When all is well it is one line;
+ * acknowledge/snooze/ADMIN-only resolve and signal ordering are unchanged.
  */
 export function OperationsBlock({
   stale,
+  neverCollected,
   nodes,
   staleSyntheticTitle,
   signals,
@@ -64,51 +61,49 @@ export function OperationsBlock({
   const isEmpty = isHealthyEmpty(stale, sortedSignals.length, !!staleSyntheticTitle);
   const visibleSignalTypes = signals.map((s) => s.type);
 
-  return (
-    <section className="space-y-3">
-      <h2 className="t-section text-gray-900">Состояние системы</h2>
+  const broken = stale ? [] : nodes.filter(
+    (node) => node.state !== "OK" && !isIndexabilityDevExpected(node.key, node.state, isDev, visibleSignalTypes),
+  );
 
-      {/* Four-node status strip */}
-      {!stale && <div className="flex flex-wrap gap-2">
-        {nodes.map((node) => {
-          const devExpected = isIndexabilityDevExpected(node.key, node.state, isDev, visibleSignalTypes);
-          const style = devExpected ? DEV_EXPECTED_NODE_STYLE : NODE_STATE_STYLE[node.state];
-          const Icon = devExpected ? Info : NODE_ICON[node.state];
-          const label = devExpected ? DEV_EXPECTED_NODE_LABEL : NODE_STATE_LABEL[node.state];
+  return (
+    <section aria-label="Состояние системы" className="space-y-3">
+      {broken.length > 0 && <div className="flex flex-wrap gap-2">
+        {broken.map((node) => {
+          const style = NODE_STATE_STYLE[node.state];
+          const Icon = NODE_ICON[node.state];
           return (
-            <div
-              key={node.key}
-              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 ${style.bg} ${style.border}`}
-            >
-              <span className="text-[13px] font-semibold text-gray-800">{NODE_KEY_DISPLAY_LABEL[node.key]}</span>
-              <span className={`inline-flex items-center gap-1 text-[13px] ${style.text}`}>
+            <div key={node.key} className={`flex items-center gap-2 rounded-full border px-3 py-1.5 ${style.bg} ${style.border}`}>
+              <span className="text-sm font-semibold text-gray-800">{NODE_KEY_DISPLAY_LABEL[node.key]}</span>
+              <span className={`inline-flex items-center gap-1 text-sm ${style.text}`}>
                 <Icon className="w-4 h-4" aria-hidden="true" />
-                {label}
+                {NODE_STATE_LABEL[node.state]}
               </span>
             </div>
           );
         })}
       </div>}
 
-      {/* Active incidents */}
-      <div>
-        {staleSyntheticTitle && (
-          <div className="mb-3 rounded-lg border border-red-300 bg-red-50 p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-red-700">
-              <AlertOctagon className="w-4 h-4" aria-hidden="true" />
-              Критическая ошибка
-            </div>
-            <p className="mt-2 text-sm font-medium text-red-900">{staleSyntheticTitle}</p>
-            <p className="mt-1 text-sm text-red-700">Состояние узлов неизвестно, пока снимок не обновится.</p>
-          </div>
-        )}
-
-        {isEmpty ? (
-          <p className="flex items-center gap-2 text-sm text-green-800">
-            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            Всё работает
+      {neverCollected ? (
+        <p className="flex items-center gap-2 text-sm text-[#6F675F]">
+          <HelpCircle className="h-4 w-4" aria-hidden="true" />
+          Мониторинг не запущен: данных о системе нет.
+        </p>
+      ) : staleSyntheticTitle ? (
+        <div role="alert" className="rounded-2xl border border-red-300 bg-red-50 p-4">
+          <p className="flex items-center gap-2 text-sm font-semibold text-red-900">
+            <AlertOctagon className="h-4 w-4" aria-hidden="true" />
+            {staleSyntheticTitle}
           </p>
-        ) : (
+          <p className="mt-1 text-sm text-red-700">Состояние системы неизвестно, пока снимок не обновится.</p>
+        </div>
+      ) : isEmpty && broken.length === 0 ? (
+        <p className="flex items-center gap-2 text-sm text-green-800">
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          Система работает
+        </p>
+      ) : null}
+
+      {sortedSignals.length > 0 && (
           <div className="space-y-3">
             {sortedSignals.map((signal) => (
               <OperationsSignalCard
@@ -132,8 +127,7 @@ export function OperationsBlock({
               />
             ))}
           </div>
-        )}
-      </div>
+      )}
     </section>
   );
 }

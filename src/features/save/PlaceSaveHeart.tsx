@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Heart } from "lucide-react";
+import { Heart } from "@/components/icons/solar";
 import { PublicationSaveShare } from "@/components/shared/PublicationSaveShare";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";

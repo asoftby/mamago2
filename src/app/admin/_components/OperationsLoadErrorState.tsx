@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { AlertOctagon } from "lucide-react";
+import { AlertOctagon } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 
 export function OperationsLoadErrorState() {

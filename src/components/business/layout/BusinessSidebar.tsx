@@ -10,6 +10,7 @@ import {
   BUSINESS_BOOKINGS_HREF,
   BUSINESS_DASHBOARD_HREF,
   BUSINESS_DIRECT_HREF,
+  BUSINESS_PROFILE_HREFS,
   BUSINESS_REVIEWS_HREF,
   BUSINESS_TAB_HREFS,
   businessNavigation,
@@ -22,7 +23,7 @@ import type { BuildInfo } from "@/lib/system/buildInfo";
 interface BusinessSidebarProps {
   canBill?: boolean;
   onNavigate?: () => void;
-  /** Шторка «Ещё»: только то, чего нет в нижней панели. */
+  /** Шторка «Ещё»: только то, чего нет в нижней панели и в профиле. */
   variant?: "sidebar" | "sheet";
   buildInfo?: BuildInfo;
 }
@@ -60,7 +61,7 @@ export function BusinessSidebar({ canBill, onNavigate, variant = "sidebar", buil
         {sheet ? null : publicSite}
         {businessNavigation
           .flatMap((item) => {
-            if (sheet && item.type === "item" && BUSINESS_TAB_HREFS.includes(item.href)) return [];
+            if (sheet && item.type === "item" && (BUSINESS_TAB_HREFS.includes(item.href) || BUSINESS_PROFILE_HREFS.includes(item.href))) return [];
             if (item.type === "item" && item.href.includes("/billing")) {
               return canBill ? [item] : [];
             }

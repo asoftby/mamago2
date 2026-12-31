@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Layers } from "lucide-react";
+import { Layers } from "@/components/icons/solar";
 import { DemoSection } from "../_components/DemoSection";
 import { OfferPageView } from "@/components/offers";
 import { mockSummerCamp, mockRegularOffer } from "@/lib/offer/offerPageMock";

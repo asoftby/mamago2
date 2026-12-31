@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Cookie } from "lucide-react";
+import { Cookie } from "@/components/icons/solar";
 import { openCookiePreferences } from "@/lib/cookies/consent-manager";
 import { cn } from "@/lib/utils";
 

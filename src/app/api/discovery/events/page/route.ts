@@ -29,6 +29,8 @@ export async function GET(request: NextRequest) {
     userId: user?.id ?? null,
     searchParams: params,
     page: parseListingPage(params.get("page")),
+    // Афиша внутри статьи показывает по пять рядов.
+    pageSize: params.get("size") === "10" ? 10 : undefined,
     activeOccasionSlugs: new Set(activeOccasions.map(occasion => occasion.slug)),
     // Same scope as the SSR render and the count/facets APIs (#795).
     explicitTerritorySlug: params.get("explore") === "1" ? city.slug : null,

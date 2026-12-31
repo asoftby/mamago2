@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LucideIcon } from "lucide-react";
+import { LucideIcon } from "@/components/icons/solar";
 import { buildCurrentBrowserCompatibleDestination } from "@/lib/routing/clientNavigation";
 import { cn } from "@/lib/utils";
 

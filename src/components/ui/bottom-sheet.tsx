@@ -46,7 +46,7 @@ export function BottomSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className={cn("flex flex-col gap-0 rounded-t-3xl bg-white p-0 md:mx-auto md:max-w-md", className)}
+        className={cn("flex flex-col gap-0 rounded-t-3xl bg-white p-0 lg:mx-auto lg:max-w-md", className)}
         style={{ height }}
         showCloseButton={false}
         dismissible={dismissible}

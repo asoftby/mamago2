@@ -94,6 +94,8 @@ export interface OrganicRecoveryViewModel {
   onTrack: boolean | null;
   gateWeek: string;
   gateDate: string;
+  /** Срок цели уже прошёл: «идём по плану» больше не говорим. */
+  gatePassed: boolean;
   gateTargetClicks: number | null;
   targetSharePercent: number;
   weeksLeft: number | null;
@@ -155,6 +157,7 @@ export function deriveOrganicRecovery(kpis: Record<string, unknown>): OrganicRec
     onTrack: share !== null && targetShareNow !== null ? share >= targetShareNow : null,
     gateWeek,
     gateDate: SEO_BASELINE.targetDate,
+    gatePassed: new Date().toISOString().slice(0, 10) > SEO_BASELINE.targetDate,
     gateTargetClicks: gateBaseline !== null ? Math.round(gateBaseline * SEO_BASELINE.targetShare) : null,
     targetSharePercent: Math.round(SEO_BASELINE.targetShare * 100),
     weeksLeft: weeksLeftRaw !== null ? Math.max(0, weeksLeftRaw) : null,

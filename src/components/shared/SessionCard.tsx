@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Heart } from "lucide-react";
+import { Heart } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 export interface SessionCardProps {

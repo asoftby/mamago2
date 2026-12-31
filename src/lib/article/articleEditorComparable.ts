@@ -36,7 +36,6 @@ export function buildEditorComparable(input: {
   categoryId: string | null;
   occasionId?: string | null;
   seasonReviewRequested?: boolean;
-  evergreenConfirmed?: boolean;
   additionalCategoryIds?: string[];
   additionalGeographyTargets?: ArticleEditorSnapshot["additionalGeographyTargets"];
   tagIds: string[];
@@ -68,7 +67,6 @@ export function buildEditorComparable(input: {
     categoryId: input.categoryId ?? "",
     occasionId: input.occasionId ?? "",
     seasonReviewRequested: input.seasonReviewRequested ?? false,
-    evergreenConfirmed: input.evergreenConfirmed ?? false,
     additionalCategoryIds: input.additionalCategoryIds ?? [],
     additionalGeographyTargets: input.additionalGeographyTargets ?? [],
     tagIds: input.tagIds,
@@ -103,7 +101,6 @@ export function buildSavedComparable(snap: ArticleEditorSnapshot): string {
     categoryId: snap.categoryId,
     occasionId: snap.occasionId,
     seasonReviewRequested: false,
-    evergreenConfirmed: snap.evergreenConfirmed,
     additionalCategoryIds: snap.additionalCategoryIds,
     additionalGeographyTargets: snap.additionalGeographyTargets,
     tagIds: snap.tagIds,

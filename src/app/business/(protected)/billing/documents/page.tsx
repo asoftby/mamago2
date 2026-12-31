@@ -49,7 +49,7 @@ export default async function BillingDocumentsPage() {
         </nav>
       )}
       {requests.length === 0 ? (
-        <p className="py-10 text-center text-[15px] text-[#8a8179]">Здесь будут храниться ваши счета.</p>
+        <p className="py-10 text-center text-sm text-[#8a8179]">Здесь будут храниться ваши счета.</p>
       ) : (
         <nav aria-label="Счета" className="mt-2">
           {requests.map((item) => {

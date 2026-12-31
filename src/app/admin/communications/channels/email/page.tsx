@@ -23,7 +23,7 @@ export default async function AdminChannelsEmailPage() {
     <>
       <EmailTemplatesPageClient />
       {user?.role === "ADMIN" && TRANSACTIONAL_SCENARIOS.map((scenario) => <WelcomeBindingPanel key={scenario} scenario={scenario} />)}
-      <section className="mx-auto w-full max-w-7xl px-4 pb-8" aria-labelledby="email-scenarios-heading">
+      <section className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6" aria-labelledby="email-scenarios-heading">
         <h2 id="email-scenarios-heading" className="t-section">Реестр email-сценариев</h2>
         <p className="mb-4 mt-2 text-sm text-muted-foreground">
           Источник — код отправки и реестр уведомлений. Каналы по умолчанию не доказывают фактическую доставку.

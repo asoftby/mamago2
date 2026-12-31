@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Circle, Loader2 } from "lucide-react";
+import { CheckCircle2, Circle, Loader2 } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { applyImportEventRecord } from "../../../actions";
 import { DeleteImportedRecordButton } from "./ReviewDetailActions";

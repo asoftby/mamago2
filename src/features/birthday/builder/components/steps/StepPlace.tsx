@@ -16,7 +16,7 @@ import {
 } from "../../lib/offerPersonalRecommendation";
 import { OfferRecommendationBlock } from "../../../components/OfferRecommendationBlock";
 import { formatConcreteOfferPrice } from "../../../lib/formatOfferPrice";
-import { Star } from "lucide-react";
+import { Star } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 

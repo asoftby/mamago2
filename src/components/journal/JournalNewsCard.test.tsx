@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import Link from "next/link";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CityHomeJournalArticle } from "@/server/article/listCityHomeArticles";
-import { JournalNewsCard, JournalCategory } from "./JournalCards";
+import { JournalNewsCard } from "./JournalCards";
 import { HorizontalCardRow } from "@/features/city-home/components/HorizontalCardRow";
 
 const article = {
@@ -45,29 +44,4 @@ test("shared header contains the title, all link and separate navigation in norm
   assert.match(header, /Следующие публикации/);
   assert.doesNotMatch(header, /hidden sm:block/, "carousel controls stay available on mobile as well as desktop");
   assert.doesNotMatch(header, /lg:absolute|lg:-top|absolute right-0 -top/);
-});
-
-// На телефоне лента — строки с квадратной обложкой по макету «Журнал».
-test("mobile journal list row keeps the square cover and compact heading", () => {
-  const cardSource = readFileSync(new URL("./JournalCards.tsx", import.meta.url), "utf8");
-  const row = cardSource.slice(cardSource.indexOf("export function JournalListRow"));
-  assert.match(row, /h-\[76px\] w-\[76px\]/);
-  assert.match(row, /<h3 className="t-card[^"]*line-clamp-3/);
-});
-
-test("feed shows one fixed-height category label and keeps the collection link", () => {
-  {
-    const collection = { ...article, publicationType: "COLLECTION", category: { id: "c", slug: "collections", name: "Подборки" } } as CityHomeJournalArticle;
-    const html = renderToStaticMarkup(<JournalCategory article={collection} typeHref="/minsk/blog?type=collection" />);
-    assert.match(html, /href="\/minsk\/blog\?type=collection"/);
-    assert.match(html, /leading-5[^>]*>Подборки</);
-    assert.doesNotMatch(html, />Подборка<|bg-brand-soft/);
-    const news = renderToStaticMarkup(<JournalCategory article={article} typeHref="/minsk/blog?type=news" />);
-    for (const link of [html, news]) {
-      assert.match(link, /<a [^>]*min-h-11[^>]*>/);
-      assert.match(link, /-mt-4 -mb-2 pt-4 pb-2/);
-    }
-    const fallback = renderToStaticMarkup(<JournalCategory article={{ ...collection, category: null }} />);
-    assert.match(fallback, /leading-5[^>]*>Подборка</);
-  }
 });

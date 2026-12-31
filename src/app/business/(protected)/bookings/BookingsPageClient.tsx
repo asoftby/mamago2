@@ -17,6 +17,7 @@ import { BookingStatus } from "@prisma/client";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, PhoneIcon } from "@/components/icons/solar";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { DESKTOP_MEDIA } from "@/components/ui/overlay-layout";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { useNotificationStore } from "@/features/notifications/store";
@@ -328,7 +329,7 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
           <h2 className="t-section min-w-0 flex-1 capitalize text-[#141210]">{monthTitle}</h2>
           {key !== toDateKey(today) ? (
             <button type="button" onClick={() => setSelected(today)}
-              className="h-11 rounded-full px-3 text-[15px] font-semibold text-[#0369A1] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]">
+              className="h-11 rounded-full px-3 text-sm font-semibold text-[#0369A1] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]">
               Сегодня
             </button>
           ) : null}
@@ -340,7 +341,7 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-7 text-center text-[12px] text-[#6F675F]" aria-hidden>
+        <div className="mt-3 grid grid-cols-7 text-center text-xs text-[#6F675F]" aria-hidden>
           {WEEKDAYS.map((day) => <span key={day}>{day}</span>)}
         </div>
         <div className="mt-1 grid grid-cols-7 gap-y-1" role="group" aria-label="Выбор дня месяца">
@@ -354,13 +355,13 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
                 aria-label={`${date.getDate()}${info ? `, участников: ${info.people}` : ""}${info?.waiting ? ", есть новые" : ""}`}
                 className="flex h-12 flex-col items-center rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]">
                 <span className={cn(
-                  "flex h-8 w-8 items-center justify-center rounded-full text-[15px] font-semibold",
+                  "flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold",
                   active ? "bg-[#0369A1] text-white" : dateKey === toDateKey(today) ? "text-[#0369A1]" : "text-[#141210]",
                 )}>
                   {date.getDate()}
                 </span>
                 {info ? (
-                  <span className={cn("text-[11px] font-semibold leading-none", info.waiting ? "text-[#C2410C]" : "text-[#6F675F]")}>
+                  <span className={cn("text-xs font-semibold leading-none", info.waiting ? "text-[#C2410C]" : "text-[#6F675F]")}>
                     {info.people || "•"}
                   </span>
                 ) : null}
@@ -376,10 +377,10 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
           const count = value === "day" ? 0 : (items ?? []).filter((item) => matchesCalendarFilter(item, value)).length;
           return (
             <button key={value} type="button" aria-pressed={active} onClick={() => show({ status: value })}
-              className={cn("inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]",
+              className={cn("inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]",
                 active ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#141210]")}>
               {label}
-              {count ? <span className="text-[13px] opacity-60">{count}</span> : null}
+              {count ? <span className="text-sm opacity-60">{count}</span> : null}
             </button>
           );
         })}
@@ -388,7 +389,7 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
       {filter !== "day" ? (
         <section aria-label="Заявки за все даты">
           <Select value={sort} onValueChange={(value) => show({ sort: value })}>
-            <SelectTrigger aria-label="Порядок" className="min-h-11 w-full rounded-full border-0 bg-[#F6F1E9] px-4 text-[15px] font-semibold text-[#141210] sm:w-auto sm:min-w-[160px]"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Порядок" className="min-h-11 w-full rounded-full border-0 bg-[#F6F1E9] px-4 text-sm font-semibold text-[#141210] sm:w-auto sm:min-w-[160px]"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="newest">Сначала новые</SelectItem>
               <SelectItem value="oldest">Сначала старые</SelectItem>
@@ -397,7 +398,7 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
           {items === null ? (
             <div className="mt-3 h-16 animate-pulse rounded-2xl bg-[#F6F1E9]" aria-hidden />
           ) : listed.length === 0 ? (
-            <p className="py-8 text-center text-[15px] text-[#6F675F]">Таких заявок нет</p>
+            <p className="py-8 text-center text-sm text-[#6F675F]">Таких заявок нет</p>
           ) : (
             <ul className="divide-y divide-[#ECE6DD]">
               {listed.map((item) => {
@@ -419,7 +420,7 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
               })}
             </ul>
           )}
-          {items && items.length >= LIST_LIMIT ? <p className="text-center text-[13px] text-[#6F675F]">Заявок много: показана часть, до {LIST_LIMIT}.</p> : null}
+          {items && items.length >= LIST_LIMIT ? <p className="text-center text-sm text-[#6F675F]">Заявок много: показана часть, до {LIST_LIMIT}.</p> : null}
         </section>
       ) : (
       <section aria-label="Записи выбранного дня" className="border-t border-[#ECE6DD] pt-4">
@@ -427,7 +428,7 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
         {items === null ? (
           <div className="mt-3 h-16 animate-pulse rounded-2xl bg-[#F6F1E9]" aria-hidden />
         ) : daySlots.length + dayBookings.length === 0 ? (
-          <p className="py-8 text-center text-[15px] text-[#6F675F]">Записей нет</p>
+          <p className="py-8 text-center text-sm text-[#6F675F]">Записей нет</p>
         ) : (
           <ul className="divide-y divide-[#ECE6DD]">
             {daySlots.map((slot) => (
@@ -545,7 +546,7 @@ export function BookingDetailsDrawer({
     return () => controller.abort();
   }, [open, booking?.id, booking?.status, booking?.publicationType, booking?.hasCustomerAccount]);
   const [chat, setChat] = useState<{ bookingId: string; open: boolean }>({ bookingId: "", open: false });
-  const isDesktop = useMediaQuery("(min-width: 768px)");
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA);
 
   if (!booking) return null;
   const canChat =
@@ -632,13 +633,13 @@ export function BookingDetailsDrawer({
           <div className="flex items-start justify-between gap-3 px-1">
             <div className="min-w-0">
               <p className={cn(
-                "text-[17px] font-semibold",
+                "text-base font-semibold",
                 isNew ? "text-[#C2410C]" : isConfirmed ? "text-[#1E7A46]"
                   : booking.status === BookingStatus.REJECTED || booking.status === BookingStatus.CANCELLED ? "text-[#9B1C31]" : "text-[#6F675F]",
               )}>
                 {needsTime ? "Нужно выбрать время" : STATUS_LABEL[booking.status]}
               </p>
-              <p className="mt-0.5 text-[13px] text-[#6F675F]">
+              <p className="mt-0.5 text-sm text-[#6F675F]">
                 № {booking.requestNumber} · {formatReceivedLabel(booking.createdAt).replace("Заявка получена", "получена")}
               </p>
             </div>
@@ -652,12 +653,12 @@ export function BookingDetailsDrawer({
 
           <section className="mt-4 rounded-[24px] bg-white px-5 py-4">
             <h3 className="t-card text-[#141210]">{booking.display.title}</h3>
-            <p className="mt-0.5 text-[13px] text-[#6F675F]">{booking.display.typeLabel}</p>
+            <p className="mt-0.5 text-sm text-[#6F675F]">{booking.display.typeLabel}</p>
             <dl className="mt-3 divide-y divide-[#ECE6DD]">
               {orderRows.map((row) => (
                 <div key={row.label} className="flex items-baseline justify-between gap-4 py-3 last:pb-0">
-                  <dt className="shrink-0 text-[15px] text-[#6F675F]">{row.label}</dt>
-                  <dd className="min-w-0 text-right text-[15px] font-semibold text-[#141210]">{row.value}</dd>
+                  <dt className="shrink-0 text-sm text-[#6F675F]">{row.label}</dt>
+                  <dd className="min-w-0 text-right text-sm font-semibold text-[#141210]">{row.value}</dd>
                 </div>
               ))}
             </dl>
@@ -666,8 +667,8 @@ export function BookingDetailsDrawer({
           <section className="mt-3 rounded-[24px] bg-white px-5 py-4">
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[17px] font-semibold text-[#141210]">{booking.customerName}</div>
-                <div className="mt-0.5 text-[15px] text-[#6F675F]">
+                <div className="truncate text-base font-semibold text-[#141210]">{booking.customerName}</div>
+                <div className="mt-0.5 text-sm text-[#6F675F]">
                   {booking.customerPhone || "Контакт скрыт"}{booking.source === "MANUAL" ? " · добавлено вручную" : ""}
                 </div>
               </div>
@@ -682,21 +683,21 @@ export function BookingDetailsDrawer({
               ) : null}
             </div>
             {booking.customerComment ? (
-              <p className="mt-3 whitespace-pre-wrap border-t border-[#ECE6DD] pt-3 text-[15px] leading-6 text-[#3A342E]">{booking.customerComment}</p>
+              <p className="mt-3 whitespace-pre-wrap border-t border-[#ECE6DD] pt-3 text-sm leading-6 text-[#3A342E]">{booking.customerComment}</p>
             ) : null}
           </section>
 
           {(booking.status === BookingStatus.REJECTED || booking.status === BookingStatus.CANCELLED) && booking.rejectionReason ? (
             <section className="mt-3 rounded-[24px] bg-white px-5 py-4">
-              <p className="text-[13px] text-[#6F675F]">Причина отказа</p>
-              <p className="mt-1 whitespace-pre-wrap text-[15px] text-[#141210]">{booking.rejectionReason}</p>
+              <p className="text-sm text-[#6F675F]">Причина отказа</p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-[#141210]">{booking.rejectionReason}</p>
             </section>
           ) : null}
         </div>
 
         <div className="shrink-0 px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-2 empty:hidden sm:px-6">
           {isNew ? (
-            <p role="status" className={cn("mb-3 text-center text-[13px]", decision && !decision.canConfirm || decisionError ? "text-[#9B1C31]" : "text-[#6F675F]")}>
+            <p role="status" className={cn("mb-3 text-center text-sm", decision && !decision.canConfirm || decisionError ? "text-[#9B1C31]" : "text-[#6F675F]")}>
               {seatsLine}
               {decision?.resourceLimits?.map((resource) => (
                 <span key={resource.id} className="mt-1 block">
@@ -738,11 +739,11 @@ export function BookingDetailsDrawer({
                 onChange={(e) => setRejectionComment(e.target.value)} />
               <div className="flex gap-2">
                 <button type="button" disabled={updating !== null}
-                  className="h-12 flex-1 rounded-full bg-[#F6F1E9] px-4 text-[15px] font-semibold text-[#141210]"
+                  className="h-12 flex-1 rounded-full bg-[#F6F1E9] px-4 text-sm font-semibold text-[#141210]"
                   onClick={() => setRejectOpen(false)}>Назад</button>
                 <button type="button"
                   disabled={updating !== null || !rejectionReason || (rejectionReason === "Другая причина" && !rejectionComment.trim())}
-                  className="h-12 flex-1 rounded-full bg-[#9B1C31] px-4 text-[15px] font-semibold text-white disabled:opacity-50"
+                  className="h-12 flex-1 rounded-full bg-[#9B1C31] px-4 text-sm font-semibold text-white disabled:opacity-50"
                   onClick={() => void handleAction(isConfirmed ? BookingStatus.CANCELLED : BookingStatus.REJECTED)}>
                   {updating ? "Сохраняем…" : isConfirmed ? "Отменить запись" : "Отклонить заявку"}
                 </button>
@@ -773,7 +774,7 @@ export function BookingDetailsDrawer({
               type="button"
               onClick={() => setRejectOpen(true)}
               disabled={updating !== null}
-              className="inline-flex h-12 w-full items-center justify-center rounded-full px-6 text-[15px] font-semibold text-[#9B1C31] disabled:cursor-wait disabled:opacity-70"
+              className="inline-flex h-12 w-full items-center justify-center rounded-full px-6 text-sm font-semibold text-[#9B1C31] disabled:cursor-wait disabled:opacity-70"
             >
               {updating ? "Сохраняем..." : "Отменить запись"}
             </button>

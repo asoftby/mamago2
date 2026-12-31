@@ -1,5 +1,6 @@
 "use client";
 
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -15,6 +16,7 @@ import {
   hasContacts,
   removeComment,
   updateComment,
+  questionExample,
   type Comment,
   type CommentStatus,
 } from "./model";
@@ -190,7 +192,7 @@ export function DiscussionsSection({
     <section id={id} className={cn("w-full scroll-mt-24 text-[#141210]", embedded ? "mt-9" : "mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-7")}>
       <div className={embedded ? undefined : "lg:grid lg:grid-cols-[260px_minmax(0,720px)] lg:gap-x-12"}>
         <div className="flex flex-col gap-1 pb-2">
-          <h2 className="text-[21px] font-semibold tracking-[-0.015em]">Обсуждения</h2>
+          <h2 className={BLOCK_HEADING}>Обсуждения</h2>
           <p className="text-[15px] text-[#6F675F]">Вопросы и советы родителей</p>
         </div>
         {topics.length === 0 ? (
@@ -230,6 +232,7 @@ export function DiscussionsSection({
         place={byLink ? place : null}
         guest={guest}
         banned={banned}
+        example={questionExample(subject, `${place.name} ${place.caption ?? ""}`)}
         onBack={() => show(screens.slice(0, -1))}
         onClose={() => show([])}
         onGo={go}
@@ -259,7 +262,7 @@ export function DiscussionsSection({
       <Dialog open={askLogin} onOpenChange={setAskLogin}>
         <DialogContent showCloseButton={false} className="gap-3 rounded-3xl p-5 text-[#141210] sm:max-w-md">
           <div className="flex items-center justify-between gap-3">
-            <DialogTitle className="text-lg font-semibold">Войдите, чтобы ответить</DialogTitle>
+            <DialogTitle>Войдите, чтобы ответить</DialogTitle>
             <ModalCloseButton size="touch" onClick={() => setAskLogin(false)} />
           </div>
           <p className="text-base leading-normal text-[#3A332B]">

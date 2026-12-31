@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, CreditCard, Mail, User, Edit2 } from "lucide-react";
+import { Building2, CreditCard, Mail, User, Edit2 } from "@/components/icons/solar";
 import type { BillingProfile } from "@/types/billing";
 import { getCompletenessLabel, getCompletenessColor } from "@/types/billing";
 

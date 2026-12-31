@@ -1,22 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import styles from "@/components/direct/direct.module.css";
-import { postSupport, SupportConversation, supportDay, useSupportThreads } from "./SupportConversation";
+import { ArrowLeft } from "@/components/icons/solar";
+import { INVOICE_SUBJECT } from "@/lib/billing/invoice";
+import { postSupport, SupportConversation, useSupportThreads } from "./SupportConversation";
+import { SupportThreadList, supportStatus, useSupportFilter } from "./SupportThreadList";
 
 /**
- * Поддержка в кабинете — один чат с командой mamaGo, без «тем» и форм.
- * Под капотом те же обращения: пишем в открытое, а если его нет — создаём новое.
+ * Поддержка в кабинете: пока переписка одна — сразу чат, без «тем» и форм;
+ * когда обращений несколько — сначала список.
  */
 export function BusinessSupportChat({ businessId, initialThreadId }: { businessId: string; initialThreadId?: string }) {
-  const { threads, error, load } = useSupportThreads(businessId);
+  const { threads, nextCursor, error, load } = useSupportThreads(businessId);
   const [chosen, setChosen] = useState<string | null>(initialThreadId ?? null);
+  const { control, match } = useSupportFilter("bg-[#0369A1]");
 
-  // По умолчанию — незакрытая переписка, иначе самая свежая.
-  const fallback = threads?.find((t) => t.status !== "CLOSED") ?? threads?.[0];
-  const currentId = chosen ?? fallback?.id ?? null;
+  const several = (threads?.length ?? 0) > 1;
+  const currentId = chosen === "new" ? null : chosen ?? (several ? null : threads?.[0]?.id ?? null);
   const current = threads?.find((t) => t.id === currentId);
-  const others = threads?.filter((t) => t.id !== currentId) ?? [];
 
   async function send(body: string, requestKey: string) {
     const open = current && current.status !== "CLOSED" ? current.id : null;
@@ -30,36 +33,53 @@ export function BusinessSupportChat({ businessId, initialThreadId }: { businessI
     return id;
   }
 
+  if (several && !chosen) {
+    // «Написать» продолжает открытый разговор; счета — отдельные обращения.
+    const talk = threads!.find((t) => t.status !== "CLOSED" && !t.subject.startsWith(INVOICE_SUBJECT));
+    return (
+      <div className="space-y-3 pb-20 lg:pb-4">
+        <div className="flex items-center justify-between gap-3">
+          <BusinessSectionHeader title="Поддержка" />
+          {control}
+        </div>
+        {error ? <p role="alert" className="text-sm text-[#9B1C31]">{error}</p> : null}
+        <SupportThreadList threads={threads!} match={match} viewer="BUSINESS" onSelect={setChosen} onMore={nextCursor ? () => void load(nextCursor) : undefined} />
+        {/* Над нижним меню (73px); на компьютере — под списком. */}
+        <div className="fixed inset-x-0 bottom-[calc(73px+max(0.5rem,env(safe-area-inset-bottom)))] z-30 px-4 lg:static lg:px-0">
+          <button type="button" onClick={() => setChosen(talk?.id ?? "new")} className="mx-auto block h-12 w-full max-w-2xl rounded-full bg-[#0369A1] text-base font-semibold text-white">
+            Написать в поддержку
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
+    <div className="space-y-3">
+    <BusinessSectionHeader title="Поддержка" />
     <div className={`${styles.page} ${styles.toneBusiness}`}>
       <div className={`${styles.threadWrap} ${styles.threadWrapPersonal}`}>
-        {others.length ? (
-          <details className="border-b border-[#EFE9DF]">
-            <summary className="flex min-h-11 cursor-pointer items-center text-[14px] font-semibold text-[#0369A1]">Другие обращения: {others.length}</summary>
-            <ul className="pb-2">
-              {others.map((t) => (
-                <li key={t.id}>
-                  <button type="button" onClick={(e) => { setChosen(t.id); e.currentTarget.closest("details")?.removeAttribute("open"); }}
-                    className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-[15px] text-[#141210]">
-                    <span className="min-w-0 truncate">{t.subject}</span>
-                    <span className="shrink-0 text-[13px] text-[#8a8179]">{supportDay(t.lastMessageAt)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </details>
+        {several ? (
+          <div className="border-b border-[#EFE9DF] pb-2">
+            <button type="button" onClick={() => setChosen(null)} className="flex min-h-11 items-center gap-2 text-sm font-semibold text-[#0369A1]">
+              <ArrowLeft aria-hidden className="h-4 w-4" />
+              Все обращения
+            </button>
+            {current ? <p className="break-words text-sm text-[#141210]">{current.subject} · <span className="text-[#6F675F]">{supportStatus(current.status, "BUSINESS")}</span></p> : null}
+          </div>
         ) : null}
 
         {threads && !currentId ? (
-          <p className="py-10 text-center text-[15px] text-[#8a8179]">Напишите нам — команда mamaGo ответит здесь.</p>
+          <p className="py-10 text-center text-sm text-[#8a8179]">Напишите нам — команда mamaGo ответит здесь.</p>
         ) : null}
-        {error ? <p role="alert" className="mt-3 text-[14px] text-[#9B1C31]">{error}</p> : null}
+        {error ? <p role="alert" className="mt-3 text-sm text-[#9B1C31]">{error}</p> : null}
         {current?.status === "CLOSED" ? (
-          <p className="mt-4 text-center text-[13px] text-[#8a8179]">Вопрос закрыт. Новое сообщение откроет новое обращение.</p>
+          <p className="mt-4 text-center text-sm text-[#8a8179]">Вопрос закрыт. Новое сообщение откроет новое обращение.</p>
         ) : null}
 
         <SupportConversation key={currentId ?? "new"} threadId={currentId} viewer="BUSINESS" canSend={Boolean(threads)} placeholder="Написать в поддержку..." onSend={send} />
       </div>
+    </div>
     </div>
   );
 }

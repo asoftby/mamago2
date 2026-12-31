@@ -1,6 +1,6 @@
 "use client";
 
-import { Globe, Heart, Instagram, Phone, Share2 } from "lucide-react";
+import { Globe, Heart, Instagram, Phone, Share2 } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { motion } from "framer-motion";
 import { useState } from "react";

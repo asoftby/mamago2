@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Heart } from "lucide-react";
+import { Heart } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { useSaveEventOnboarding } from "@/hooks/useSaveEventOnboarding";
 import { SaveEventOnboarding } from "@/components/onboarding/SaveEventOnboarding";

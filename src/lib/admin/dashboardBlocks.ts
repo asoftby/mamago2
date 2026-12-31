@@ -47,9 +47,9 @@ export interface AdminDashboardBlockDefinition {
  */
 export const ADMIN_DASHBOARD_BLOCKS: readonly AdminDashboardBlockDefinition[] = [
   { id: "operations", enabled: true, order: 5, size: "wide", title: "Operations" },
-  { id: "organic", enabled: true, order: 10, size: "wide", title: "Восстановление органики", href: adminPath("/seo") },
+  { id: "organic", enabled: true, order: 10, size: "wide", title: "Восстановление органики" },
   { id: "growthKpis", enabled: true, order: 20, size: "wide", title: "Рост продукта", href: adminPath("/performance") },
-  { id: "valuePath", enabled: true, order: 30, size: "medium", title: "Путь к ценности · 30 дней", href: adminPath("/analytics") },
+  { id: "valuePath", enabled: true, order: 30, size: "medium", title: "Путь к ценности · 30 дней" },
   { id: "supply", enabled: true, order: 40, size: "medium", title: "Предложение и партнёры" },
   { id: "dataQuality", enabled: true, order: 90, size: "medium", title: "Качество данных" },
   { id: "traffic", enabled: false, order: 900, size: "medium", title: "Посещаемость" },

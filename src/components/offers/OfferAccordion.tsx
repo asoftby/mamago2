@@ -1,33 +1,13 @@
 "use client";
 
+import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import { EventBlock } from "@/components/event-page/EventBlock";
 import { isRichTextMeaningful } from "@/lib/richtext/utils";
 import { useState } from "react";
 import type { OfferPageData } from "@/lib/offer/offerPageTypes";
 import { RichContentRenderer } from "@/components/content/RichContentRenderer";
+import { DaySchedule } from "./DaySchedule";
 import { cn } from "@/lib/utils";
-
-/* ─── Mock fallbacks ─────────────────────────────────────────────────────── */
-
-const MOCK_DAY_SCHEDULE: NonNullable<OfferPageData["daySchedule"]> = [
-  { time: "08:00", title: "Подъём · зарядка", sub: "На свежем воздухе" },
-  { time: "09:00", title: "Завтрак", sub: "5-разовое питание, учитываем аллергии" },
-  { time: "10:00", title: "Основное занятие", sub: "Программа по расписанию", accent: true },
-  { time: "12:30", title: "Спорт · игры", sub: "Подвижные активности на улице" },
-  { time: "13:30", title: "Обед · тихий час", sub: "60 минут отдыха" },
-  { time: "16:00", title: "Мастер-классы", sub: "По выбору участника", accent: true },
-  { time: "19:00", title: "Ужин · свободное время", sub: "" },
-  { time: "22:00", title: "Отбой" },
-];
-
-const MOCK_HOUSING: Array<[string, string]> = [
-  ["База", "База отдыха"],
-  ["Комнаты", "Комнаты по 4–6 человек с удобствами"],
-  ["Питание", "5-разовое, учитываем аллергии"],
-  ["Безопасность", "Огороженная территория, охрана 24/7"],
-  ["Медицина", "Медпункт на территории, врач круглосуточно"],
-  ["Трансфер", "Трансфер из города включён в стоимость"],
-];
 
 /* ─── Helpers ─────────────────────────────────────────────────────────────── */
 
@@ -101,16 +81,7 @@ function AccordionRow({
           >
             {kicker}
           </span>
-          <span
-            style={{
-              fontFamily: "var(--font-sans)",
-              fontSize: 30,
-              lineHeight: 1,
-              letterSpacing: "-.015em",
-              color: "#141210",
-              fontWeight: 400,
-            }}
-          >
+          <span className={BLOCK_HEADING}>
             {title}
           </span>
         </span>
@@ -183,74 +154,6 @@ function DescriptionContent({ about, description }: { about?: string[]; descript
   return null;
 }
 
-function DayScheduleContent({ items }: { items: NonNullable<OfferPageData["daySchedule"]> }) {
-  return (
-    <div style={{ position: "relative", paddingLeft: 6, maxWidth: 580 }}>
-      <span style={{
-        position: "absolute",
-        left: 54,
-        top: 6,
-        bottom: 6,
-        width: 1,
-        background: "rgba(20,18,16,0.10)",
-      }} />
-      <div style={{ display: "flex", flexDirection: "column" }}>
-        {items.map((item, i) => (
-          <div
-            key={i}
-            style={{
-              display: "grid",
-              gridTemplateColumns: "60px 1fr",
-              gap: 18,
-              padding: "10px 0",
-              borderBottom: i < items.length - 1 ? "1px dashed rgba(20,18,16,0.10)" : "none",
-            }}
-          >
-            <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-              {item.time && (
-                <span style={{
-                  fontFamily: "var(--font-mono, monospace)",
-                  fontSize: 13,
-                  fontWeight: 500,
-                  letterSpacing: ".02em",
-                  color: item.accent ? "#C24E22" : "#141210",
-                  width: 48,
-                  textAlign: "left",
-                }}>
-                  {item.time}
-                </span>
-              )}
-              <span style={{
-                position: "absolute",
-                left: 48,
-                top: "50%",
-                transform: "translate(50%, -50%)",
-                width: item.accent ? 10 : 7,
-                height: item.accent ? 10 : 7,
-                borderRadius: 99,
-                background: item.accent ? "#E86A3A" : "#141210",
-                border: "2px solid #FAF7F1",
-                boxShadow: item.accent ? "0 0 0 3px rgba(232,106,58,0.18)" : "none",
-                zIndex: 1,
-              }} />
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingLeft: 10 }}>
-              <span style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-.005em", color: "#141210" }}>
-                {item.title}
-              </span>
-              {item.sub && (
-                <span style={{ fontSize: 13, color: "rgba(20,18,16,0.55)", lineHeight: 1.4 }}>
-                  {item.sub}
-                </span>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function HousingContent({ entries }: { entries: Array<[string, string]> }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px 24px", maxWidth: 580 }}>
@@ -292,20 +195,10 @@ export function OfferAccordion({ data }: OfferAccordionProps) {
 
   const hasDescription = Boolean(data.about?.length || data.description);
 
-  const dayScheduleItems = data.daySchedule?.length
-    ? data.daySchedule
-    : MOCK_DAY_SCHEDULE;
-
-  // Build housing entries: use real data filtered of garbage, or fall back to mock
-  const realHousingEntries = data.accommodation
-    ? Object.entries(data.accommodation)
-        .map(([k, v]): [string, string] => [
-          HOUSING_LABEL_MAP[k] ?? k,
-          String(v ?? "").trim(),
-        ])
-        .filter(([, v]) => !isEmptyValue(v))
-    : [];
-  const housingEntries = realHousingEntries.length > 0 ? realHousingEntries : MOCK_HOUSING;
+  const dayScheduleItems = data.daySchedule ?? [];
+  const housingEntries = Object.entries(data.accommodation ?? {})
+    .map(([k, v]): [string, string] => [HOUSING_LABEL_MAP[k] ?? k, String(v ?? "").trim()])
+    .filter(([, v]) => !isEmptyValue(v));
 
   if (!hasDescription && dayScheduleItems.length === 0 && housingEntries.length === 0) return null;
 
@@ -324,23 +217,27 @@ export function OfferAccordion({ data }: OfferAccordionProps) {
         </AccordionRow>
       )}
 
-      <AccordionRow
-        kicker={String(kickerIndex++).padStart(2, "0")}
-        title={<><span style={{ fontFamily: "var(--font-sans)" }}>Расписание </span>дня</>}
-        isOpen={openItems.has("schedule")}
-        onToggle={() => toggle("schedule")}
-      >
-        <DayScheduleContent items={dayScheduleItems} />
-      </AccordionRow>
+      {dayScheduleItems.length > 0 && (
+        <AccordionRow
+          kicker={String(kickerIndex++).padStart(2, "0")}
+          title={<><span style={{ fontFamily: "var(--font-sans)" }}>Расписание </span>дня</>}
+          isOpen={openItems.has("schedule")}
+          onToggle={() => toggle("schedule")}
+        >
+          <DaySchedule items={dayScheduleItems} />
+        </AccordionRow>
+      )}
 
-      <AccordionRow
-        kicker={String(kickerIndex++).padStart(2, "0")}
-        title="Проживание"
-        isOpen={openItems.has("housing")}
-        onToggle={() => toggle("housing")}
-      >
-        <HousingContent entries={housingEntries} />
-      </AccordionRow>
+      {housingEntries.length > 0 && (
+        <AccordionRow
+          kicker={String(kickerIndex++).padStart(2, "0")}
+          title="Проживание"
+          isOpen={openItems.has("housing")}
+          onToggle={() => toggle("housing")}
+        >
+          <HousingContent entries={housingEntries} />
+        </AccordionRow>
+      )}
 
       <div style={{ borderTop: "1px solid rgba(20,18,16,0.10)" }} />
     </div>
@@ -357,7 +254,7 @@ export function OfferUniqueSections({ data }: OfferAccordionProps) {
     <>
       {daySchedule.length > 0 && (
         <EventBlock title="Расписание дня">
-          <DayScheduleContent items={daySchedule} />
+          <DaySchedule items={daySchedule} />
         </EventBlock>
       )}
       {housing.length > 0 && (

@@ -22,7 +22,7 @@ import {
   Lock,
   Link2,
   Wallet,
-} from "lucide-react";
+} from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { useWizardDraft } from "@/hooks/useWizardDraft";
 import { useUnsavedChangesNavigationGuard } from "@/hooks/use-unsaved-changes-navigation-guard";

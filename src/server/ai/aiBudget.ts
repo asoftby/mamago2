@@ -9,7 +9,7 @@ import {
   type BusinessPermission,
 } from "@/server/permissions/business-permissions";
 
-export type PaidAiEndpoint = "rewrite" | "detect-category" | "enrich-event" | "suggest-season";
+export type PaidAiEndpoint = "rewrite" | "detect-category" | "enrich-event";
 
 export const AI_BUDGET_POLICY = {
   requestWindowMs: 60_000,
@@ -22,7 +22,6 @@ export const AI_BUDGET_POLICY = {
     rewrite: 10_000,
     "detect-category": 4_000,
     "enrich-event": 8_000,
-    "suggest-season": 4_000,
   },
 } as const;
 

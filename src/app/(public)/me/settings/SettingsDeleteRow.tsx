@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Shield } from "lucide-react";
+import { Shield } from "@/components/icons/solar";
 import { DeleteAccountModal } from "@/components/account/DeleteAccountModal";
 
 export function SettingsDeleteRow() {

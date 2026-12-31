@@ -28,7 +28,7 @@ export function InvoiceSheet({ id, createdAt, invoice, seller }: { id: string; c
     <>
       <style>{PRINT}</style>
       <article id="invoice" className="space-y-5 rounded-2xl bg-white p-5 md:p-8">
-        <h2 className="t-section text-[#141210]">Счёт на оплату № {number} от {date}</h2>
+        <h2 className="t-window text-[#141210]">Счёт на оплату № {number} от {date}</h2>
         <Party title="Получатель" name={seller.name} lines={[
           "УНП " + seller.unp,
           seller.address,

@@ -2,7 +2,7 @@
 
 import { BUSINESS_TEAM_HREF } from "@/lib/business/navigation";
 import { useMemo, type ComponentProps } from "react";
-import { Bell, Building2, Lock, Mail, Shield, Smartphone, User } from "lucide-react";
+import { Bell, Building2, Lock, Mail, Shield, Smartphone, User } from "@/components/icons/solar";
 import { SettingsLinkRow } from "@/components/settings/SettingsLinkRow";
 import { AccountRow } from "@/components/account/AccountRow";
 import { BellIcon, ClipboardIcon, UsersIcon, LockIcon, MailIcon, ShieldUserIcon, SmartphoneIcon } from "@/components/icons/solar";

@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useNotificationStore } from "@/features/notifications/store/notification-store";
-import { Bell, Mail, MessageCircle, RefreshCw, RotateCcw, Send, Save } from "lucide-react";
+import { Bell, Mail, MessageCircle, RefreshCw, RotateCcw, Send, Save } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -68,7 +68,7 @@ function VariableHints({
           key={v}
           type="button"
           onClick={() => onInsert(v)}
-          className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 font-mono text-[11px] text-stone-700 transition-colors hover:border-stone-400 hover:bg-white"
+          className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 font-mono text-xs text-stone-700 transition-colors hover:border-stone-400 hover:bg-white"
           title={`Вставить {{${v}}}`}
         >
           {`{{${v}}}`}
