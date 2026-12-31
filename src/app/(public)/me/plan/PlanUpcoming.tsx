@@ -91,7 +91,7 @@ export function PlanStatusView({ items, onOpen }: { items: SerializedPlanItem[];
       </div>
 
       {items.length === 0 ? (
-        <p className="text-lg leading-relaxed text-[#5C544B]">В ближайшие шесть недель пока пусто.</p>
+        <p className="text-center text-[13.5px] font-medium text-[#5C544B]">В ближайшие шесть недель пока пусто.</p>
       ) : null}
 
       {groups.filter((group) => group.rows.length > 0 && (!active || active === group.key)).map((group) => (
