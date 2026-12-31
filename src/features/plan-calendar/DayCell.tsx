@@ -3,7 +3,6 @@
 import { forwardRef } from "react";
 import {
   dayOfMonth,
-  isPast as isPastKey,
   monthShort,
   weekdayShort,
   type DateKey,
@@ -17,28 +16,23 @@ type DayCellProps = {
   today: DateKey;
   selected: boolean;
   owners: readonly string[];
-  variant: "desktop" | "mobile";
   tabIndex: 0 | -1;
   onSelect: (d: DateKey) => void;
 };
 
 const MAX_DOTS = 3;
 
-/** One day: weekday label, number, up to three owner dots. Shared by every calendar mode. */
+/** One day: weekday label, number, up to three owner dots. */
 export const DayCell = forwardRef<HTMLButtonElement, DayCellProps>(function DayCell(
-  { dateKey, today, selected, owners, variant, tabIndex, onSelect },
+  { dateKey, today, selected, owners, tabIndex, onSelect },
   ref,
 ) {
   const isToday = dateKey === today;
-  const isPast = isPastKey(dateKey, today);
-  const mobile = variant === "mobile";
-  const firstOfMonth = mobile && dayOfMonth(dateKey) === 1;
+  const firstOfMonth = dayOfMonth(dateKey) === 1;
   const className = [
     styles.cell,
-    mobile ? styles.cellMobile : "",
     selected ? styles.selected : "",
     isToday ? styles.today : "",
-    isPast ? styles.past : "",
     owners.length ? styles.busy : "",
   ].filter(Boolean).join(" ");
 
@@ -55,7 +49,7 @@ export const DayCell = forwardRef<HTMLButtonElement, DayCellProps>(function DayC
       className={className}
       onClick={() => onSelect(dateKey)}
     >
-      <span className={`${styles.dow} ${firstOfMonth ? styles.dowMonth : ""}`}>
+      <span className={styles.dow}>
         {firstOfMonth ? monthShort(dateKey) : weekdayShort(dateKey)}
       </span>
       <span className={styles.num}>{dayOfMonth(dateKey)}</span>

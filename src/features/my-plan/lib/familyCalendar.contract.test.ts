@@ -26,16 +26,16 @@ test("calendar and manual routes require auth and keep domain logic in owner-sco
 test("My Plan uses bounded calendar ranges, URL date state, cached weeks, and visible navigation", () => {
   const page = read("src/app/(public)/me/plan/page.tsx");
   const client = read("src/app/(public)/me/plan/PlanPageClient.tsx");
-  const week = read("src/features/plan-calendar/DesktopWeek.tsx");
+  const strip = read("src/features/plan-calendar/MobileStrip.tsx");
   assert.doesNotMatch(page, /listAllPlanItems/);
   assert.match(page, /loadFamilyCalendarRange/);
   assert.match(client, /\/api\/plan\/calendar\?from=/);
   assert.match(client, /shouldFetchCalendarWeek/);
   assert.match(client, /history\.replaceState/);
   assert.match(client, /<PlanCalendar/);
-  assert.match(week, /shiftWeek\(-1\)/);
-  assert.match(week, /shiftWeek\(1\)/);
-  assert.match(week, /Сегодня/);
+  assert.match(strip, /select\(addDays\(value, -PER_VIEW\)\)/);
+  assert.match(strip, /select\(addDays\(value, PER_VIEW\)\)/);
+  assert.match(client, /Сегодня/);
 });
 
 test("plan day cards keep start time even without a booking badge", () => {

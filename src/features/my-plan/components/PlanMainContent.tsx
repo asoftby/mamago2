@@ -17,7 +17,6 @@ import {
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { LiquidNotification } from "@/components/ui/liquid-notification";
-import { PlanCalendar } from "@/features/plan-calendar";
 import { PlanPersonFilter, planPersonFilterOptions } from "./PlanPersonFilter";
 import { useSharedPlanAudienceFilters } from "../hooks/useSharedPlanAudienceFilters";
 import { filterVisiblePlanEntries, type PlanPersonSelection } from "../lib/filterPlanEntriesByPerson";

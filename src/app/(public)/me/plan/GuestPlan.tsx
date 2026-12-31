@@ -94,7 +94,7 @@ export function GuestPlan() {
             </div>
           ) : (
             <>
-              <PlanCalendar value={selectedDate} onChange={setSelectedDate} variant="page" dayMarkers={markers} />
+              <PlanCalendar value={selectedDate} onChange={setSelectedDate} dayMarkers={markers} />
               {[selectedDate, ...new Set(items.map((item) => item.date).filter((date) => date > selectedDate))].map((date) => (
                 <GuestDay key={date} date={date} items={items.filter((item) => item.date === date)} />
               ))}

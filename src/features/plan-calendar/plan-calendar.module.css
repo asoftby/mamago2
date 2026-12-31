@@ -1,4 +1,4 @@
-/* Single calendar for "Мой план" (widget + page). Colors come from --plan-* tokens in globals.css. */
+/* The calendar of «Мой план»: month strip of five days. */
 
 .root {
   min-width: 0;
@@ -7,170 +7,6 @@
   font-feature-settings: "tnum";
 }
 
-.header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-  min-width: 0;
-}
-
-.monthLabel {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--plan-muted);
-  white-space: nowrap;
-  background: none;
-  border: 0;
-  padding: 0;
-  min-height: 32px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: default;
-}
-button.monthLabel { cursor: pointer; }
-button.monthLabel:hover { color: var(--plan-ink); }
-
-.rule { flex: 1 1 auto; height: 1px; background: var(--plan-line); min-width: 8px; }
-
-.textNav {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--plan-ink);
-  background: none;
-  border: 0;
-  padding: 0 2px;
-  min-height: 32px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.textNav:disabled { color: var(--plan-faint); cursor: default; }
-
-.todayPill {
-  min-height: 32px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--plan-line);
-  background: transparent;
-  color: var(--plan-ink);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.todayPill:disabled { color: var(--plan-faint); cursor: default; }
-/* Выбран не сегодняшний день — «Сегодня» подсвечена оранжевой обводкой как подсказка вернуться. */
-.todayPillAway { border-color: var(--plan-accent, var(--primary)); }
-
-.row { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.rowCompact { gap: 6px; }
-
-.arrow {
-  flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
-  border-radius: 999px;
-  border: 1px solid var(--plan-line);
-  background: var(--plan-cell);
-  color: var(--plan-ink);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  font-size: 16px;
-  line-height: 1;
-}
-.arrow:disabled { opacity: 0.35; cursor: default; }
-.rowCompact .arrow { width: 32px; height: 32px; }
-
-.days {
-  flex: 1 1 0;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 8px;
-}
-.rowCompact .days { gap: 4px; }
-
-.weekAnim { animation: planWeekIn 220ms ease-out both; }
-.weekAnim[data-dir="-1"] { --plan-shift: -14px; }
-.weekAnim[data-dir="1"] { --plan-shift: 14px; }
-@keyframes planWeekIn {
-  from { opacity: 0; transform: translateX(var(--plan-shift, 0)); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .weekAnim { animation: none; }
-}
-
-/* ---- day cell (shared) ---- */
-.cell {
-  position: relative;
-  box-sizing: border-box;
-  height: 84px;
-  min-width: 0;
-  padding: 10px 2px 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  border-radius: 14px;
-  border: 1px solid var(--plan-line);
-  background: var(--plan-cell);
-  color: var(--plan-ink);
-  cursor: pointer;
-  font: inherit;
-  transition: border-color 0.15s, background-color 0.15s;
-}
-.cell:hover { border-color: var(--plan-ink); }
-.cell:focus-visible { outline: 2px solid var(--plan-accent-ink); outline-offset: 2px; }
-
-.cellMobile { border-color: transparent; background: transparent; border-radius: 12px; }
-.cellMobile:hover { border-color: transparent; }
-
-.dow {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  line-height: 1;
-  color: var(--plan-muted);
-}
-.dowMonth { font-weight: 700; color: var(--plan-ink); }
-
-.num {
-  font-family: var(--font-display), ui-serif, serif;
-  font-size: 28px;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.dots { display: flex; gap: 3px; height: 6px; align-items: center; }
-.dot { width: 5px; height: 5px; border-radius: 999px; background: currentColor; }
-
-.past:not(.selected) { color: var(--plan-faint); }
-.past:not(.selected) .dow { color: var(--plan-faint); }
-
-.today:not(.selected) .num,
-.today:not(.selected) .dow { color: var(--plan-accent-ink); }
-.cellMobile.today:not(.selected) { box-shadow: inset 0 0 0 1.5px var(--plan-accent); }
-
-.selected {
-  background: var(--plan-selected);
-  border-color: var(--plan-selected-line);
-  color: var(--plan-on-selected);
-}
-.selected:hover { border-color: var(--plan-selected-line); }
-.selected .dow { color: var(--plan-on-selected); opacity: 0.6; }
-.selected .dowMonth { opacity: 0.85; }
-.selected .dot { opacity: 0.9; }
-
-/* ---- mobile strip ---- */
 .strip {
   display: flex;
   overflow-x: auto;
@@ -183,131 +19,36 @@ button.monthLabel:hover { color: var(--plan-ink); }
   max-width: 100%;
 }
 .strip::-webkit-scrollbar { display: none; }
-.stripItem { flex: 0 0 calc(100% / 7); min-width: 0; padding: 0 2px; scroll-snap-align: start; box-sizing: border-box; }
-.stripItem .cell { width: 100%; }
+.stripItem { flex: 0 0 20%; min-width: 0; padding: 0 2px; scroll-snap-align: start; box-sizing: border-box; }
 
-/* ---- widget («Мой план» v3): month heading + paper tiles on a white sheet ---- */
-.widget .header { margin: 18px 2px 12px; gap: 12px; }
-.widget .monthLabel {
-  display: inline-block;
-  font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: 25px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  text-transform: lowercase;
-  color: var(--plan-ink);
-}
-.widget .monthLabel::first-letter { text-transform: uppercase; }
-.widget .rule { background: transparent; }
-.widget .todayPill {
-  height: 36px;
-  min-height: 36px;
-  padding: 0 14px;
-  border-color: var(--plan-ink);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  transition: background-color 0.15s, color 0.15s;
-}
-.widget .todayPill:hover:not(:disabled) { background: var(--plan-ink); color: var(--plan-on-ink); }
-.widget .todayPill:disabled { border-color: var(--plan-line); opacity: 0.6; }
-.widget .cell,
-.widget .cellMobile {
-  height: 104px;
-  padding: 0;
-  gap: 3px;
-  justify-content: center;
-  border-radius: 20px;
-  border: 1px solid var(--plan-line);
-  background: var(--plan-cell);
-}
-.widget .cell:hover { border-color: var(--plan-line); }
-.widget .cell.selected {
-  background: var(--plan-selected);
-  border-color: var(--plan-selected-line);
-}
-.widget .cell.today:not(.selected) { border: 1.5px solid var(--plan-ink); box-shadow: none; }
-.widget .cell.today:not(.selected) .num,
-.widget .cell.today:not(.selected) .dow { color: var(--plan-ink); }
-.widget .dow { font-size: 11.5px; letter-spacing: 0.14em; text-transform: uppercase; }
-.widget .num { font-size: 38px; line-height: 1.05; }
-.widget .dots { height: 14px; }
-.widget .dot { width: 6px; height: 6px; }
-.widget .arrow { background: #fff; border-color: var(--plan-line); box-shadow: 0 4px 12px -4px rgba(20, 18, 16, 0.2); }
-.widget .cellMobile { height: 92px; }
-
-/* ---- page variant («Мой план», десктоп): крупные плитки недели ---- */
-@media (min-width: 768px) {
-.rootPage .monthLabel {
-  font-family: inherit;
-  font-size: 22px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  text-transform: none;
-  color: var(--plan-ink);
-}
-.rootPage .header { gap: 10px; margin-bottom: 14px; }
-.rootPage .rule { background: var(--border); }
-.rootPage .textNav { display: none; }
-.rootPage .todayPill {
-  min-height: 44px;
-  padding: 0 18px;
-  border-color: var(--plan-ink);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  transition: background-color 0.15s, color 0.15s;
-}
-.rootPage .todayPill:hover:not(:disabled) { background: var(--plan-ink); color: var(--plan-on-ink); }
-.rootPage .todayPill:disabled { border-color: var(--border-strong); opacity: 0.6; }
-.rootPage .todayPillAway { border-color: var(--plan-ink); }
-.rootPage .arrow { width: 44px; height: 44px; background: #fff; border-color: var(--border-strong); }
-.rootPage .arrow:hover:not(:disabled) { border-color: var(--plan-ink); }
-.rootPage .days { gap: 10px; }
-.rootPage .cell:not(.cellMobile) {
-  height: 112px;
-  gap: 4px;
-  justify-content: center;
-  border-radius: 22px;
-  border-color: var(--border);
-  background: var(--surface-subtle);
-}
-.rootPage .cell:not(.cellMobile):hover { border-color: var(--border-strong); }
-.rootPage .cell:not(.cellMobile) .dow { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
-.rootPage .cell:not(.cellMobile) .num { font-size: 42px; line-height: 1.05; }
-.rootPage .cell:not(.cellMobile).today:not(.selected) { border: 1.5px solid var(--plan-ink); }
-.rootPage .cell:not(.cellMobile).today:not(.selected) .num { color: var(--plan-ink); }
-.rootPage .cell:not(.cellMobile).today:not(.selected) .dow { color: var(--plan-muted); }
-.rootPage .cell:not(.cellMobile).selected {
-  background: var(--plan-selected);
-  border-color: var(--plan-selected-line);
-}
-.rootPage .cell:not(.cellMobile).selected .dow { opacity: 0.66; }
-.rootPage .cell:not(.cellMobile) .dot { width: 6px; height: 6px; }
-}
-
-/* ---- «Мой план», лента на телефоне: пять дней, дни с делами — на кремовом ---- */
-.rootPage[data-mode="strip"] .cellMobile {
+/* Дни с делами — на кремовом. */
+.cell {
+  box-sizing: border-box;
+  width: 100%;
   height: 68px;
+  min-width: 0;
   padding: 0;
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 2px;
   border: 0;
   border-radius: 16px;
-  box-shadow: none;
   background: transparent;
   color: #8a8179;
+  cursor: pointer;
+  font: inherit;
+  transition: background-color 0.15s;
 }
-.rootPage[data-mode="strip"] .cellMobile .dow,
-.rootPage[data-mode="strip"] .cellMobile .num { color: inherit; opacity: 1; font-family: inherit; letter-spacing: 0; }
-.rootPage[data-mode="strip"] .cellMobile .dow { font-size: 13px; font-weight: 400; text-transform: lowercase; }
-.rootPage[data-mode="strip"] .cellMobile .dow::first-letter { text-transform: uppercase; }
-.rootPage[data-mode="strip"] .cellMobile .num { font-size: 18px; font-weight: 600; line-height: 1.2; }
-.rootPage[data-mode="strip"] .cellMobile .dots { height: 5px; }
-.rootPage[data-mode="strip"] .cellMobile.busy { background: #f6f1e9; color: #141210; }
-.rootPage[data-mode="strip"] .cellMobile.today:not(.selected) { color: #a84a22; }
-.rootPage[data-mode="strip"] .cellMobile.selected { background: #ef8759; color: #ffffff; }
-.rootPage[data-mode="strip"] .cellMobile.selected .dot { background: #ffffff; }
+.cell:focus-visible { outline: 2px solid var(--plan-accent-ink); outline-offset: 2px; }
+.busy { background: #f6f1e9; color: #141210; }
+.today { color: #a84a22; }
+.selected { background: #ef8759; color: #ffffff; }
+
+.dow { font-size: 13px; font-weight: 400; line-height: 1; text-transform: lowercase; }
+.dow::first-letter { text-transform: uppercase; }
+.num { font-size: 18px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.dots { display: flex; gap: 3px; height: 5px; align-items: center; }
+.dot { width: 5px; height: 5px; border-radius: 999px; background: currentColor; }
+.selected .dot { background: #ffffff; }

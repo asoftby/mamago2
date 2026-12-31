@@ -410,7 +410,7 @@ export function PlanPageClient({
               {view === "date" ? (
                 <>
                   {month === null ? (
-                    <PlanCalendar key={todayJump} value={selectedDate} onChange={selectDate} variant="page" markerScope="all" headerAction={calendarToggle} headerNote={todayLink} />
+                    <PlanCalendar key={todayJump} value={selectedDate} onChange={selectDate} markerScope="all" headerAction={calendarToggle} headerNote={todayLink} />
                   ) : (
                     <Calendar
                       value={new Date(`${selectedDate}T00:00:00`)}
