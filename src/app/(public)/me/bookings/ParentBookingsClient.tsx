@@ -12,6 +12,7 @@ import { FilterButton, FilterSheet, filterChipClass } from "@/components/shared/
 import { ChevronDownIcon, NoteEditIcon } from "@/components/icons/solar";
 import type { ParentBookingsResult, ParentBookingItem } from "@/server/services/booking/parentBookings.service";
 import { BookingRecordCard } from "./components/BookingRecordCard";
+import { isPastBooking } from "./components/bookingRecord";
 import { BookingEmptyStateActions } from "./BookingEmptyStateActions";
 
 interface Props {
@@ -57,7 +58,10 @@ export function ParentBookingsClient({ bookings }: Props) {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>("all");
   const [filterOpen, setFilterOpen] = useState(false);
-  const archive = [...completed, ...cancelled];
+  const upcoming = active.filter((booking) => !isPastBooking(booking));
+  const past = [...active.filter((booking) => isPastBooking(booking)), ...completed];
+  const archive = [...past, ...cancelled];
+  const groups = { active: upcoming, completed: past, cancelled };
   const empty = active.length + completed.length + cancelled.length === 0;
 
   return (
@@ -81,11 +85,11 @@ export function ParentBookingsClient({ bookings }: Props) {
       ) : filter !== "all" ? (
         <>
           <h2 className={TITLE}>{FILTERS.find((item) => item.value === filter)!.label}</h2>
-          {bookings[filter].length ? <Cards items={bookings[filter]} /> : <p className="py-4 text-[16px] text-[#6F675F]">Таких записей нет.</p>}
+          {groups[filter].length ? <Cards items={groups[filter]} /> : <p className="py-4 text-[16px] text-[#6F675F]">Таких записей нет.</p>}
         </>
       ) : (
         <>
-          {active.length ? <><h2 className={TITLE}>Скоро</h2><Cards items={active} /></> : null}
+          {upcoming.length ? <><h2 className={TITLE}>Скоро</h2><Cards items={upcoming} /></> : null}
           {archive.length ? (
             <div className="-mx-3 mt-4 rounded-3xl bg-[#FAFAFA] px-3">
               <button type="button" aria-expanded={archiveOpen} onClick={() => setArchiveOpen(!archiveOpen)}

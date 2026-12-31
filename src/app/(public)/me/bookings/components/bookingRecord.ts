@@ -1,5 +1,7 @@
 import { BookingStatus } from "@prisma/client";
 import { formatRuShortDayMonth } from "@/lib/formatters/date";
+import { todayKey } from "@/lib/date/dateKey";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
 import type { ParentBookingItem } from "@/server/services/booking/parentBookings.service";
 
 export type StatusTone = {
@@ -21,6 +23,20 @@ export const STATUS_TONE: Record<BookingStatus, StatusTone> = {
 /** Основная дата брони: запрошенная дата, начало смены лагеря, иначе дата события. */
 export function bookingDateISO(b: ParentBookingItem): string | null {
   return b.requestedDate ?? b.campShiftDateFrom ?? b.eventDate ?? null;
+}
+
+/** Дата прошла, а организатор запись так и не закрыл. Пока ждём ответа о переносе, она впереди. */
+export function isPastBooking(b: ParentBookingItem, today = todayKey()): boolean {
+  if (b.status !== BookingStatus.NEW && b.status !== BookingStatus.CONFIRMED) return false;
+  if (b.sessionChange?.replacement && !b.sessionChange.declined) return false;
+  const iso = b.campShiftDateTo ?? bookingDateISO(b);
+  return Boolean(iso) && getLocalDateKey(new Date(iso!)) < today;
+}
+
+/** Метка записи: у прошедшей «ожидает» и «подтверждено» уже неверны. */
+export function statusTone(b: ParentBookingItem): StatusTone {
+  if (!isPastBooking(b)) return STATUS_TONE[b.status];
+  return b.status === BookingStatus.NEW ? STATUS_TONE.EXPIRED : { ...STATUS_TONE.COMPLETED, label: "Ждём отметку организатора" };
 }
 
 /** «заявка от 12 июн.» — когда оставлена заявка. */

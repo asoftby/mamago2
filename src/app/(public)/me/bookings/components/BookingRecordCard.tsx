@@ -8,13 +8,7 @@ import { ActivityTicketCard } from "@/components/activity/ActivityTicketCard";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { CalendarIcon, ChatIcon, PhoneIcon } from "@/components/icons/solar";
 import type { ParentBookingItem } from "@/server/services/booking/parentBookings.service";
-import {
-  STATUS_TONE,
-  childLabel,
-  createdAtLabel,
-  priceLabel,
-  whenLabel,
-} from "./bookingRecord";
+import { STATUS_TONE, childLabel, createdAtLabel, priceLabel, whenLabel, isPastBooking, statusTone } from "./bookingRecord";
 import { FeedbackWidget } from "../FeedbackWidget";
 import { PublicVisitReview } from "@/features/my-plan/components/v3/PublicVisitReview";
 import { ROW_COVER_CLASS } from "@/components/events/rowCover";
@@ -35,7 +29,8 @@ export function BookingRecordCard({ booking }: Props) {
 
   const [response, reply, sending] = useActionState(respondToTransfer, "");
   const { status, display, sessionChange } = booking;
-  const tone = STATUS_TONE[status];
+  const tone = statusTone(booking);
+  const past = isPastBooking(booking);
   const [open, setOpen] = useState(false);
 
   const isPending = status === BookingStatus.NEW;
@@ -55,7 +50,7 @@ export function BookingRecordCard({ booking }: Props) {
     ...(booking.socialLinks ?? []),
     { label: "Сайт", url: website && /^https?:\/\//i.test(website) ? website : null },
   ].filter((link): link is { label: string; url: string } => Boolean(link.url));
-  const showRoute = isConfirmed || (isPending && Boolean(booking.campShiftId));
+  const showRoute = !past && (isConfirmed || (isPending && Boolean(booking.campShiftId)));
   const routeHref = !showRoute
     ? null
     : booking.mapUrl
@@ -124,8 +119,8 @@ export function BookingRecordCard({ booking }: Props) {
             {organizer ? <p className="mt-2 text-[14px] text-[#857B71]">Организатор: {organizer}</p> : null}
             {price && !booking.bookingPrice?.totalByn ? <p className="mt-1 text-[14px] text-[#857B71]">{price}</p> : null}
 
-            {isPending ? <p className="mt-3 text-[16px] text-[#5C544B]">{booking.campShiftId ? "Ожидаем ответа организатора, запись пока не подтверждена." : "Организатор подтвердит, и мы пришлём уведомление."}</p> : null}
-            {isConfirmed ? <p className="mt-3 text-[16px] text-[#5C544B]">Если планы изменились, предупредите организатора заранее.</p> : null}
+            {isPending && !past ? <p className="mt-3 text-[16px] text-[#5C544B]">{booking.campShiftId ? "Ожидаем ответа организатора, запись пока не подтверждена." : "Организатор подтвердит, и мы пришлём уведомление."}</p> : null}
+            {isConfirmed && !past ? <p className="mt-3 text-[16px] text-[#5C544B]">Если планы изменились, предупредите организатора заранее.</p> : null}
 
             {sessionChange && <div className="mt-4 space-y-2 rounded-2xl bg-[#FBF1E6] p-4 text-[15px]">
               <strong>Исходный сеанс отменён</strong>
