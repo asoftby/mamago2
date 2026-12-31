@@ -86,7 +86,7 @@ export function BookingRecordCard({ booking }: Props) {
 
   return (
     <article>
-      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3.5 rounded-2xl py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]">
+      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-start gap-3.5 rounded-2xl py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]">
         {cover(ROW_COVER_CLASS)}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           {statusPill}
