@@ -105,7 +105,7 @@ export function ParentBookingsClient({ bookings }: Props) {
           ) : null}
         </>
       )}
-      <FilterSheet open={filterOpen} onOpenChange={setFilterOpen}>
+      <FilterSheet open={filterOpen} onOpenChange={setFilterOpen} title="Какие записи показать">
         <div role="group" aria-label="Какие записи" className="flex flex-wrap gap-2">
           {FILTERS.map(({ value, label }) => (
             <button key={value} type="button" aria-pressed={filter === value} className={filterChipClass(filter === value)}

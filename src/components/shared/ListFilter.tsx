@@ -28,9 +28,9 @@ export function FilterButton({ label, active, onClick, icon: Icon = SortIcon, do
   );
 }
 
-export function FilterSheet({ open, onOpenChange, children }: { open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }) {
+export function FilterSheet({ open, onOpenChange, title = "Что показать", children }: { open: boolean; onOpenChange: (open: boolean) => void; title?: string; children: ReactNode }) {
   return (
-    <BottomSheet open={open} onOpenChange={onOpenChange} title="Что показать" height="auto">
+    <BottomSheet open={open} onOpenChange={onOpenChange} title={title} height="auto">
       <div className="space-y-3 px-5 pb-6 pt-2">{children}</div>
     </BottomSheet>
   );
