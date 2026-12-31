@@ -50,7 +50,7 @@ assert.match(planSource, /История визитов/,
 
 assert.match(feedbackSource, /setReviewStatus\(status\);\s*hideTimer\.current = setTimeout/,
   "auto-hide only after a sent review, not on the first star");
-assert.match(feedbackSource, /if \(saved && !feedbackV1\) return;/,
+assert.match(feedbackSource, /if \(!saved \|\| feedbackV1\) \{/,
   "without feedback v1 the stored reaction is written once");
 assert.match(visitsSource, /Добавить комментарий/,
   "history must let users complete their review");

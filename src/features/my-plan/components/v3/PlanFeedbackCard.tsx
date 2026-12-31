@@ -68,8 +68,8 @@ function sentimentOf(rating: number) {
 const LINK = "inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-[13.5px] font-medium text-white/80 underline decoration-white/35 underline-offset-[3px] hover:text-white";
 
 /**
- * «Как вам …?» on the activity cover: a star tap counts the visit; the review is
- * written in ReviewSheet.
+ * «Как вам …?» on the activity cover: a star tap only opens ReviewSheet; nothing
+ * is stored until «Отправить», closing the window clears the stars.
  */
 function FeedbackCard({
   base,
@@ -84,7 +84,7 @@ function FeedbackCard({
   onChanged: () => void;
   onDismiss: (snooze: boolean, activeCardId: string) => void;
 }) {
-  // После первой звезды визит засчитан: карточка переходит в режим «оценка» без перезагрузки ленты.
+  // После отметки посещения карточка переходит в режим «оценка» без перезагрузки ленты.
   const [override, setOverride] = useState<Current | null>(null);
   const current = override ?? base;
   const counted = current.kind !== "ask";
@@ -102,40 +102,36 @@ function FeedbackCard({
 
   if (hidden) return null;
 
-  async function rate(value: number) {
+  function rate(value: number) {
     if (busy) return;
     setRating(value);
-    if (current.kind === "booking") {
-      setReviewOpen(true);
-      return;
-    }
-    // The private reaction is written once (feedback v1 lets it follow the stars).
-    if (saved && !feedbackV1) return;
-    setBusy(true);
+    setReviewOpen(true);
+  }
+
+  // Посещение, личная оценка и отзыв уходят одной кнопкой.
+  async function send(text: string): ReturnType<typeof postPublicReview> {
+    if (current.kind === "booking") return postBookingFeedback(current.bookingId, rating, text);
+    const failed = { kind: "error" as const, message: "Не получилось сохранить оценку. Попробуйте ещё раз." };
     let experienceId = current.kind === "rate" ? current.experienceId : "";
     if (current.kind === "ask") {
       const experience = await postExperienceAttendance(current.planItemId, "ATTENDED");
-      if (!experience) {
-        setBusy(false);
-        setRating(0);
-        toast.error("Не получилось сохранить посещение");
-        return;
-      }
+      if (!experience) return failed;
       if (!experience.canCorrectAttendance) {
         setHidden(true);
         onChanged();
-        return;
+        return { kind: "error", message: "Этот визит уже отмечен" };
       }
       experienceId = experience.id;
       setOverride({ kind: "rate", experienceId, title: current.title, plannedDate: current.plannedDate, imageUrl: current.imageUrl, canCorrectAttendance: true });
     }
-    const result = await postExperienceFeedback(experienceId, sentimentOf(value), "", value);
-    setBusy(false);
-    if (result !== "ok") {
-      toast.error("Не получилось сохранить оценку. Попробуйте ещё раз.");
-      return;
+    // The private reaction is written once (feedback v1 lets it follow the stars).
+    if (!saved || feedbackV1) {
+      const result = await postExperienceFeedback(experienceId, sentimentOf(rating), "", rating);
+      if (result === "phone") return { kind: "phone" };
+      if (result !== "ok") return failed;
+      setSaved(true);
     }
-    setSaved(true);
+    return postPublicReview({ experienceId }, rating, text);
   }
 
   async function skip() {
@@ -178,9 +174,9 @@ function FeedbackCard({
         <button
           type="button"
           aria-label="Закрыть вопрос о посещении"
-          title={saved ? "Закрыть" : "Напомнить завтра"}
+          title={reviewStatus ? "Закрыть" : "Напомнить завтра"}
           disabled={busy}
-          onClick={() => onDismiss(!saved, cardId(current))}
+          onClick={() => onDismiss(!reviewStatus, cardId(current))}
           className="absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-white/15 backdrop-blur-md hover:bg-white/25 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <CloseIcon className="h-5 w-5" />
@@ -189,46 +185,33 @@ function FeedbackCard({
           {counted ? "Вы были" : "Были ли вы"} · {formatPlannedDay(current.plannedDate, todayIso).toLowerCase()}
         </p>
         <h4 className="mt-6 text-[19px] font-semibold leading-[1.25] tracking-[-.01em] text-white [text-shadow:0_1px_8px_rgb(0_0_0/.45)]">Как вам {current.title}?</h4>
-        <StarRating value={rating} onChange={(value) => void rate(value)} disabled={busy || !!reviewStatus} />
+        <StarRating value={rating} onChange={rate} disabled={busy || !!reviewStatus} />
 
         {reviewStatus ? (
           <p role="status" className="flex items-center gap-2 text-[14px] font-medium">
             <CheckIcon className="h-5 w-5 shrink-0" />
             {current.kind === "booking" ? "Спасибо за оценку" : reviewStatus === "PUBLISHED" ? "Отзыв опубликован" : "Отзыв отправлен на проверку"}
           </p>
-        ) : (
-          <>
-            {saved ? <p role="status" className="text-[13px] text-white/80">Визит засчитан, оценка сохранена</p> : null}
-            <button
-              type="button"
-              onClick={() => setReviewOpen(true)}
-              className="h-12 w-full rounded-2xl bg-white/90 px-3.5 text-left text-[15px] text-[#6F675F] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]"
-            >
-              {current.kind === "booking" ? "Добавить комментарий" : "Написать отзыв"}
-            </button>
-            <div className="text-center">
-              {current.kind === "ask" ? (
-                <button type="button" disabled={busy} onClick={() => void skip()} className={LINK}>Мы не ходили</button>
-              ) : current.kind === "rate" && !saved && current.canCorrectAttendance !== false ? (
-                <button type="button" disabled={busy} onClick={() => void correctAttendance()} className={LINK}>Мы не ходили</button>
-              ) : null}
-            </div>
-          </>
-        )}
+        ) : current.kind === "ask" || (current.kind === "rate" && !saved && current.canCorrectAttendance !== false) ? (
+          <div className="text-center">
+            <button type="button" disabled={busy} onClick={() => void (current.kind === "ask" ? skip() : correctAttendance())} className={LINK}>Мы не ходили</button>
+          </div>
+        ) : null}
       </section>
       <ReviewSheet
         open={reviewOpen}
         isPrivate={current.kind === "booking"}
-        onClose={() => setReviewOpen(false)}
+        onClose={() => {
+          setReviewOpen(false);
+          setRating(0);
+        }}
         title={current.title}
         rating={rating}
-        onRate={(value) => void rate(value)}
-        busy={busy}
-        canSend={rating > 0 && (current.kind === "booking" || (current.kind === "rate" && saved))}
-        send={(text) => current.kind === "booking"
-          ? postBookingFeedback(current.bookingId, rating, text)
-          : postPublicReview({ experienceId: current.kind === "rate" ? current.experienceId : "" }, rating, text)}
+        onRate={setRating}
+        canSend={rating > 0}
+        send={send}
         onSent={(status) => {
+          setRating(rating);
           setReviewStatus(status);
           hideTimer.current = setTimeout(() => {
             setHidden(true);
