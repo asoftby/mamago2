@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { resolveRouteHref } from "@/components/shared/LocationBlock";
-import { PLAN_STATUS_GROUPS, PLAN_STATUS_TONE, planStatusOf, type PlanStatus } from "@/features/my-plan/lib/planStatus";
+import { PLAN_STATUS_GROUPS, PLAN_STATUS_TONE, planStatusOf, type PlanStatus, PLAN_EMPTY_TEXT } from "@/features/my-plan/lib/planStatus";
 import { addDays, dayOfMonth, monthGenitive, todayKey, weekdayFull } from "@/lib/date/dateKey";
 import type { SerializedPlanItem } from "./PlanPageClient";
 
@@ -91,7 +91,7 @@ export function PlanStatusView({ items, onOpen }: { items: SerializedPlanItem[];
       </div>
 
       {items.length === 0 ? (
-        <p className="text-center text-[13.5px] font-medium text-[#5C544B]">В ближайшие шесть недель пока пусто.</p>
+        <p className={PLAN_EMPTY_TEXT}>В ближайшие шесть недель пока пусто.</p>
       ) : null}
 
       {groups.filter((group) => group.rows.length > 0 && (!active || active === group.key)).map((group) => (

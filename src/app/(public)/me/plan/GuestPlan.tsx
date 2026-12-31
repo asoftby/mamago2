@@ -1,5 +1,6 @@
 "use client";
 
+import { PLAN_EMPTY_TEXT } from "@/features/my-plan/lib/planStatus";
 import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
 import { cn } from "@/lib/utils";
 import React, { useCallback, useEffect, useState } from "react";
@@ -110,7 +111,7 @@ function GuestDay({ date, items }: { date: string; items: SerializedPlanItem[] }
   return (
     <section>
       <DayHeading date={date} />
-      {items.length === 0 ? <p className="m-0 text-[17px] text-[#5C544B]">На этот день планов нет.</p> : null}
+      {items.length === 0 ? <p className={PLAN_EMPTY_TEXT}>На этот день планов нет.</p> : null}
       {items.map((item, index) => {
         const activity = item.activity!;
         const time = item.startsAt ? new Date(item.startsAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : null;

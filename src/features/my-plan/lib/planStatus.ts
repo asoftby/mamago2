@@ -1,5 +1,8 @@
 import type { SerializedPlanItem } from "@/app/(public)/me/plan/PlanPageClient";
 
+/** Строка пустого плана: один вид во всех разделах. */
+export const PLAN_EMPTY_TEXT = "m-0 text-center text-[13.5px] font-medium text-[#5C544B]";
+
 /** Где запись по отношению к участию. Только по настоящим данным брони и билета. */
 export type PlanStatus = "wait" | "todo" | "ok" | "plan";
 
