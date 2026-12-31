@@ -69,6 +69,7 @@ export async function loadClassCard(offerId: string, now = new Date()): Promise<
     },
     select: {
       ...classCardSelect,
+      _count: { select: { sessions: true } },
       sessions: {
         where: { startAt: { gt: now }, isCancelled: false },
         orderBy: { startAt: "asc" }, take: MAX_DATES, select: { startAt: true },
@@ -123,6 +124,7 @@ export async function loadClassCard(offerId: string, now = new Date()): Promise<
     }),
     dates: offer.sessions.map(({ startAt }) =>
       `${getLocalDateKey(startAt).split("-").reverse().join(".")} в ${formatHHMM(startAt)}`),
+    hasPublishedSchedule: single && offer._count.sessions > 0,
     upcoming: single ? offer.sessions.map(({ startAt }) => ({ date: getLocalDateKey(startAt), time: formatHHMM(startAt) })) : [],
     singlePrice: formatPublicCardPrice({
       priceMode: offer.priceMode, priceFrom: offer.priceFrom, priceTo: offer.priceTo, currency: offer.currency,

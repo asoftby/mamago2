@@ -20,6 +20,8 @@ import { replyToPartyRequest } from "./partyBusiness.service";
 import { requestPartyAddonsAfterAnchor } from "./partyAddonFanout";
 import { PartyApiError } from "./partyDraft.validation";
 import { markPartyPrepaid } from "./partyPrepaid.service";
+import { previewPartyOfferAvailability, previewPartyOffersAvailability } from "./partyAvailabilityPreview.service";
+import { PARTY_PREVIEW_BATCH_SIZE } from "@/lib/birthday/partyAvailability";
 
 const databaseUrl = process.env.DATABASE_URL;
 let url: URL;
@@ -143,7 +145,7 @@ async function fixture() {
     });
     return { order, item, request, quote };
   }
-  return { owner, parent, outsider, business, place, unit, requestWithQuote };
+  return { owner, parent, outsider, business, place, offer, unit, requestWithQuote };
 }
 
 function isPartyError(status: number) {
@@ -632,4 +634,20 @@ test("an auto-confirmation closes the other invited providers and keeps the item
     quoteId: rivalQuote.quote.id, expectedVersion: rivalQuote.quote.version }), isPartyError(409));
   const item = await db.partyOrderItem.findUniqueOrThrow({ where: { id: anchor.id } });
   assert.deepEqual([item.status, item.confirmedBookingRequestId], ["CONFIRMED", request.id]);
+});
+
+test("batch preview bounds the request, isolates the offer owner and preserves single-preview semantics", async () => {
+  const available = await fixture();
+  const unavailable = await fixture();
+  await db.bookingUnit.update({ where: { id: unavailable.unit.id }, data: { capacity: 1 } });
+  // Even a corrupted cross-business association must not make the second offer available.
+  await db.bookingUnitOffer.create({ data: { offerId: unavailable.offer.id, bookingUnitId: available.unit.id } });
+  const missingId = `missing-${randomUUID()}`;
+  const slot = { date: eventDate.toISOString().slice(0, 10), timeFrom: "10:00", timeTo: "11:00", childrenCount: 8, adultsCount: 2 };
+  const batch = await previewPartyOffersAvailability({ ...slot, offerIds: [available.offer.id, unavailable.offer.id, missingId] });
+  assert.equal(batch[available.offer.id], "AVAILABLE");
+  assert.equal(batch[unavailable.offer.id], "UNAVAILABLE");
+  assert.equal(batch[missingId], "UNKNOWN");
+  assert.deepEqual(await previewPartyOfferAvailability({ ...slot, offerId: available.offer.id }), { availability: "AVAILABLE" });
+  await assert.rejects(previewPartyOffersAvailability({ ...slot, offerIds: Array(PARTY_PREVIEW_BATCH_SIZE + 1).fill(available.offer.id) }), RangeError);
 });

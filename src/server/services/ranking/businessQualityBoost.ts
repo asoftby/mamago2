@@ -5,14 +5,13 @@
  * score 0 → 1.00, 50 → 1.05, 100 → 1.10. Только ленты подборок; score клиенту не передаётся.
  */
 
-import { getReputationMap } from "@/server/services/business/businessReputation";
-
 /** Максимальный multiplier (cap) */
 const MAX_BOOST_MULTIPLIER = 1.10;
 
 export async function getBusinessQualityBoostMap(
   businessIds: string[],
 ): Promise<Map<string, number>> {
+  const { getReputationMap } = await import("@/server/services/business/businessReputation");
   const reputations = await getReputationMap([...new Set(businessIds)]);
   return new Map([...reputations].map(([id, { score }]) =>
     [id, Math.round((1 + (score / 100) * (MAX_BOOST_MULTIPLIER - 1)) * 1000) / 1000]));

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { planScopeFor } from "./familyAccess";
 import { listFamilyForUser } from "./familyMembers.service";
 import { listFamilyCalendarItems } from "@/server/services/manualPlanEntry.service";
+import { listPastPlanEntries } from "@/server/services/experience/pastPlanEntries.service";
 
 if (!process.env.DATABASE_URL) throw new Error("Isolated PostgreSQL DATABASE_URL required");
 if (process.env.FAMILY_CORE_READS !== "1") throw new Error("FAMILY_CORE_READS=1 required");
@@ -12,6 +13,7 @@ if (process.env.FAMILY_CORE_READS !== "1") throw new Error("FAMILY_CORE_READS=1 
 const tag = randomUUID();
 const userIds: string[] = [];
 const familyIds: string[] = [];
+const activityIds: string[] = [];
 const joined = new Date("2026-10-20T12:00:00Z");
 const before = new Date("2026-10-10T12:00:00Z");
 const date = "2026-11-10";
@@ -76,6 +78,27 @@ async function main() {
       select: { id: true },
     });
     assert.ok(!historicalForB.some(row => row.id === legacyShared.id), "FROM_JOIN cannot read old shared history");
+    // Shared history includes attendance, but feedback of the recorder stays private.
+    const activity = await prisma.activity.create({ data: {
+      ownerUserId: a.id, title: `History ${tag}`, shortDesc: "Synthetic fixture",
+      type: "EVENT", scheduleMode: "ONE_TIME", ageTags: [],
+    } });
+    activityIds.push(activity.id);
+    const visit = await prisma.planItem.create({ data: {
+      userId: a.id, familyId: family.id, visibility: "FAMILY",
+      activityId: activity.id, date: "2026-11-09",
+    } });
+    await prisma.experience.create({ data: {
+      userId: a.id, sourcePlanItemId: visit.id, entityType: "EVENT", entityId: activity.id,
+      plannedDate: "2026-11-09", attendance: "ATTENDED", attendanceConfirmedAt: new Date(),
+      feedbackSentiment: "LIKE", feedbackRating: 5, feedbackComment: "private history feedback",
+    } });
+    const ownVisit = (await listPastPlanEntries({ userId: a.id, page: 0 })).items.find(item => item.id === visit.id);
+    const relativeVisit = (await listPastPlanEntries({ userId: b.id, page: 0 })).items.find(item => item.id === visit.id);
+    assert.deepEqual([ownVisit?.attendance, ownVisit?.sentiment, ownVisit?.rating, ownVisit?.comment], ["ATTENDED", "LIKE", 5, "private history feedback"]);
+    assert.deepEqual([relativeVisit?.attendance, relativeVisit?.sentiment, relativeVisit?.rating, relativeVisit?.comment], ["ATTENDED", null, null, null]);
+    assert.ok(!(await listPastPlanEntries({ userId: outsider.id, page: 0 })).items.some(item => item.id === visit.id));
+
     // Leaving the family changes read scope immediately.
     await prisma.familyMembership.updateMany({
       where: { userId: b.id, familyId: family.id, leftAt: null },
@@ -90,6 +113,8 @@ async function main() {
       await prisma.familyMembership.deleteMany({ where: { familyId: { in: familyIds } } });
       await prisma.family.deleteMany({ where: { id: { in: familyIds } } });
     }
+    if (userIds.length) await prisma.experience.deleteMany({ where: { userId: { in: userIds } } });
+    if (activityIds.length) await prisma.activity.deleteMany({ where: { id: { in: activityIds } } });
     if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.$disconnect();
   }

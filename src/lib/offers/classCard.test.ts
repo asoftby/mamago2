@@ -41,9 +41,10 @@ test("бесплатное пробное предлагается отдель�
 });
 
 test("разовое занятие показывается одной группой без идентификатора", () => {
-  const card = buildClassCard({ ...source, productType: "ONE_TIME_ACTIVITY", groups: [], ageGroups: ["3-5"], dates: ["01.02 в 10:00"], singlePrice: "15" });
+  const card = buildClassCard({ ...source, productType: "ONE_TIME_ACTIVITY", groups: [], ageGroups: ["3-5"], dates: ["01.02 в 10:00"], upcoming: [{ date: "2027-02-01", time: "10:00" }], singlePrice: "15" });
   assert.equal(card.groups.length, 1);
   assert.equal(card.groups[0].id, "");
+  assert.deepEqual(card.groups[0].upcoming, [{ date: "2027-02-01", time: "10:00" }]);
 });
 
 test("фильтры: старые занятия офлайн, смешанные подходят под оба формата", () => {

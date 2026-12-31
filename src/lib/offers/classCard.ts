@@ -66,6 +66,8 @@ export interface ClassCard {
   description: string;
   groups: ClassCardGroup[];
   priceFrom: string;
+  /** One-time activity has published sessions, including elapsed/cancelled ones. */
+  hasPublishedSchedule?: boolean;
   action: ClassCardAction;
   externalUrl: string | null;
   /** Есть только у опубликованного занятия с отзывами. */
@@ -106,6 +108,7 @@ export interface ClassCardSource {
   dates: readonly string[];
   /** Те же даты разового занятия для выбора в заявке. */
   upcoming?: ClassSlot[];
+  hasPublishedSchedule?: boolean;
   /** Цена разового занятия, если она не лежит в тарифах группы. */
   singlePrice: string;
   teachers: ReadonlyArray<{
@@ -231,6 +234,7 @@ export function buildClassCard(source: ClassCardSource): ClassCard {
     description: source.description.trim(),
     groups,
     priceFrom: single ? source.singlePrice : classPriceFrom(allTariffs),
+    ...(single ? { hasPublishedSchedule: source.hasPublishedSchedule ?? Boolean(source.upcoming?.length) } : {}),
     action: source.action,
     externalUrl: source.externalUrl,
   };

@@ -53,7 +53,7 @@ export async function listPastPlanEntries(input: { userId: string; page: number;
   const experiences = visible.length
     ? await prisma.experience.findMany({
         where: { sourcePlanItemId: { in: visible.map((row) => row.id) } },
-        select: { sourcePlanItemId: true, attendance: true, feedbackSentiment: true, feedbackComment: true, feedbackRating: true, entityId: true },
+        select: { sourcePlanItemId: true, userId: true, attendance: true, feedbackSentiment: true, feedbackComment: true, feedbackRating: true, entityId: true },
       })
     : [];
   const reviews = experiences.length
@@ -69,6 +69,8 @@ export async function listPastPlanEntries(input: { userId: string; page: number;
     items: visible.flatMap((row) => {
       if (!row.date) return [];
       const rated = stateById.get(row.id);
+      // Attendance belongs to the shared plan; private feedback belongs to its recorder.
+      const ownFeedback = rated?.userId === input.userId ? rated : undefined;
       const review = rated?.attendance === "ATTENDED" ? reviewByTarget.get(rated.entityId) : undefined;
       const typeLabel = row.placeId
         ? "Место"
@@ -85,10 +87,10 @@ export async function listPastPlanEntries(input: { userId: string; page: number;
         title: row.activity?.title || row.place?.title || row.title || "Запись",
         typeLabel,
         attendance: rated?.attendance ?? null,
-        sentiment: rated?.feedbackSentiment ?? null,
+        sentiment: ownFeedback?.feedbackSentiment ?? null,
         cancelled: row.status === "CANCELLED",
-        rating: review?.rating ?? (rated?.attendance === "ATTENDED" ? rated.feedbackRating : null),
-        comment: review?.text || rated?.feedbackComment || null,
+        rating: review?.rating ?? (ownFeedback?.attendance === "ATTENDED" ? ownFeedback.feedbackRating : null),
+        comment: review?.text || ownFeedback?.feedbackComment || null,
         cover: row.coverImageUrl || row.activity?.coverImageUrl || null,
       }];
     }),

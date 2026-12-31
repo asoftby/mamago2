@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { formatHHMM } from "@/lib/formatters/date";
 import { loadClassCard } from "@/server/offers/classCard.service";
 import { BookingNotFoundError, BookingValidationError, createPublicClassRequest } from "./booking.service";
 
@@ -100,7 +102,35 @@ test("без выбранного способа записи занятие п�
   await db.offer.update({ where: { id: offerId }, data: { bookingEnabled: false, bookingMode: null } });
   assert.equal((await loadClassCard(offerId))?.action, "REQUEST");
   assert.equal((await createPublicClassRequest(input())).status, "NEW");
-  await db.offer.update({ where: { id: offerId }, data: { bookingMode: "NONE" } });
-  await assert.rejects(createPublicClassRequest(input()), BookingNotFoundError);
+  for (const bookingMode of ["NONE", "REQUEST_ONLY", "USE_PUBLICATION_DATES", "USE_PUBLICATION_SLOTS"] as const) {
+    await db.offer.update({ where: { id: offerId }, data: { bookingMode } });
+    assert.notEqual((await loadClassCard(offerId))?.action, "REQUEST");
+    await assert.rejects(createPublicClassRequest(input()), BookingNotFoundError);
+  }
   await db.offer.update({ where: { id: offerId }, data: { bookingEnabled: true, bookingMode: "REQUEST_ONLY" } });
+});
+
+test("разовое занятие принимает только опубликованный будущий сеанс", async () => {
+  const single = await db.offer.create({ data: { ...offerData(`CR single ${run}`), productType: "ONE_TIME_ACTIVITY" } });
+  const startAt = new Date(Date.now() + 3 * 86_400_000);
+  const session = await db.offerSession.create({ data: {
+    offerId: single.id, startAt, endAt: new Date(startAt.getTime() + 3_600_000),
+  } });
+  const request = { offerId: single.id, classGroupId: null, classTariffId: null };
+  const date = getLocalDateKey(startAt);
+  const time = formatHHMM(startAt);
+  try {
+    assert.deepEqual((await loadClassCard(single.id))?.groups[0].upcoming, [{ date, time }]);
+    await rejects("requestedDate", request);
+    await rejects("requestedDate", { ...request, requestedDate: date });
+    await rejects("requestedDate", { ...request, requestedDate: getLocalDateKey(new Date(startAt.getTime() + 86_400_000)), requestedTime: time });
+    assert.equal((await createPublicClassRequest(input({ ...request, requestedDate: date, requestedTime: time }))).status, "NEW");
+    await db.offerSession.update({ where: { id: session.id }, data: { isCancelled: true } });
+    assert.equal((await loadClassCard(single.id))?.hasPublishedSchedule, true);
+    assert.deepEqual((await loadClassCard(single.id))?.groups[0].upcoming, []);
+    await rejects("requestedDate", { ...request, requestedDate: date });
+  } finally {
+    await db.bookingRequest.deleteMany({ where: { offerId: single.id } });
+    await db.offer.delete({ where: { id: single.id } });
+  }
 });

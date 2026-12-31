@@ -98,7 +98,8 @@ function RequestForm({ card, initialGroupId, initialSlot, onClose }: {
   const needsGroup = card.groups.length > 0 && !group;
   const hint = needsGroup ? "Выберите группу"
     : group && group.tariffs.length > 0 && !tariffId ? "Выберите тариф"
-      : !slot && !day ? "Выберите день"
+      : card.hasPublishedSchedule && !slot ? "Нет доступных сеансов"
+        : !slot && !day ? "Выберите день"
       : !childReady ? (manualChild ? "Укажите возраст ребёнка" : "Выберите ребёнка")
         : !isBookingPhone(phone) ? PHONE_ERROR
           : null;
@@ -171,7 +172,8 @@ function RequestForm({ card, initialGroupId, initialSlot, onClose }: {
             ))}
           </div>
         </div>
-      ) : <DayTiles options={anyDays} value={day} onPick={setDay} />}
+      ) : card.hasPublishedSchedule ? <p className={NOTE}>Нет доступных сеансов.</p>
+        : <DayTiles options={anyDays} value={day} onPick={setDay} />}
       {group ? <ClassTariffChoice key={group.id} tariffs={group.tariffs} value={tariffId} onChange={setTariffId} /> : null}
       {!adultOnly && children.length > 0 ? (
         <fieldset className="space-y-2">

@@ -2,7 +2,7 @@
 
 import { StepHeading } from "../StepHeading";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PartyOfferCard } from "../PartyOfferCard";
 import { TeamBuilder } from "../TeamBuilder";
 import { useOfferAvailability, type AvailabilitySlot } from "../../hooks/useOfferAvailability";
@@ -67,7 +67,9 @@ export function StepPick({
     onPackageAddons({ packageId: offer.id, revision: offer.packageAddonRevision ?? null, selections });
   const bestRating = Math.max(0, ...bases.map((offer) => offer.rating?.value ?? 0));
   const shownBases = showAll || ownTeam ? bases : bases.filter((offer, index) => index < TOP_COUNT || offer.id === selectedBaseId);
-  const availability = useOfferAvailability(shownBases.map((offer) => offer.id), slot);
+  const base = bases.find((offer) => offer.id === selectedBaseId);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const availability = useOfferAvailability(!loading && !error && !base ? shownBases.map((offer) => offer.id) : [], slot, gridRef);
   const additions = eligibleAddons(offers, selectedBaseId, placeType);
 
   if (loading) return <section className="mx-auto max-w-3xl py-16 text-center"
@@ -97,7 +99,6 @@ export function StepPick({
     </section>
   );
 
-  const base = bases.find((offer) => offer.id === selectedBaseId);
   if (base) return (
     <TeamBuilder base={base} additions={additions} selectedAddonIds={selectedAddonIds} onToggleAddon={onToggleAddon}
       selectedCategoryKeys={selectedCategoryKeys} onToggleCategory={onToggleCategory} onReplaceBase={() => onSelectBase(base.id)}
@@ -118,7 +119,7 @@ export function StepPick({
             Для выбранного формата подходящей основной услуги не найдено. Вернитесь к формату или измените бюджет.
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div ref={gridRef} className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {shownBases.map((offer, index) => (
               <PartyOfferCard key={offer.id} offer={offer} selected={selectedBaseId === offer.id}
                 badge={index === 0 && bases.length > 1 && matchesTheme(offer, themeSlugs) ? "Под вашу тематику"

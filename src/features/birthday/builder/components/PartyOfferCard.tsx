@@ -33,7 +33,7 @@ export function PartyOfferCard({
   const price = priceText === null ? null : money(priceText ?? offerTotalLabel(offer, selections));
   const hasPlan = Boolean(offer.program?.length || offer.packageAddons?.length);
   return (
-    <article className={"flex flex-col overflow-hidden rounded-[24px] border-2 bg-white " +
+    <article data-party-offer-id={offer.id} className={"flex flex-col overflow-hidden rounded-[24px] border-2 bg-white " +
       (selected && !summary ? "border-primary" : "border-[#EFE9DF]")}>
       <button type="button" onClick={() => setView("offer")} aria-label={"Подробнее: " + offer.title}
         className="relative block aspect-[16/10] w-full bg-[#F6F1E9]">

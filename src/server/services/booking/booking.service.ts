@@ -556,10 +556,10 @@ export async function createPublicClassRequest(input: {
     where: {
       id: input.offerId,
       productType: { in: ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] },
-      // Заявку принимает любое занятие с владельцем, кроме «без записи» и «на сайте организатора».
+      // Неявный старый режим принимает заявку; явный требует включённой записи.
       AND: [
         getPublicPublishedOfferWhere(),
-        { OR: [{ bookingMode: null }, { bookingMode: { in: ["REQUEST_ONLY", "USE_PUBLICATION_DATES", "USE_PUBLICATION_SLOTS"] } }] },
+        { OR: [{ bookingMode: null }, { bookingEnabled: true, bookingMode: { in: ["REQUEST_ONLY", "USE_PUBLICATION_DATES", "USE_PUBLICATION_SLOTS"] } }] },
       ],
     },
     select: {
@@ -623,11 +623,17 @@ export async function createPublicClassRequest(input: {
   if (replay) return replay;
 
   // Есть расписание — день и время берём только из него, нет — подойдёт любой будущий день.
-  if (input.requestedDate || input.requestedTime) {
+  if (!regular || input.requestedDate || input.requestedTime) {
     const { loadClassCard } = await import("@/server/offers/classCard.service");
     const card = await loadClassCard(offer.id);
-    const slots = card?.groups.find((item) => item.id === (group?.id ?? ""))?.upcoming ?? [];
-    const anyDay = slots.length === 0 && !input.requestedTime && (input.requestedDate ?? "") >= getLocalDateKey(new Date());
+    if (!card || (card.action !== "REQUEST" && card.action !== "SLOTS")) {
+      throw new BookingNotFoundError("Занятие недоступно для записи");
+    }
+    const slots = card.groups.find((item) => item.id === (group?.id ?? ""))?.upcoming ?? [];
+    // The single-activity card exposes published sessions as the virtual group with id "".
+    // If all of its published sessions elapsed/cancelled, do not offer arbitrary dates.
+    const anyDay = slots.length === 0 && !card.hasPublishedSchedule && !input.requestedTime &&
+      (!input.requestedDate || input.requestedDate >= getLocalDateKey(new Date()));
     if (!anyDay && !slots.some((slot) => slot.date === input.requestedDate && slot.time === input.requestedTime)) {
       throw new BookingValidationError("requestedDate", "Этот день уже недоступен. Выберите другой");
     }
