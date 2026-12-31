@@ -41,7 +41,7 @@ async function fixture() {
     name: "Standard expiry test " + suffix, ownerUserId: ownerId,
   } })).id;
 }
-const create = (data: { status?: BookingStatus; responseDueAt?: Date | null; userId?: string }) =>
+const create = (data: { status?: BookingStatus; responseDueAt?: Date | null; userId?: string; requestedDate?: Date }) =>
   prisma.bookingRequest.create({ data: {
     businessId, publicationType: PublicationType.OFFER, ...contact,
     adultsCount: 2, childrenCount: 1, status: BookingStatus.NEW, ...data,
@@ -85,6 +85,15 @@ test("overdue NEW request expires once, releases holds, notifies the client once
   assert.equal(second.expired, 0);
   assert.equal(await prisma.bookingActivity.count({ where: { bookingId: due.id, type: "REQUEST_EXPIRED" } }), 1);
   assert.equal(await prisma.notification.count({ where: { userId: clientId, entityId: due.id } }), 1);
+});
+
+test("a request without a deadline expires once its service date is over", async () => {
+  await fixture();
+  const old = await create({ requestedDate: new Date("2020-01-10") });
+  const ahead = await create({ requestedDate: new Date("2099-01-10") });
+  await expireStandardRequests(100);
+  assert.equal(await statusOf(old.id), BookingStatus.EXPIRED);
+  assert.equal(await statusOf(ahead.id), BookingStatus.NEW);
 });
 
 test("a request confirmed concurrently is not overwritten by expiry", async () => {
