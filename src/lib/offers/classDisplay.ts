@@ -62,6 +62,13 @@ export function classTariffLabel(tariff: TariffView): string {
 
 export const isFreeTrial = (tariff: TariffView) => tariff.kind === "TRIAL" && tariffPriceNumber(tariff.price) === 0;
 
+/** За что цена «от N»: подпись тарифа ровно с этой суммой. Совпадения нет — подписи нет. */
+export function classPriceCaption(tariffs: readonly { price: string; label: string }[], amount: string): string {
+  const price = tariffPriceNumber(amount.replace(/\s/g, ""));
+  if (!price) return "";
+  return tariffs.find((item) => tariffPriceNumber(item.price) === price)?.label ?? "";
+}
+
 /** Цена группы или предложения: пробное занятие не занижает «от», если есть платные тарифы. */
 export function classPriceFrom(tariffs: readonly TariffView[]): string {
   const prices = tariffs.flatMap((tariff) => {

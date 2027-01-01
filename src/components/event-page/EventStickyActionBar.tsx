@@ -11,6 +11,8 @@ export interface EventStickyActionBarProps {
   ctaRef?: React.RefObject<HTMLElement | null>;
   sessionLine?: string;
   priceLabel: string;
+  /** За что цена: «Разовое занятие», «Абонемент: 8 занятий». */
+  priceCaption?: string;
   primaryLabel: string;
   primaryHref?: string;
   onPrimary: () => void;
@@ -39,6 +41,7 @@ export function EventStickyActionBar({
   ctaRef,
   sessionLine,
   priceLabel,
+  priceCaption,
   primaryLabel,
   primaryHref,
   onPrimary,
@@ -106,6 +109,7 @@ export function EventStickyActionBar({
               {sessionLine}
             </p>
           )}
+          {priceCaption ? <p className="truncate text-[12px] text-[#6F675F]">{priceCaption}</p> : null}
           {(() => {
             const { prefix, amount, suffix } = getPublicationPriceParts(priceLabel);
             return (
@@ -197,6 +201,7 @@ export function EventStickyActionBar({
       aria-label="Действия с событием"
     >
       <div className="min-w-0 flex-1">
+        {priceCaption ? <div className="truncate text-[12px] leading-tight text-[#6F675F]">{priceCaption}</div> : null}
         <div className="truncate text-[21px] font-semibold leading-tight tracking-[-0.015em] text-[#141210]">
           {renderCurrencyText(formatCompactPrice(priceLabel), { iconSize: "digit" })}
           {priceSuffix ? <span className="text-[13px] font-normal text-[#5C544B]"> · {priceSuffix}</span> : null}

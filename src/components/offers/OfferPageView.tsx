@@ -1,5 +1,6 @@
 "use client";
 
+import { classPriceCaption } from "@/lib/offers/classDisplay";
 import { BookedStateLink } from "@/components/request/BookedState";
 import { pickDisplayedBooking, toBookedState, type BookedState, type OwnEventBooking } from "@/lib/event/ownEventBooking";
 import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
@@ -8,7 +9,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useRouter } from "next/navigation";
 import { isPartyProductType } from "@/lib/birthday/partyOfferCta";
 import { OwnerOfferEditDropdown } from "./OwnerOfferEditDropdown";
-import { publicOfferPriceLabel } from "./publicOfferPriceLabel";
+import { publicOfferPriceLabel, publicOfferShowsPaidPrices } from "./publicOfferPriceLabel";
 import { PublicOfferContent } from "./PublicOfferContent";
 import { PUBLICATION_PAGE_CLASS } from "@/components/publication-page/PublicationPageLayout";
 import { Container } from "@/components/ui/Container";
@@ -636,6 +637,8 @@ export function OfferPageView({
         ctaRef={ctaRef}
         sessionLine={stickySessionLine}
         priceLabel={presentation === "public" ? publicOfferPriceLabel(data.pricing, stickyPriceLabel) : stickyPriceLabel}
+        priceCaption={classCard && publicOfferShowsPaidPrices(data.pricing)
+          ? classPriceCaption(classCard.groups.flatMap((group) => group.tariffs), data.pricing.priceDisplay ?? "") : undefined}
         primaryLabel={data.cta.primaryLabel}
         primaryHref={!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL"
           ? data.resolvedCta.externalTarget?.href : undefined}
