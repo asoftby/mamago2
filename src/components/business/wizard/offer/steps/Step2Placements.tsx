@@ -8,7 +8,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { AdditionalPlacements } from "../components/AdditionalPlacements";
 import { PartyDurationCapacityFields } from "../components/PartyDurationCapacityFields";
 import type { BirthdayLocationType, OfferFormData, PartyCategory, PartyOccasion } from "../types";
 import { Input } from "@/components/ui/input";
@@ -23,8 +22,6 @@ interface Step2PlacementsProps {
     updates: Partial<OfferFormData> | ((prev: OfferFormData) => Partial<OfferFormData>),
   ) => void;
   isEditable: boolean;
-  /** Новый мастер: блок «другие разделы каталога» показывает «О предложении» один раз, здесь он скрыт. */
-  showAdditionalPlacements?: boolean;
   /** Context-specific questions in the new six-step wizard; legacy remains unchanged. */
   v2?: boolean;
 }
@@ -52,7 +49,6 @@ export function Step2Placements({
   data,
   onChange,
   isEditable,
-  showAdditionalPlacements = true,
   v2 = false,
 }: Step2PlacementsProps) {
   const isService = data.productType === "PARTY_SERVICE";
@@ -291,9 +287,6 @@ export function Step2Placements({
               ))}
             </div>
           </div>
-          {showAdditionalPlacements ? (
-            <AdditionalPlacements data={data} onChange={onChange} isEditable={isEditable} />
-          ) : null}
         </div>
         </CollapsibleContent>
       </Collapsible>

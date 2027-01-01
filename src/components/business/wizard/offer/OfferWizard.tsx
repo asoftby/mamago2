@@ -948,7 +948,7 @@ export function OfferWizard({
         case "type":
           return <Step1Type {...commonProps} showCategories={variant === "v2"} />;
         case "placements":
-          return <Step2Placements {...commonProps} showAdditionalPlacements={false} v2 />;
+          return <Step2Placements {...commonProps} v2 />;
         case "details":
           return <Step2Information {...commonProps} v2 />;
         case "photo":
