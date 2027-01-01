@@ -50,7 +50,7 @@ export function ClassTariffsEditor(props: ClassGroupBlockProps) {
                   <Input aria-label={`Тариф ${index + 1}: название`} maxLength={120} value={tariff.title} disabled={!isEditable}
                     onChange={(event) => patch(tariff.id, { title: event.target.value })} />
                 </Field>
-                <Field label="Цена" labelNode={renderCurrencyText(`Цена, ${BYN_SYMBOL}`)} required>
+                <Field label="Цена" labelNode={renderCurrencyText(`Цена, ${BYN_SYMBOL}`, { iconSize: "mono" })} required>
                   <div className="flex items-center gap-2">
                     <Input aria-label={`Тариф ${index + 1}: цена`} inputMode="decimal" placeholder="0" value={free ? "" : tariff.price}
                       disabled={!isEditable || free} aria-invalid={badPrice}
