@@ -37,8 +37,7 @@ export function ClassTariffsEditor({ tariffs, onChange: setTariffs, isEditable }
           <Input aria-label={`Тариф ${index + 1}: цена`} inputMode="decimal" placeholder="0" value={free ? "" : tariff.price}
             disabled={!isEditable || free} aria-invalid={badPrice}
             onChange={(event) => patch(tariff.id, { price: event.target.value })} />
-          <Button type="button" variant="outline" aria-pressed={free} disabled={!isEditable}
-            className={free ? "border-emerald-600 bg-emerald-200 hover:bg-emerald-200" : "border-transparent bg-emerald-100 hover:bg-emerald-200"}
+          <Button type="button" variant={free ? "business" : "outline"} aria-pressed={free} disabled={!isEditable}
             onClick={() => patch(tariff.id, { price: free ? "" : "0" })}>Бесплатно</Button>
         </div>
         {badPrice ? <p className="text-xs text-destructive">Укажите цену числом, например 25 или 25,50</p> : null}
