@@ -2,10 +2,13 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { offerOwnerBusinessId } from "@/lib/offers/offerOwner";
+import { canBePartyBase, isPartyProductType } from "@/lib/birthday/partyOfferCta";
+import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 
 /**
  * Единственное правило кнопки «Записаться» на карточке предложения в списках: кнопка есть,
- * когда действие очевидно — настроено расписание, включена заявка или есть ссылка организатора.
+ * когда действие очевидно — настроено расписание, включена заявка, есть ссылка организатора
+ * или праздник можно заказать в конструкторе.
  * Один запрос на весь список.
  */
 export async function loadBookableOfferIds(offerIds: readonly string[], now = new Date()): Promise<Set<string>> {
@@ -15,6 +18,7 @@ export async function loadBookableOfferIds(offerIds: readonly string[], now = ne
     where: { id: { in: [...offerIds] } },
     select: {
       id: true, bookingEnabled: true, bookingMode: true, ownerBusinessId: true,
+      productType: true, category: true, partyLocationType: true,
       place: { select: { ownerBusinessId: true } },
       offerBooking: {
         select: { externalUrl: true, rules: { where: { OR: [{ validTo: null }, { validTo: { gte: today } }] }, select: { id: true }, take: 1 } },
@@ -23,7 +27,11 @@ export async function loadBookableOfferIds(offerIds: readonly string[], now = ne
       sessions: { where: { isCancelled: false, startAt: { gte: now } }, select: { id: true }, take: 1 },
     },
   });
+  const builder = isDeferredPublicFeatureEnabled("birthdayBuilder");
   return new Set(offers.filter((offer) => {
+    // То же правило, что на странице предложения: праздник заказывают в конструкторе.
+    if (builder && isPartyProductType(offer.productType) && offerOwnerBusinessId(offer) &&
+      canBePartyBase(offer.productType, offer.category, offer.partyLocationType)) return true;
     if (offer.bookingMode === "NONE") return false;
     if (offer.bookingMode === "EXTERNAL") return Boolean(offer.offerBooking?.externalUrl?.trim());
     if (!offerOwnerBusinessId(offer)) return false;

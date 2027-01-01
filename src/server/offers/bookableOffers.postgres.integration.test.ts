@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
 import { loadBookableOfferIds } from "./bookableOffers.service";
+import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || !["127.0.0.1", "localhost"].includes(new URL(databaseUrl).hostname)) {
@@ -45,6 +46,11 @@ test("кнопка только при расписании, включённо�
   } });
   const orphan = await offer("orphan", { placeId: orphanPlace.id, bookingEnabled: true, bookingMode: "REQUEST_ONLY", ...session });
 
-  const bookable = await loadBookableOfferIds([empty, slotsNoSchedule, request, scheduled, closed, external, orphan]);
-  assert.deepEqual([...bookable].sort(), [request, scheduled, external].sort());
+  // Праздник заказывают в конструкторе без настроек записи; торт как основа не подходит.
+  const party = await offer("party", { productType: "PARTY_PACKAGE", bookingEnabled: false, bookingMode: null });
+  const cake = await offer("cake", { productType: "PARTY_SERVICE", category: "CAKE", bookingEnabled: false, bookingMode: null });
+
+  const bookable = await loadBookableOfferIds([empty, slotsNoSchedule, request, scheduled, closed, external, orphan, party, cake]);
+  const builder = isDeferredPublicFeatureEnabled("birthdayBuilder") ? [party] : [];
+  assert.deepEqual([...bookable].sort(), [request, scheduled, external, ...builder].sort());
 });
