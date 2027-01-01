@@ -1,3 +1,4 @@
+import { loadBookableOfferIds } from "@/server/offers/bookableOffers.service";
 import { buildCanonicalOfferPriceWhere, buildClassesAgeWhere } from "@/server/discovery/offerFilterWhere";
 import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
 import { resolveTerritoryCityIds } from "@/server/territory/resolveTerritoryCityIds";
@@ -185,6 +186,7 @@ export async function getClassesDiscoveryFeed(
     }
   }
 
+  const bookable = await loadBookableOfferIds(rows.map((row) => row.id));
   const chipTitleBySlug = options?.chipTitleBySlug ?? new Map<string, string>();
 
   // Business quality boost — soft multiplier based on booking reputation.
@@ -252,8 +254,8 @@ export async function getClassesDiscoveryFeed(
         (offer.campProgramType ? "Лагерь" : "Занятие"),
       engagementScore: finalEngagement,
       isPromoted,
-      // «Без записи» — без кнопки; у остальных занятий её ставит сама карточка.
-      ...(offer.bookingMode === "NONE" ? { cta: null } : {}),
+      // Без очевидного действия кнопки нет; иначе её ставит сама карточка.
+      ...(bookable.has(offer.id) ? {} : { cta: null }),
       crossRegionReason: crossRegion && isPromoted ? "PAID_BOOST" : undefined,
     };
   });

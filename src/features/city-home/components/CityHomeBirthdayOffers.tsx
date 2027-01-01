@@ -65,6 +65,7 @@ export function CityHomeBirthdayOffers({ offers }: { offers: BirthdayCatalogItem
           <div className={HOME_CARD_SHELL}>
             <OfferCard
               id={offer.id}
+              cta={offer.bookable ? undefined : null}
               title={offer.title}
               href={getOfferPublicPath({ slug: offer.slug ?? offer.id }, citySlug)}
               imageUrl={offer.coverImage ?? undefined}

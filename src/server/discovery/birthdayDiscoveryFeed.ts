@@ -1,3 +1,4 @@
+import { loadBookableOfferIds } from "@/server/offers/bookableOffers.service";
 import { resolveTerritoryScope } from "@/server/territory/territoryScope";
 import { ActivityFormat, PartyCategory, type AgePolicy, type PublicationPriceMode } from "@prisma/client";
 import prisma from "@/lib/prisma";
@@ -129,9 +130,11 @@ export async function getBirthdayDiscoveryPage(
       take: pageSize,
     }),
   ]);
+  const bookable = await loadBookableOfferIds(rows.map((offer) => offer.id));
   const activities = rows.flatMap((offer): ActivityMock[] =>
     offer.slug && (offer.productType === "PARTY_SERVICE" || offer.productType === "PARTY_PACKAGE")
-      ? [projectBirthdayOfferCard({ ...offer, productType: offer.productType }, offer.place?.city?.slug ?? citySlug)]
+      ? [{ ...projectBirthdayOfferCard({ ...offer, productType: offer.productType }, offer.place?.city?.slug ?? citySlug),
+          ...(bookable.has(offer.id) ? {} : { cta: null }) }]
       : [],
   );
   return { activities, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) };

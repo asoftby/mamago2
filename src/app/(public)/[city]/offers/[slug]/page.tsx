@@ -1,3 +1,4 @@
+import { loadBookableOfferIds } from "@/server/offers/bookableOffers.service";
 import { offerAccessTarget, offerOwnerBusinessId } from "@/lib/offers/offerOwner";
 import { getCityDisplayName } from "@/lib/city/cityDisplayNames";
 import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
@@ -253,10 +254,12 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
         take: 8,
       })
     : [];
+  const bookableOtherIds = await loadBookableOfferIds(otherOffersRaw.map((candidate) => candidate.id));
   const otherOffers = otherOffersRaw
     .filter((candidate) => isReleaseScopedOfferPubliclyVisible(candidate) && candidate.slug && candidate.place?.city?.slug)
     .map((candidate) => ({
       id: candidate.id,
+      ...(bookableOtherIds.has(candidate.id) ? {} : { cta: null }),
       title: candidate.title,
       href: getOfferPublicPath({ slug: candidate.slug! }, candidate.place!.city!.slug),
       image: candidate.coverImage,

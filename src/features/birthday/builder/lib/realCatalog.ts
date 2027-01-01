@@ -5,6 +5,8 @@ export type BirthdayCatalogItem = {
   title: string;
   productType: "PARTY_SERVICE" | "PARTY_PACKAGE";
   category: PartyCategoryKey | null;
+  /** Есть ли на карточке кнопка «Записаться», см. loadBookableOfferIds. */
+  bookable?: boolean;
   businessId: string;
   businessName: string;
   placeId: string;

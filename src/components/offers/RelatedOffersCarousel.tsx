@@ -7,7 +7,7 @@ import { HorizontalCardRow } from "@/features/city-home/components/HorizontalCar
 import { CityHomeAllLink } from "@/features/city-home/components/CityHomeAllLink";
 
 export type RelatedOffer = Pick<OfferCardProps, "id" | "title" | "href" | "imageUrl" | "priceLabel" | "dateLabel" | "categoryLabel" |
-  "rating" | "reviewsCount" | "isPromoted" | "saveDateISO" | "saveDateEndISO">;
+  "rating" | "reviewsCount" | "isPromoted" | "saveDateISO" | "saveDateEndISO" | "cta">;
 
 /** Same carousel, poster sizing and offer cards as the city homepage classes row. */
 export function RelatedOffersCarousel({ offers, citySlug, title = "Другие наши предложения" }: {
