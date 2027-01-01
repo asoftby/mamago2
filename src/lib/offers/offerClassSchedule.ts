@@ -180,7 +180,7 @@ export const classScheduleInputSchema = z
             id: z.string().min(1).max(128),
             kind: z.enum(CLASS_TARIFF_KINDS).nullable().optional(),
             title: z.string().trim().min(1).max(120),
-            price: z.string().trim().regex(/^\d+(?:[.,]\d{1,2})?$/, "Цена должна быть числом в BYN с точностью до двух знаков"),
+            price: z.string().trim().regex(/^\d+(?:[.,]\d{1,2})?$/, "Укажите цену числом, например 25 или 25,50"),
             unit: z.string().trim().min(1).max(80),
             periodDays: z.number().int().min(1).max(366).nullable().optional(),
             visitsCount: z.number().int().min(1).max(365).nullable().optional(),

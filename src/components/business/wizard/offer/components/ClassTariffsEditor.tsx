@@ -34,7 +34,7 @@ export function ClassTariffsEditor({ tariffs, onChange: setTariffs, isEditable }
     return (
       <Field label={label} labelNode={renderCurrencyText(`${label}, ${BYN_SYMBOL}`, { iconSize: "mono" })} required>
         <div className="flex items-center gap-2">
-          <Input aria-label={`Тариф ${index + 1}: цена`} inputMode="decimal" placeholder="0" value={free ? "" : tariff.price}
+          <Input aria-label={`Тариф ${index + 1}: цена`} inputMode="decimal" placeholder="Укажите цену" value={free ? "" : tariff.price}
             disabled={!isEditable || free} aria-invalid={badPrice}
             onChange={(event) => patch(tariff.id, { price: event.target.value })} />
           <Button type="button" variant={free ? "business" : "outline"} aria-pressed={free} disabled={!isEditable}

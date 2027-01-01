@@ -208,6 +208,9 @@ function humanizeOfferFieldPath(fieldPath: string): string {
   const directMatch = OFFER_API_FIELD_LABELS[fieldPath];
   if (directMatch) return directMatch;
 
+  const tariff = /classSchedule\.groups\.(\d+)\.tariffs\.(\d+)\./.exec(fieldPath);
+  if (tariff) return `группа ${Number(tariff[1]) + 1}, тариф ${Number(tariff[2]) + 1}`;
+
   const normalized = fieldPath.replace(/\.\d+/g, "");
   const normalizedMatch = OFFER_API_FIELD_LABELS[normalized];
   if (normalizedMatch) return normalizedMatch;
@@ -672,7 +675,8 @@ export function OfferWizard({
           wizardCompletedSteps: completedSteps,
           includeSchedule: variant === "v2" && scheduleChanged,
           classContentUnchanged: isClassContentUnchanged(form),
-          preserveClassPricingDraft: offer?.status === "DRAFT",
+          // Новое предложение тоже черновик: `offer` появляется только при редактировании.
+          preserveClassPricingDraft: mode === "create" || offer?.status === "DRAFT",
           previousSchedule: (JSON.parse(baselineFormJson) as OfferFormData).schedule,
           previousClassDuration: (JSON.parse(baselineFormJson) as OfferFormData).classDuration,
         });
