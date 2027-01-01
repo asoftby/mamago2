@@ -20,8 +20,8 @@ const BOOKING: EventCardCta = { kind: "booking", label: "Записаться" }
  */
 export type EventCardCta =
   | { kind: "booking"; label: "Записаться" }
-  /** Занятия и праздники: страница предложения, сразу с окном записи. */
-  | { kind: "page"; label: "Записаться"; url: string }
+  /** Занятия и праздники: страница предложения, сразу с окном записи или заказа. */
+  | { kind: "page"; label: "Записаться" | "Заказать"; url: string }
   | {
       kind: "link";
       label: "Купить билет" | "Записаться";

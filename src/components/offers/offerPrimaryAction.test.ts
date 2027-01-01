@@ -6,7 +6,7 @@ import { resolveCanonicalCta } from "@/lib/cta-platform/resolver";
 
 const base = {
   data: { hasPrimaryAction: true, classSlotBookingEnabled: false, resolvedCta: undefined, cta: { primaryLabel: "Записаться" } },
-  partyHref: null, isClassOffer: true, hasDirectRequest: false, hasCustomPrimary: false, shiftCount: 0,
+  isPartyOrder: false, isClassOffer: true, hasDirectRequest: false, hasCustomPrimary: false, shiftCount: 0,
 } as unknown as Parameters<typeof hasReachableOfferPrimaryAction>[0];
 type Patch = Omit<Partial<typeof base>, "data"> & { data?: Record<string, unknown> };
 const reach = (patch: Patch) =>
@@ -16,7 +16,7 @@ const reach = (patch: Patch) =>
 assert.equal(reach({}), false);
 assert.equal(reach({ data: { hasPrimaryAction: false, classSlotBookingEnabled: true } }), false, "server says no action");
 // Every real channel keeps the button.
-assert.equal(reach({ partyHref: "/minsk/birthday/make?base=1" }), true);
+assert.equal(reach({ isPartyOrder: true }), true);
 assert.equal(reach({ data: { classSlotBookingEnabled: true } }), true);
 assert.equal(reach({ hasDirectRequest: true }), true, "class request form");
 assert.equal(reach({ isClassOffer: false, hasDirectRequest: true }), false, "non-class request form lives in its own button");
@@ -49,7 +49,7 @@ assert.equal(reach({
   data: { resolvedCta: unavailable, cta: { primaryLabel: "x", phone: "+375290000000" } },
 }), false);
 // The builder and configured class slots take precedence over external resolution.
-assert.equal(reach({ partyHref: "/minsk/birthday/make?base=1", data: { resolvedCta: unavailable } }), true);
+assert.equal(reach({ isPartyOrder: true, data: { resolvedCta: unavailable } }), true);
 assert.equal(reach({ data: { classSlotBookingEnabled: true, resolvedCta: unavailable } }), true);
 assert.equal(reach({ data: { hasPrimaryAction: false, resolvedCta: available } }), false);
 
@@ -61,7 +61,7 @@ assert.equal(offerStickyPriceSuffix({ isPartyOffer: false, isClassOffer: false, 
 // The page uses one policy for hero, sticky bar and promo block.
 const page = readFileSync(join(__dirname, "OfferPageView.tsx"), "utf8");
 assert.ok(page.includes("hasPurchaseUrl={hasReachablePrimaryAction && !booked}"));
-assert.ok(page.includes('primaryHref={!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL"'));
+assert.ok(page.includes('primaryHref={!partyOrder && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL"'));
 assert.equal(page.split("data={actionData}").length - 1, 2, "both heroes");
 assert.ok(page.includes("hasReachablePrimaryAction && !booked && data.promoCta && <OfferPromoCta"));
 

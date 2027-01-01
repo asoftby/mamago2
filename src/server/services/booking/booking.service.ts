@@ -23,6 +23,7 @@ import {
   isNewRequestSectionPaused,
   NEW_REQUESTS_PAUSED_MESSAGE,
 } from "@/lib/release/newRequestPause";
+import { isPartyProductType, partyTakesDirectRequest } from "@/lib/birthday/partyOfferCta";
 import {
   assertGuestSeatLimit,
   classHoldMinutes,
@@ -1301,7 +1302,9 @@ async function createPublicationBooking(
     if (!manual && isNewRequestPausedForProductType(offer.productType)) {
       throw new NewRequestsPausedError();
     }
-    if (!offer.bookingEnabled) {
+    // A party offer takes a separate request without booking settings, as the builder does.
+    const partyRequest = !manual && isPartyProductType(offer.productType) && partyTakesDirectRequest(offer.bookingMode);
+    if (!offer.bookingEnabled && !partyRequest) {
       throw new BookingValidationError("publicationId", "Запись недоступна для этого предложения");
     }
     if (!offer.place?.ownerBusinessId) {

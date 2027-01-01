@@ -30,7 +30,7 @@ import { BuilderContextPanel } from "./BuilderContextPanel";
 import type { BuilderStep, PlaceType } from "../types/builder";
 import { partyRequest } from "../lib/partySubmitFlow";
 import {
-  builderStateFromDraft, partyReviewScope, partyReviewStorageKey, type RestorableDraft,
+  builderStateFromDraft, draftFromSavedOffers, partyReviewScope, partyReviewStorageKey, type RestorableDraft,
 } from "../lib/partyDraftRestore";
 import type { PartyFlowState } from "../lib/partySubmitFlow";
 
@@ -179,13 +179,17 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
       draftLoginRef.current = requestedDraftId;
       return;
     }
-    if (!draftHydrated || !submissionOwnerId) return;
+    if (!draftHydrated || !submissionOwnerId || catalog.status === "loading") return;
     draftRequestRef.current = requestedDraftId;
     const ownerId = submissionOwnerId;
     void (async () => {
       try {
         const draft = await partyRequest<RestorableDraft>("/api/parent/parties/" + encodeURIComponent(requestedDraftId), "GET");
-        const next = draft.citySlug === citySlug ? builderStateFromDraft(state, draft) : null;
+        const source = draftFromSavedOffers(draft, (offerId) => {
+          const offer = catalog.offers.find((item) => item.id === offerId);
+          return offer ? placeTypeForBase(offer) : null;
+        });
+        const next = draft.citySlug === citySlug ? builderStateFromDraft(state, source) : null;
         if (!next || !next.selection.selectedBaseId || !next.quiz.placeType) {
           toast.error("Этот черновик нельзя продолжить в конструкторе");
           router.replace("/me/birthdays");
@@ -205,7 +209,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
       clearRequestedDraft();
     })();
   }, [requestedDraftId, isAuthLoading, isAuthenticated, requestLoginToSubmit, draftHydrated, submissionOwnerId,
-    citySlug, state, replaceState, router, clearRequestedDraft, catalog.offers]);
+    citySlug, state, replaceState, router, clearRequestedDraft, catalog.offers, catalog.status]);
 
   // Persisted selections must be pruned when a party format or base changes.
   const { pruneCatalogSelection } = builder;

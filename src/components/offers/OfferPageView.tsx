@@ -6,7 +6,6 @@ import { pickDisplayedBooking, toBookedState, type BookedState, type OwnEventBoo
 import { BLOCK_HEADING } from "@/components/publication-page/blockTitle";
 import "@/styles/event-page.css";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { isPartyProductType } from "@/lib/birthday/partyOfferCta";
 import { OwnerOfferEditDropdown } from "./OwnerOfferEditDropdown";
 import { publicOfferPriceLabel, publicOfferShowsPaidPrices } from "./publicOfferPriceLabel";
@@ -43,6 +42,7 @@ import { CallModal } from "@/components/shared/CallModal";
 import { FaqSection } from "@/components/public/FaqSection";
 import { DirectRequestCta } from "@/components/direct/DirectRequestCta";
 import { postAnalyticsEvent } from "@/lib/analytics/client";
+import { PartyOrderSheet } from "@/features/birthday/components/PartyOrderSheet";
 import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
 import { useRegisterHeaderSaveAction } from "@/contexts/PublicationIntentContext";
 import { shouldFetchOwnSaveStatus } from "@/features/save/saveStatusFetchGuard";
@@ -149,12 +149,12 @@ export function OfferPageView({
   const [classSlot, setClassSlot] = useState<ClassSlot | null>(null);
   const [classFormOpen, setClassFormOpen] = useState(false);
   const takesClassRequests = classCard?.action === "REQUEST";
-  const router = useRouter();
-  // A party offer with a builder link is ordered there, never as a class or a Direct
-  // request. Without the link (builder off, or an add-on) its own settings apply.
+  // A party offer is ordered in its own window, never as a class or a Direct
+  // message. With the builder off its own booking settings apply.
   const isPartyOffer = isPartyProductType(data.productType);
-  const partyHref = isPartyOffer ? data.partyBuilderHref ?? null : null;
-  const isClassOffer = !partyHref && (data.productType === "REGULAR_ACTIVITY" ||
+  const partyOrder = isPartyOffer ? data.partyOrder ?? null : null;
+  const [partyOrderOpen, setPartyOrderOpen] = useState(false);
+  const isClassOffer = !partyOrder && (data.productType === "REGULAR_ACTIVITY" ||
     data.productType === "ONE_TIME_ACTIVITY" || data.offerType === "REGULAR");
   // Занятие без онлайн-записи или без свободного времени: та же заявка.
   const takesRequestInstead = Boolean(isClassOffer && direct && classCard && classCard.action !== "NONE");
@@ -278,8 +278,8 @@ export function OfferPageView({
       citySlug: data.citySlug,
       meta: { source: "detail", targetAction: "primary" },
     });
-    if (partyHref) {
-      router.push(partyHref);
+    if (partyOrder) {
+      setPartyOrderOpen(true);
       return;
     }
     if (data.hasPrimaryAction === false) return;
@@ -320,7 +320,7 @@ export function OfferPageView({
       return;
     }
     toast.error("Организатор пока не подключил приём заявок. Попробуйте связаться с ним позже.");
-  }, [data.citySlug, data.cta.phone, data.cta.phones, data.hasPrimaryAction, data.classSlotBookingEnabled, data.id, data.resolvedCta, direct, isClassOffer, onPrimary, openBookingForShift, partyHref, takesClassRequests, classCard, router, shiftOptions]);
+  }, [data.citySlug, data.cta.phone, data.cta.phones, data.hasPrimaryAction, data.classSlotBookingEnabled, data.id, data.resolvedCta, direct, isClassOffer, onPrimary, openBookingForShift, partyOrder, takesClassRequests, classCard, shiftOptions, setPartyOrderOpen]);
 
   // Кнопка «Записаться» на карточке ведёт сюда с ?book=1: открываем то же окно, что и кнопка страницы.
   const primaryRef = useRef(handlePrimary);
@@ -340,14 +340,14 @@ export function OfferPageView({
   const handleStickyPrimary = useCallback(() => {
     // Sticky bar renders a real external anchor; the browser follows it.
     // Do not open a second tab from the shared click handler.
-    if (!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL") {
+    if (!partyOrder && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL") {
       void postAnalyticsEvent({ eventType: "CTA_CLICK", entityType: "OFFER",
         entityId: data.id, vertical: "CITY", citySlug: data.citySlug,
         meta: { source: "detail", targetAction: "external" } });
       return;
     }
     handlePrimary();
-  }, [data.citySlug, data.classSlotBookingEnabled, data.id, data.resolvedCta, handlePrimary, partyHref]);
+  }, [data.citySlug, data.classSlotBookingEnabled, data.id, data.resolvedCta, handlePrimary, partyOrder]);
 
   const handleSave = useCallback(() => {
     if (onSave) {
@@ -472,14 +472,14 @@ export function OfferPageView({
   // A primary button must lead somewhere. Without slots, a link, a request form, shifts or a
   // phone the click could only show an error, so the button is not offered at all.
   const hasReachablePrimaryAction = hasReachableOfferPrimaryAction({
-    data, partyHref, isClassOffer, hasDirectRequest: Boolean(direct),
+    data, isPartyOrder: Boolean(partyOrder), isClassOffer, hasDirectRequest: Boolean(direct),
     hasCustomPrimary: Boolean(onPrimary) || takesClassRequests, shiftCount: shiftOptions.length,
   });
   const actionData = hasReachablePrimaryAction || data.hasPrimaryAction === false
     ? data : { ...data, hasPrimaryAction: false };
 
   const [messageOpen, setMessageOpen] = useState(false);
-  const requestWindowOpen = classBookingOpen || classFormOpen || messageOpen || Boolean(bookingShift);
+  const requestWindowOpen = partyOrderOpen || classBookingOpen || classFormOpen || messageOpen || Boolean(bookingShift);
   const requestWindowWasOpen = useRef(false);
   useEffect(() => {
     if (requestWindowWasOpen.current && !requestWindowOpen) queueMicrotask(() => { void loadIdeaStatus(); });
@@ -491,7 +491,7 @@ export function OfferPageView({
   const isPlanSaved = localSave?.kind === "plan";
   const planDate = localSave?.kind === "plan" ? localSave.dateISO ?? null : null;
 
-  const directSlot = direct && !partyHref && !isClassOffer && data.offerType !== "REGULAR" && !data.classSlotBookingEnabled &&
+  const directSlot = direct && !partyOrder && !isClassOffer && data.offerType !== "REGULAR" && !data.classSlotBookingEnabled &&
     data.hasPrimaryAction !== false && data.resolvedCta?.actionKind !== "EXTERNAL" ? (
       <DirectRequestCta
         publicationRef={{ publicationType: "OFFER", offerId: direct.offerId }}
@@ -506,9 +506,7 @@ export function OfferPageView({
     ) : null;
   const isPublicPage = presentation === "public";
   const ownBooking = pickDisplayedBooking(ownBookings, new Date());
-  // Праздник оформляется в конструкторе — там статус свой.
-  const booked: BookedState | null = partyHref ? null
-    : ownBooking ? toBookedState(ownBooking)
+  const booked: BookedState | null = ownBooking ? toBookedState(ownBooking)
     : threadId ? { text: "Заявка отправлена — ждём ответа", shortText: "Заявка отправлена", href: `/me/direct/${threadId}` }
     : null;
   const renderGroupCta = (group: ClassCardGroup | null) => booked ? <BookedStateLink state={booked} className="w-full" /> : hasReachablePrimaryAction ? (
@@ -630,7 +628,7 @@ export function OfferPageView({
         priceCaption={classCard && publicOfferShowsPaidPrices(data.pricing)
           ? classPriceCaption(classCard.groups.flatMap((group) => group.tariffs), data.pricing.priceDisplay ?? "") : undefined}
         primaryLabel={data.cta.primaryLabel}
-        primaryHref={!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL"
+        primaryHref={!partyOrder && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL"
           ? data.resolvedCta.externalTarget?.href : undefined}
         priceSuffix={stickyPriceSuffix}
         hasPurchaseUrl={hasReachablePrimaryAction && !booked}
@@ -658,6 +656,17 @@ export function OfferPageView({
           card={classCard}
           groupId={classBookingGroupId}
           slot={classSlot}
+        />
+      ) : null}
+
+      {partyOrder ? (
+        <PartyOrderSheet
+          open={partyOrderOpen}
+          onOpenChange={setPartyOrderOpen}
+          offerId={data.id}
+          title={data.title}
+          ticket={saveScenario.kind === "quickdate" && saveScenario.ticket ? saveScenario.ticket : { title: data.title }}
+          direct={partyOrder.direct}
         />
       ) : null}
 
