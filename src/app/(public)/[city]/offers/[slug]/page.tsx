@@ -15,7 +15,6 @@ import { buildOfferStructuredData } from "@/lib/seo/schema/buildOfferStructuredD
 import { buildBreadcrumbJsonLd } from "@/lib/seo/schema/buildBreadcrumbJsonLd";
 import { buildFaqJsonLd } from "@/lib/seo/schema/buildFaqJsonLd";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { wishlistEnabled } from "@/server/wishlist/wishlistPure";
 import { AnalyticsDetailBeacon } from "@/components/analytics/AnalyticsDetailBeacon";
 import { buildOgMeta } from "@/lib/seo/buildOgMeta";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
@@ -364,7 +363,6 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
         direct={directCta}
         otherOffers={otherOffers}
         classCard={classCard}
-        wishlistEnabled={wishlistEnabled()}
       />
     </>
   );
