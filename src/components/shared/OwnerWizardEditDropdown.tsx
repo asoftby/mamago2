@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BODY, HEADING, QUIET, SheetDialog } from "@/components/activity/sheetUi";
+import { BODY, HEADING, SheetDialog } from "@/components/activity/sheetUi";
+import { PUBLICATION_PRIMARY_ACTION_CLASS } from "@/components/publication-page/publicationStyles";
 import { cn } from "@/lib/utils";
 
 export type OwnerWizardEditStep = {
@@ -25,7 +26,7 @@ export function OwnerWizardEditDropdown({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={cn(QUIET, "text-[#141210] underline underline-offset-4", className)}>
+      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={cn(PUBLICATION_PRIMARY_ACTION_CLASS, "w-full flex-none bg-[#141210] hover:bg-[#2B2622]", className)}>
         {label}
       </button>
       <SheetDialog open={open} onOpenChange={setOpen} title={label}>
