@@ -8,6 +8,7 @@
  * Fonts: project primary sans for UI and display · editorial serif
  */
 
+import "@/styles/article-content.css";
 import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
 import { useCallback, useEffect, useState } from "react";
 import { markBreakingNewsSeen } from "@/features/stories/lib/seen";
@@ -424,8 +425,8 @@ function ArticleBody({ blocks }: { blocks: ArticleMvpResolvedBlock[] }) {
                 <>
                   {isPricingTextBlock ? <SectionKicker label="Сколько стоит" /> : null}
                   <div
-                    className="bn-body"
-                    style={{ color: C.ink, fontFamily: "var(--font-serif)", fontSize: 20, lineHeight: 1.7 }}
+                    className="bn-body article-text"
+                    style={{ color: C.ink }}
                     dangerouslySetInnerHTML={{ __html: articleBlockHtmlForPublic(block.text, "text") }}
                   />
                 </>
