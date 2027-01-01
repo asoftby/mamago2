@@ -51,9 +51,10 @@ export interface AuthFormProps {
 }
 
 /** Единый auth source of truth для modal/bottom-sheet/full-page. */
-/* В окне входа картинка идёт до верха и огибает крестик: центр выреза совпадает с центром кнопки. */
+// На телефоне обложка идёт от края до края: углы скругляет сама шторка, крестик лежит поверх.
+// На десктопе это карточка внутри окна с вырезом под крестик.
 const COVER_BLEED =
-  "-mx-2 w-[calc(100%+1rem)] max-w-none [mask-image:radial-gradient(circle_at_calc(100%-20px)_16px,transparent_27px,#000_27.5px)] lg:[mask-image:radial-gradient(circle_at_calc(100%-20px)_20px,transparent_27px,#000_27.5px)]";
+  "-mx-6 w-[calc(100%+3rem)] max-w-none lg:-mx-2 lg:w-[calc(100%+1rem)] lg:rounded-3xl lg:[mask-image:radial-gradient(circle_at_calc(100%-20px)_20px,transparent_27px,#000_27.5px)]";
 
 export function AuthForm({
   open,
@@ -137,7 +138,7 @@ export function AuthForm({
             width={960}
             height={400}
             data-auth-cover={bleedCover ? "bleed" : undefined}
-            className={cn("aspect-[12/5] h-auto rounded-3xl bg-[#DCEBF2]", bleedCover ? COVER_BLEED : "w-full")}
+            className={cn("aspect-[12/5] h-auto bg-[#DCEBF2]", bleedCover ? COVER_BLEED : "w-full rounded-3xl")}
           />
         )}
 
