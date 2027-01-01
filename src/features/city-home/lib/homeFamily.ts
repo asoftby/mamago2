@@ -35,6 +35,9 @@ export function looksLikeGirl(name: string): boolean {
   return GIRL_CONSONANT.has(lower) || (/[ая]$/.test(lower) && !BOY_OR_EITHER.has(lower));
 }
 
+/** Плашка появляется с 1-го числа за столько месяцев до месяца праздника. */
+const BIRTHDAY_BANNER_MONTHS_AHEAD = 2;
+
 /** «Соне в феврале 7 лет» — ближайший день рождения ребёнка. Только по настоящим датам рождения. */
 export function upcomingBirthday(personas: readonly FamilyPersona[], now: Date): UpcomingBirthday | null {
   const candidates = personas.flatMap((persona) => {
@@ -45,7 +48,7 @@ export function upcomingBirthday(personas: readonly FamilyPersona[], now: Date):
     const passed = month < now.getMonth() || (month === now.getMonth() && day < now.getDate());
     const next = new Date(now.getFullYear() + (passed ? 1 : 0), month, day);
     const age = next.getFullYear() - Number(birth[1]);
-    if (age < 1) return [];
+    if (age < 1 || now < new Date(next.getFullYear(), month - BIRTHDAY_BANNER_MONTHS_AHEAD, 1)) return [];
     const title = `${dativeName(personaName(persona))} в ${MONTHS_PREPOSITIONAL[month]} ${years(age)}`;
     return [{ time: next.getTime(), title, girl: looksLikeGirl(personaName(persona)), dismissKey: `mamago:homeBirthdayDismissed:${persona.id}:${next.getFullYear()}` }];
   });

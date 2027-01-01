@@ -5,7 +5,9 @@
  */
 
 /* ─── Article / Blog reading typography ─────────────────────────────────── */
-.article-body {
+/* .article-text — тот же основной текст у новостей: размер задан один раз. */
+.article-body,
+.article-text {
   font-family: var(--font-serif);
   font-size: 1.0625rem; /* 17px */
   line-height: 1.75;
@@ -14,7 +16,8 @@
 }
 
 @media (min-width: 768px) {
-  .article-body {
+  .article-body,
+  .article-text {
     font-size: 1.125rem; /* 18px */
     line-height: 1.8;
   }

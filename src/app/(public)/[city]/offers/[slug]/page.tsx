@@ -1,3 +1,4 @@
+import { loadBookableOfferIds } from "@/server/offers/bookableOffers.service";
 import { offerAccessTarget, offerOwnerBusinessId } from "@/lib/offers/offerOwner";
 import { getCityDisplayName } from "@/lib/city/cityDisplayNames";
 import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
@@ -14,7 +15,6 @@ import { buildOfferStructuredData } from "@/lib/seo/schema/buildOfferStructuredD
 import { buildBreadcrumbJsonLd } from "@/lib/seo/schema/buildBreadcrumbJsonLd";
 import { buildFaqJsonLd } from "@/lib/seo/schema/buildFaqJsonLd";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { wishlistEnabled } from "@/server/wishlist/wishlistPure";
 import { AnalyticsDetailBeacon } from "@/components/analytics/AnalyticsDetailBeacon";
 import { buildOgMeta } from "@/lib/seo/buildOgMeta";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
@@ -253,10 +253,12 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
         take: 8,
       })
     : [];
+  const bookableOtherIds = await loadBookableOfferIds(otherOffersRaw.map((candidate) => candidate.id));
   const otherOffers = otherOffersRaw
     .filter((candidate) => isReleaseScopedOfferPubliclyVisible(candidate) && candidate.slug && candidate.place?.city?.slug)
     .map((candidate) => ({
       id: candidate.id,
+      ...(bookableOtherIds.has(candidate.id) ? {} : { cta: null }),
       title: candidate.title,
       href: getOfferPublicPath({ slug: candidate.slug! }, candidate.place!.city!.slug),
       image: candidate.coverImage,
@@ -361,7 +363,6 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
         direct={directCta}
         otherOffers={otherOffers}
         classCard={classCard}
-        wishlistEnabled={wishlistEnabled()}
       />
     </>
   );

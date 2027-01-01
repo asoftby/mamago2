@@ -1,15 +1,14 @@
 "use client";
 
 import { Plus, Trash2 } from "@/components/icons/solar";
-import { WizardRichTextField } from "@/components/business/wizard/shared/WizardRichTextField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { BYN_SYMBOL } from "@/lib/formatters/format-price";
 import { tariffPriceNumber } from "@/lib/offers/classDisplay";
 import type { ClassTariffKind } from "@/lib/offers/offerClassSchedule";
-import { tariffOfKind, withClassGroups, type ClassTariff } from "../classOfferForm";
-import { Field, GroupBox, SingleChoice, Stepper, type ClassGroupBlockProps } from "./class/fields";
+import { tariffOfKind, type ClassTariff } from "../classOfferForm";
+import { Field, SingleChoice, Stepper } from "./class/fields";
 
 const KINDS: ReadonlyArray<{ value: ClassTariffKind; label: string }> = [
   { value: "SINGLE", label: "Разовое" },
@@ -18,23 +17,49 @@ const KINDS: ReadonlyArray<{ value: ClassTariffKind; label: string }> = [
 ];
 const MAX_TARIFFS = 12;
 
-/** Тарифы открытой группы. Те же объекты, что в расписании: второго хранилища цен нет. */
-export function ClassTariffsEditor(props: ClassGroupBlockProps) {
-  const { data, onChange, isEditable, activeGroupId } = props;
-  const groups = data.schedule.classSchedule.groups;
-  const group = groups.find((item) => item.id === activeGroupId);
-  const tariffs = group?.tariffs ?? [];
-  const setTariffs = (next: ClassTariff[]) =>
-    onChange(withClassGroups(data, groups.map((item) => (item.id === group?.id ? { ...item, tariffs: next } : item))));
+/** Тарифы одной группы. Те же объекты, что в расписании: второго хранилища цен нет. */
+export function ClassTariffsEditor({ tariffs, onChange: setTariffs, isEditable }: {
+  tariffs: ClassTariff[];
+  onChange: (tariffs: ClassTariff[]) => void;
+  isEditable: boolean;
+}) {
   const patch = (id: string, change: Partial<ClassTariff>) =>
     setTariffs(tariffs.map((tariff) => (tariff.id === id ? { ...tariff, ...change } : tariff)));
+  // Обычный случай — одна разовая цена: показываем только поле цены.
+  const simple = tariffs.length === 1 && tariffs[0].kind === "SINGLE" && tariffs[0].title === tariffOfKind("SINGLE").title;
+
+  const priceField = (tariff: ClassTariff, index: number, label: string) => {
+    const free = tariffPriceNumber(tariff.price) === 0;
+    const badPrice = tariff.price.trim() !== "" && tariffPriceNumber(tariff.price) === null;
+    return (
+      <Field label={label} labelNode={renderCurrencyText(`${label}, ${BYN_SYMBOL}`, { iconSize: "mono" })} required>
+        <div className="flex items-center gap-2">
+          <Input aria-label={`Тариф ${index + 1}: цена`} inputMode="decimal" placeholder="0" value={free ? "" : tariff.price}
+            disabled={!isEditable || free} aria-invalid={badPrice}
+            onChange={(event) => patch(tariff.id, { price: event.target.value })} />
+          <Button type="button" variant={free ? "business" : "outline"} aria-pressed={free} disabled={!isEditable}
+            onClick={() => patch(tariff.id, { price: free ? "" : "0" })}>Бесплатно</Button>
+        </div>
+        {badPrice ? <p className="text-xs text-destructive">Укажите цену числом, например 25 или 25,50</p> : null}
+      </Field>
+    );
+  };
+
+  if (simple) {
+    return (
+      <div className="space-y-2">
+        {priceField(tariffs[0], 0, "Разовое занятие")}
+        <Button type="button" variant="link" className="h-auto min-h-11 px-0" disabled={!isEditable}
+          onClick={() => setTariffs([...tariffs, tariffOfKind("PASS")])}>
+          <Plus className="mr-1 h-4 w-4" /> Абонемент или пробное
+        </Button>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-8">
-      <GroupBox {...props} title="Цены группы" text="Цены задаются для каждой группы.">
+    <div className="space-y-4">
         {tariffs.map((tariff, index) => {
-          const free = tariffPriceNumber(tariff.price) === 0;
-          const badPrice = tariff.price.trim() !== "" && tariffPriceNumber(tariff.price) === null;
           return (
             <div key={tariff.id} className="space-y-4 rounded-xl border border-border/70 p-4">
               <div className="flex items-start gap-2">
@@ -50,16 +75,7 @@ export function ClassTariffsEditor(props: ClassGroupBlockProps) {
                   <Input aria-label={`Тариф ${index + 1}: название`} maxLength={120} value={tariff.title} disabled={!isEditable}
                     onChange={(event) => patch(tariff.id, { title: event.target.value })} />
                 </Field>
-                <Field label="Цена" labelNode={renderCurrencyText(`Цена, ${BYN_SYMBOL}`)} required>
-                  <div className="flex items-center gap-2">
-                    <Input aria-label={`Тариф ${index + 1}: цена`} inputMode="decimal" placeholder="0" value={free ? "" : tariff.price}
-                      disabled={!isEditable || free} aria-invalid={badPrice}
-                      onChange={(event) => patch(tariff.id, { price: event.target.value })} />
-                    <Button type="button" variant={free ? "business" : "outline"} aria-pressed={free} disabled={!isEditable}
-                      onClick={() => patch(tariff.id, { price: free ? "" : "0" })}>Бесплатно</Button>
-                  </div>
-                  {badPrice ? <p className="text-xs text-destructive">Укажите цену числом, например 25 или 25,50</p> : null}
-                </Field>
+                {priceField(tariff, index, "Цена")}
               </div>
               {tariff.kind === "PASS" ? (
                 <div className="flex flex-wrap gap-6">
@@ -77,19 +93,9 @@ export function ClassTariffsEditor(props: ClassGroupBlockProps) {
           );
         })}
         <Button type="button" variant="outline" className="w-full rounded-xl border-dashed"
-          disabled={!isEditable || !group || tariffs.length >= MAX_TARIFFS} onClick={() => setTariffs([...tariffs, tariffOfKind("SINGLE")])}>
+          disabled={!isEditable || tariffs.length >= MAX_TARIFFS} onClick={() => setTariffs([...tariffs, tariffOfKind("SINGLE")])}>
           <Plus className="mr-2 h-4 w-4" /> Добавить тариф
         </Button>
-      </GroupBox>
-      <WizardRichTextField
-        label="Скидки и что входит в стоимость"
-        helperText="Необязательно. Относится ко всем группам."
-        placeholder="Материалы входят в цену, второму ребёнку скидка…"
-        value={data.promotionDetails}
-        onChange={(promotionDetails) => onChange({ promotionDetails })}
-        disabled={!isEditable}
-        minHeight={120}
-      />
     </div>
   );
 }

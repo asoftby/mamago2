@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StepBookingMethod } from "./steps/StepBookingMethod";
 import { StepOpeningHours } from "./steps/StepOpeningHours";
+import { ClassGroupsBlock } from "./components/class/ClassGroupsBlock";
 import { StepClassSchedule } from "./steps/StepClassSchedule";
 import { getDefaultFormData } from "./defaults";
 import { hoursFromSimple } from "@/lib/offers/offerSchedule";
@@ -48,7 +49,7 @@ for (const text of ["Без записи", "По заявке", "Своя ссы
   assert.ok(bookingPlace.includes(text), text);
 }
 const classBooking = booking(form("REGULAR_ACTIVITY"));
-assert.ok(classBooking.includes("Приём заявок"));
+assert.ok(classBooking.includes("Как к вам записываются"));
 assert.ok(!classBooking.includes("Онлайн-запись на время"), "online slots are not offered for new classes");
 assert.ok(booking(form("REGULAR_ACTIVITY", { bookingMethod: "USE_PUBLICATION_SLOTS" })).includes("Онлайн-запись на время"),
   "an already enabled online booking stays visible");
@@ -73,15 +74,17 @@ assert.ok(legacy.includes("сохранены"));
 
 // расписание занятий: регулярные группы и список дат
 const classHtml = (data: OfferFormData, activeGroupId?: string) =>
-  renderToStaticMarkup(createElement(StepClassSchedule, {
-    data, onChange: noop, isEditable: true, onActiveGroupChange: noop,
-    activeGroupId: activeGroupId ?? data.schedule.classSchedule.groups[0]?.id ?? null,
-  }));
+  renderToStaticMarkup(data.productType === "REGULAR_ACTIVITY"
+    ? createElement(ClassGroupsBlock, {
+      data, onChange: noop, isEditable: true, onActiveGroupChange: noop,
+      activeGroupId: activeGroupId ?? data.schedule.classSchedule.groups[0]?.id ?? null,
+    })
+    : createElement(StepClassSchedule, { data, onChange: noop, isEditable: true }));
 const regularForm = form("REGULAR_ACTIVITY");
 regularForm.classDuration = "60 минут";
 regularForm.schedule.classSchedule.groups = [{ id: "g1", days: [2, 4], time: "17:30", seats: "8" }];
 const regularHtml = classHtml(regularForm);
-for (const text of ["Расписание группы", "Группа 1", "Дни занятий", "Даты курса", "60 мин", "Выходные и особые дни"]) {
+for (const text of ["Группа 1", "Вт, Чт 17:30", "Дни занятий", "Ещё: название и даты курса", "60 мин", "Добавить тариф", "Мест в группе", "Добавить группу"]) {
   assert.ok(regularHtml.includes(text), text);
 }
 const onceForm = form("ONE_TIME_ACTIVITY");

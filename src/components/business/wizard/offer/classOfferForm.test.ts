@@ -44,11 +44,11 @@ function filled(): OfferFormData {
 }
 const missing = (data: OfferFormData) => getClassChecks(data).filter((check) => !check.ok).map((check) => check.label);
 
-test("a filled regular class has nothing missing and seven steps", () => {
+test("a filled regular class has nothing missing and five steps", () => {
   const data = filled();
   assert.deepEqual(missing(data), []);
   const steps = getStepsForOfferType("REGULAR", "REGULAR_ACTIVITY", "v2");
-  assert.equal(steps.length, 7);
+  assert.equal(steps.length, 5);
   for (const step of steps) if (step.key !== "review") assert.ok(isStepComplete(step.key, data, "v2"), step.key);
 });
 

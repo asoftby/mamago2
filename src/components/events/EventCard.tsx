@@ -101,8 +101,11 @@ export function EventCard({
 
       {/* CTA sits on the cover, bottom-right; outside Link so a tap opens the booking, not the card. */}
       {cta ? (
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-end justify-end p-3" style={{ aspectRatio: coverRatio }}>
-          <EventCardCtaButton eventId={id} eventTitle={title} cta={cta} citySlug={href.match(/^\/([^/]+)\/events\//)?.[1]} variant="cover" planAttribution={saveMeta?.planAttribution} planOccurrence={bookingOccurrence} />
+        <div className="pointer-events-none absolute inset-x-0 top-0" style={{ aspectRatio: coverRatio }}>
+          {/* Отступы у вложенного блока: Safari на iPhone искажает aspect-ratio вместе с padding. */}
+          <div className="absolute inset-x-3 bottom-3 flex justify-end">
+            <EventCardCtaButton eventId={id} eventTitle={title} cta={cta} citySlug={href.match(/^\/([^/]+)\/events\//)?.[1]} variant="cover" planAttribution={saveMeta?.planAttribution} planOccurrence={bookingOccurrence} />
+          </div>
         </div>
       ) : null}
 

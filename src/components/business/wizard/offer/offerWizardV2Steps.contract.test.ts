@@ -25,18 +25,16 @@ const V2_KEYS = ["type", "about", "services", "schedule", "terms", "review"];
   // состав составных шагов
   const base = getDefaultFormData(null);
   assert.deepEqual(getV2StepMembers("about", { ...base, productType: "ONE_TIME_ACTIVITY" }),
-    ["classPlace", "details", "photo", "classGroups", "classTeachers"]);
+    ["classPlace", "details", "photo"]);
+  assert.deepEqual(getV2StepMembers("services", { ...base, productType: "REGULAR_ACTIVITY" }), ["classGroups", "classTeachers"]);
+  assert.deepEqual(getV2StepMembers("services", { ...base, productType: "ONE_TIME_ACTIVITY" }),
+    ["classGroups", "classSchedule", "price", "classTeachers"]);
   assert.deepEqual(getV2StepMembers("about", { ...base, productType: "PARTY_PACKAGE" }), ["placements", "details", "photo"]);
   assert.deepEqual(getV2StepMembers("schedule", { ...base, offerWizardType: "CAMP" }), ["campSchedule", "accommodation", "bookingMethod"]);
   assert.deepEqual(getV2StepMembers("schedule", { ...base, productType: "PARTY_SERVICE" }), ["openingHours", "bookingMethod"]);
-  assert.deepEqual(getV2StepMembers("schedule", { ...base, productType: "REGULAR_ACTIVITY" }), [
-    "classSchedule",
-    "bookingMethod",
-  ]);
-  assert.deepEqual(getV2StepMembers("schedule", { ...base, productType: "ONE_TIME_ACTIVITY" }), [
-    "classSchedule",
-    "bookingMethod",
-  ]);
+  for (const productType of ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] as const) {
+    assert.deepEqual(getV2StepMembers("schedule", { ...base, productType }), ["bookingMethod", "contacts", "classTerms"]);
+  }
   assert.deepEqual(getV2StepMembers("schedule", { ...base, productType: "PLACE_VISIT" }), [
     "conditions",
     "openingHours",
@@ -44,15 +42,14 @@ const V2_KEYS = ["type", "about", "services", "schedule", "terms", "review"];
   ]);
   assert.deepEqual(getV2StepMembers("services", base), ["price"]);
   assert.deepEqual(getV2StepMembers("terms", base), ["contacts"]);
-  assert.deepEqual(getV2StepMembers("terms", { ...base, productType: "REGULAR_ACTIVITY" }), ["classTerms"]);
 }
 
-// Classes create groups on «О предложении» and split terms and contacts;
+// Classes have five steps: a group is filled in one place, booking and contacts in another;
 // other offer types preserve the same six V2 steps and normal order.
 {
   for (const product of ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] as const) {
     assert.deepEqual(getV2StepsForProductType(product).map((s) => s.key),
-      ["type", "about", "services", "schedule", "terms", "contacts", "review"]);
+      ["type", "about", "services", "schedule", "review"]);
   }
   for (const product of [
     "CAMP", "PLACE_VISIT", "PARTY_SERVICE", "PARTY_PACKAGE",
@@ -72,13 +69,13 @@ console.log("offerWizardV2Steps contract tests passed");
   const base = getDefaultFormData(null);
   const routes = [
     { data: { ...base, productType: "PLACE_VISIT" as const }, steps: ["conditions", "openingHours", "bookingMethod"] },
-    { data: { ...base, productType: "REGULAR_ACTIVITY" as const }, steps: ["classSchedule", "bookingMethod"] },
+    { data: { ...base, productType: "REGULAR_ACTIVITY" as const }, steps: ["bookingMethod", "contacts", "classTerms"] },
     { data: { ...base, productType: "PARTY_PACKAGE" as const }, steps: ["openingHours", "bookingMethod"] },
     { data: { ...base, offerWizardType: "CAMP" as const, productType: "CAMP" as const }, steps: ["campSchedule", "accommodation", "bookingMethod"] },
   ];
   for (const route of routes) {
     assert.deepEqual(getV2StepMembers("schedule", route.data), route.steps);
-    assert.deepEqual(getV2StepMembers("services", route.data), ["price"]);
+    if (route.data.productType !== "REGULAR_ACTIVITY") assert.deepEqual(getV2StepMembers("services", route.data), ["price"]);
   }
 
   const method = readFileSync("src/components/business/wizard/offer/steps/StepBookingMethod.tsx", "utf8");

@@ -5,7 +5,6 @@ import { getDefaultFormData } from "./defaults";
 import { getOfferTypeSelection } from "./offerTypeChoices";
 import { createRequire } from "node:module";
 import { Step2Placements } from "./steps/Step2Placements";
-import { AdditionalPlacements } from "./components/AdditionalPlacements";
 import type { OfferProductType } from "./types";
 
 const allTypes: OfferProductType[] = [
@@ -37,13 +36,7 @@ for (const productType of allTypes) {
     productType,
   );
   assert.equal(getStepNumber(data.offerWizardType, "review", data.productType), steps.length);
-  if (!isParty) {
-    const html = renderToStaticMarkup(createElement(AdditionalPlacements, {
-      data, onChange: () => undefined, isEditable: true,
-    }));
-    assert.ok(html.includes("Другие разделы каталога"));
-    assert.ok(html.includes("(основной)"));
-  } else {
+  if (isParty) {
     const html = renderToStaticMarkup(createElement(Step2Placements, {
       data, onChange: () => undefined, isEditable: true,
     }));

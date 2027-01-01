@@ -55,20 +55,25 @@ export const V2_STEPS: OfferWizardStepDef[] = [
   },
 ];
 
-/** Занятия: условия и контакты — два шага, группы создаются на шаге «О предложении». */
-export const CLASS_STEPS: OfferWizardStepDef[] = V2_STEPS.flatMap((step): OfferWizardStepDef[] =>
-  step.key === "terms"
-    ? [
-        { key: "terms", title: "Условия", description: "Что важно знать родителю до записи", shortLabel: "Условия" },
-        { key: "contacts", title: "Контакты", description: "Как с вами связаться", shortLabel: "Контакты" },
-      ]
-    : [step]);
+/** Занятия: пять шагов — группа целиком на одном экране, запись и контакты на другом. */
+const CLASS_STEP_TEXT: Partial<Record<OfferWizardStepKey, Omit<OfferWizardStepDef, "key">>> = {
+  about: { title: "О занятии", description: "Место, название, описание и фото", shortLabel: "О занятии" },
+  services: { title: "Группы", description: "Всё о группе в одной карточке", shortLabel: "Группы" },
+  schedule: { title: "Запись и контакты", description: "Как к вам записываются и как с вами связаться", shortLabel: "Запись" },
+};
+
+const ONE_TIME_SERVICES = { title: "Даты и цена", description: "Возраст, даты и стоимость", shortLabel: "Даты и цена" };
 
 const isClassProduct = (productType: OfferProductType | null | undefined) =>
   productType === "ONE_TIME_ACTIVITY" || productType === "REGULAR_ACTIVITY";
 
 export function getV2StepsForProductType(productType: OfferProductType | null | undefined): OfferWizardStepDef[] {
-  return isClassProduct(productType) ? CLASS_STEPS : V2_STEPS;
+  if (!isClassProduct(productType)) return V2_STEPS;
+  return V2_STEPS.filter((step) => step.key !== "terms").map((step) => ({
+    ...step,
+    ...CLASS_STEP_TEXT[step.key],
+    ...(step.key === "services" && productType === "ONE_TIME_ACTIVITY" ? ONE_TIME_SERVICES : {}),
+  }));
 }
 
 export function v2StepDefWithoutKey(key: OfferWizardStepKey): Omit<OfferWizardStepDef, "key"> {
@@ -100,17 +105,19 @@ export function getV2StepMembers(
 
   switch (key) {
     case "about":
-      if (isClass) return ["classPlace", "details", "photo", "classGroups", "classTeachers"];
+      if (isClass) return ["classPlace", "details", "photo"];
       return isParty ? ["placements", "details", "photo"] : ["details", "photo"];
     case "services":
+      if (data.productType === "REGULAR_ACTIVITY") return ["classGroups", "classTeachers"];
+      if (data.productType === "ONE_TIME_ACTIVITY") return ["classGroups", "classSchedule", "price", "classTeachers"];
       return ["price"];
     case "schedule":
       if (isCamp) return ["campSchedule", "accommodation", "bookingMethod"];
       if (isParty) return ["openingHours", "bookingMethod"];
-      if (isClass) return ["classSchedule", "bookingMethod"];
+      if (isClass) return ["bookingMethod", "contacts", "classTerms"];
       return ["conditions", "openingHours", "bookingMethod"];
     case "terms":
-      return isClass ? ["classTerms"] : ["contacts"];
+      return ["contacts"];
     default:
       return [];
   }

@@ -1,3 +1,4 @@
+import { loadBookableOfferIds } from "@/server/offers/bookableOffers.service";
 import prisma from "@/lib/prisma";
 import { stripHtml } from "@/lib/search/sanitizeSearchText";
 import { getPlaceRatingSummaries } from "@/lib/place/placeRatingSummary";
@@ -35,6 +36,7 @@ export async function getPublicBirthdayCatalog(citySlug: string, limit = BIRTHDA
   }
   const ratings = await getPlaceRatingSummaries(offers.flatMap((offer) =>
     offer.placeId && offer.place ? [{ id: offer.placeId, googleRating: offer.place.googleRating, googleUserRatingsTotal: offer.place.googleUserRatingsTotal }] : []));
+  const bookable = await loadBookableOfferIds(offers.map((offer) => offer.id));
   return offers.flatMap((offer): BirthdayCatalogItem[] => {
     if ((offer.productType !== "PARTY_SERVICE" && offer.productType !== "PARTY_PACKAGE") ||
         !offer.placeId || !offer.place?.ownerBusiness) return [];
@@ -45,6 +47,7 @@ export async function getPublicBirthdayCatalog(citySlug: string, limit = BIRTHDA
     const commonDetails = extractPartyDetails(offer.details, []);
     return [{
       id: offer.id,
+      bookable: bookable.has(offer.id),
       slug: offer.slug,
       title: offer.title,
       productType: offer.productType,

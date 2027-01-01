@@ -297,7 +297,7 @@ export function PlaceHero({
             {/* Owner edit */}
             {ownerEditPlaceId && (
               <SidebarCardTopSection>
-                <OwnerPlaceEditDropdown placeId={ownerEditPlaceId} className="w-full h-14 rounded-full" />
+                <OwnerPlaceEditDropdown placeId={ownerEditPlaceId} />
               </SidebarCardTopSection>
             )}
 

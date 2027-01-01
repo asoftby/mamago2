@@ -4,7 +4,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { ChipsRow, type ChipItem } from "@/components/ui/chips-row";
 import { AGE_OPTIONS } from "@/lib/config/ages";
 import { SYSTEM_INTERESTS } from "@/lib/config/interests";
@@ -13,7 +12,6 @@ import { RichDescriptionEditor } from "@/components/editor/RichDescriptionEditor
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ChevronDown } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
-import { AdditionalPlacements } from "../components/AdditionalPlacements";
 import { FaqStep } from "../../shared/FaqStep";
 import { AiDescriptionAssistant } from "@/components/ai/AiDescriptionAssistant";
 import type { OfferFormData } from "../types";
@@ -124,26 +122,13 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
     onChange({ title: e.target.value });
   };
 
-  const handleDescriptionChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    onChange({ shortDescription: e.target.value });
-  };
-
   const handleCampProgramTypeChange = (value: string) => {
     onChange({ campProgramType: value as "городской" | "выездной" | "смешанный" });
   };
 
   const handleFullDescriptionChange = (html: string) => {
-    // A single customer-facing description is enough for first publication.
-    // Keep hand-edited short descriptions unchanged; auto-create only empty
-    // ones or summaries previously generated from the old rich description.
-    const oldAutoSummary = createExcerpt(data.description, 117);
-    const autoUpdateSummary =
-      !data.shortDescription.trim() ||
-      data.shortDescription === oldAutoSummary;
-    onChange({
-      description: html,
-      ...(autoUpdateSummary ? { shortDescription: createExcerpt(html, 117) } : {}),
-    });
+    // Один источник: краткое описание для каталога всегда берётся из основного.
+    onChange({ description: html, shortDescription: createExcerpt(html, 117) });
   };
 
   const handleAgeGroupsChange = (ageKey: string) => {
@@ -154,10 +139,6 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
     onChange({ ageGroups: newAgeGroups, agePolicy: newAgeGroups.length ? AgePolicy.SPECIFIC : AgePolicy.UNRESTRICTED });
   };
 
-  const remainingChars = 120 - data.shortDescription.length;
-  const shortDescriptionLength = data.shortDescription.trim().length;
-  const isShortDescriptionValid =
-    shortDescriptionLength >= 10 && data.shortDescription.length <= 120;
   const detailedDescriptionLength = getRichTextLength(data.description || "");
   const isDetailedDescriptionValid = detailedDescriptionLength >= 20;
 
@@ -345,7 +326,7 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
         </p>
       </div>}
 
-      <Collapsible open={moreOpen} onOpenChange={setMoreOpen}>
+      {isClassOffer && !characteristicGroups?.length ? null : <Collapsible open={moreOpen} onOpenChange={setMoreOpen}>
         <CollapsibleTrigger asChild>
           <button type="button" className="flex w-full items-center justify-between rounded-xl border border-border/70 bg-muted/20 px-4 py-3 text-left text-sm font-medium">
             Дополнительно
@@ -374,47 +355,6 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
         </div>
       ) : null}
 
-      {/* Editable summary for businesses that want to override the generated excerpt. */}
-      <div className="space-y-2">
-        <Label htmlFor="description">
-          Краткое описание для каталога
-        </Label>
-        <Textarea
-          id="description"
-          placeholder={isCampOffer ? "Расскажите, чему дети научатся, как проходит программа и кому она подходит" : "Опишите кратко суть предложения, что получит клиент..."}
-          value={data.shortDescription}
-          onChange={handleDescriptionChange}
-          disabled={!isEditable}
-          rows={3}
-          className={!isShortDescriptionValid ? "border-red-500" : ""}
-        />
-        <div className="flex justify-between text-xs">
-          <p className={!isShortDescriptionValid ? "text-red-500" : "text-muted-foreground"}>
-            {shortDescriptionLength < 10
-              ? "Минимум 10 символов"
-              : isCampOffer
-                ? "Краткое описание программы для превью"
-                : "Краткое описание для превью в каталоге"}
-          </p>
-          <p className={`${remainingChars < 0 ? "text-red-500" : "text-muted-foreground"}`}>
-            {remainingChars} символов осталось
-          </p>
-        </div>
-      </div>
-
-          <AdditionalPlacements data={data} onChange={onChange} isEditable={isEditable} />
-          <div className="space-y-2">
-            <Label htmlFor="venuePitch">Площадка о себе <span className="font-normal text-muted-foreground">— необязательно</span></Label>
-            <Input
-              id="venuePitch"
-              maxLength={140}
-              placeholder="Например: отдельный зал на 15 детей, свой торт можно"
-              value={data.venuePitch ?? ""}
-              onChange={(e) => onChange({ venuePitch: e.target.value })}
-              disabled={!isEditable}
-            />
-            <p className="text-xs text-muted-foreground">Одна фраза от вас. Показывается как цитата в подборках журнала. {140 - (data.venuePitch ?? "").length} симв.</p>
-          </div>
           {isClassOffer ? null : <>
           <div className="space-y-2">
             <Label htmlFor="visitorNote">Учтите <span className="font-normal text-muted-foreground">— необязательно</span></Label>
@@ -436,7 +376,7 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
           </>}
         </div>
         </CollapsibleContent>
-      </Collapsible>
+      </Collapsible>}
     </div>
   );
 }

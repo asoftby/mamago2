@@ -31,7 +31,8 @@ export function OwnerOfferEditDropdown({
     label:
       index === reviewStepIndex
         ? businessFormCopy.reviewStepShortTitle
-        : step.title,
+        // Заголовок первого шага — вопрос на две строки; в меню берём его краткое имя.
+        : step.key === "type" ? step.shortLabel ?? step.title : step.title,
   }));
 
   return <OwnerWizardEditDropdown steps={steps} className={className} />;

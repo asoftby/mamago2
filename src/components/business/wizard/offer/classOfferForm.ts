@@ -262,33 +262,33 @@ export function getClassChecks(data: OfferFormData): ClassCheck[] {
 
   if (data.productType === "REGULAR_ACTIVITY") {
     const groups = data.schedule.classSchedule.groups;
-    if (groups.length === 0) add("about", "Хотя бы одна группа", false);
+    if (groups.length === 0) add("services", "Хотя бы одна группа", false);
     groups.forEach((group, index) => {
       const name = groupName(group, index);
       const profile = groupProfile(content, group.id);
       const tariffs = group.tariffs ?? [];
       const duration = groupDuration(data, group);
       const start = /^(\d{2}):(\d{2})$/.exec(group.time);
-      add("about", `Возраст группы «${name}»`, profile.ageGroups.length > 0);
-      if (content.format === "HYBRID") add("about", `Как занимается группа «${name}»`, profile.format !== null);
+      add("services", `Возраст группы «${name}»`, profile.ageGroups.length > 0);
+      if (content.format === "HYBRID") add("services", `Как занимается группа «${name}»`, profile.format !== null);
       add("services", `Цены группы «${name}»`,
         tariffs.length > 0 && tariffs.every((tariff) => tariff.title.trim() && tariffPriceNumber(tariff.price) !== null));
-      add("schedule", `Дни группы «${name}»`, group.days.length > 0);
-      add("schedule", `Начало и длительность группы «${name}»`,
+      add("services", `Дни группы «${name}»`, group.days.length > 0);
+      add("services", `Начало и длительность группы «${name}»`,
         Boolean(start && duration && Number(start[1]) * 60 + Number(start[2]) + duration <= 1440));
     });
   } else {
-    add("about", "Возраст", content.ageGroups.length > 0);
+    add("services", "Возраст", content.ageGroups.length > 0);
     add("services", "Цена", data.pricingMode === "single"
       ? data.singlePrice.trim() !== ""
       : data.pricingOptions.length > 0 && data.pricingOptions.every((item) => item.title.trim() && item.price.trim()));
-    add("schedule", "Дата и время", data.schedule.classSchedule.dates.some((item) => item.date && item.time));
-    add("schedule", "Длительность", parseClassDurationMinutes(data.classDuration) !== null);
+    add("services", "Дата и время", data.schedule.classSchedule.dates.some((item) => item.date && item.time));
+    add("services", "Длительность", parseClassDurationMinutes(data.classDuration) !== null);
   }
   const booking = getScheduleMissingFields(data.schedule, data.productType)
     .filter((field) => field === "Способ записи" || field === "Ссылка для записи");
   add("schedule", booking[0] ?? "Способ записи", booking.length === 0);
-  add("contacts", "Контакты без ошибок", isOfferContactsComplete(data) || !data.placeId);
+  add("schedule", "Контакты без ошибок", isOfferContactsComplete(data) || !data.placeId);
   return checks;
 }
 
