@@ -15,8 +15,9 @@ import {
   type ClassDateSession,
   type ClassSessionGroup,
 } from "@/lib/offers/offerClassSchedule";
-import { groupDuration, withClassGroups } from "../classOfferForm";
-import { BlockTitle, Field, GroupBox, SingleChoice, type ClassGroupBlockProps } from "../components/class/fields";
+import { groupDuration } from "../classOfferForm";
+import { BlockTitle, Field, SingleChoice, type ClassBlockProps } from "../components/class/fields";
+import type { OfferFormData } from "../types";
 import { ClosedDaysCalendar } from "../components/ClosedDaysCalendar";
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
@@ -44,109 +45,123 @@ function DurationField({ value, onChange, disabled }: { value: number | null; on
   );
 }
 
-/** Когда проходят занятия: расписание открытой группы или даты разового занятия, затем выходные. */
-export function StepClassSchedule(props: ClassGroupBlockProps) {
-  const { data, onChange, isEditable, activeGroupId } = props;
+/** Когда занимается группа: дни, начало, длительность. */
+export function GroupScheduleFields({ data, group, onPatch, isEditable }: {
+  data: OfferFormData;
+  group: ClassSessionGroup;
+  onPatch: (patch: Partial<ClassSessionGroup>) => void;
+  isEditable: boolean;
+}) {
+  return (
+    <>
+      <Field label="Дни занятий" required>
+        <ChipsRow layout="wrap" aria-label="Дни занятий" items={WEEKDAYS.map((day) => ({
+          id: String(day),
+          label: formatClassDays([day]),
+          active: group.days.includes(day),
+          disabled: !isEditable,
+          onClick: () => onPatch({
+            days: group.days.includes(day) ? group.days.filter((item) => item !== day) : [...group.days, day].sort(),
+          }),
+        }))} />
+      </Field>
+      <Field label="Начало" required>
+        <TimePicker value={group.time} onChange={(time) => onPatch({ time })} disabled={!isEditable} />
+      </Field>
+      <DurationField value={groupDuration(data, group)} disabled={!isEditable}
+        onChange={(durationMin) => onPatch({ durationMin })} />
+    </>
+  );
+}
+
+export function GroupPeriodField({ data, group, onPatch, isEditable }: {
+  data: OfferFormData;
+  group: ClassSessionGroup;
+  onPatch: (patch: Partial<ClassSessionGroup>) => void;
+  isEditable: boolean;
+}) {
+  const classSchedule = data.schedule.classSchedule;
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={`class-period-${group.id}`}>Даты курса (необязательно)</Label>
+      <DateRangeField
+        id={`class-period-${group.id}`}
+        from={group.period === undefined ? classSchedule.periodFrom : group.period?.from ?? null}
+        to={group.period === undefined ? classSchedule.periodTo : group.period?.to ?? null}
+        placeholder="Без ограничения по датам"
+        disabled={!isEditable}
+        onChange={({ from, to }) => onPatch({ period: from || to ? { from, to } : null })}
+      />
+      <p className="text-xs text-muted-foreground">Если занятия идут без конца, оставьте поле пустым.</p>
+    </div>
+  );
+}
+
+/** Даты разового занятия: групп у него нет. */
+export function StepClassSchedule({ data, onChange, isEditable }: ClassBlockProps) {
   const schedule = data.schedule;
   const classSchedule = schedule.classSchedule;
-  const group = classSchedule.groups.find((item) => item.id === activeGroupId);
-
-  const patchGroup = (patch: Partial<ClassSessionGroup>) =>
-    onChange(withClassGroups(data, classSchedule.groups.map((item) => (item.id === group?.id ? { ...item, ...patch } : item))));
   const setDates = (dates: ClassDateSession[]) =>
     onChange({ schedule: { ...schedule, classSchedule: { ...classSchedule, dates } } });
   const patchDate = (id: string, patch: Partial<ClassDateSession>) =>
     setDates(classSchedule.dates.map((item) => (item.id === id ? { ...item, ...patch } : item)));
 
   return (
-    <div className="space-y-8">
-      {data.productType === "REGULAR_ACTIVITY" ? (
-        <GroupBox {...props} title="Расписание группы" text="Дни, время и длительность относятся только к открытой группе.">
-          {group ? (
-            <>
-              <Field label="Дни занятий" required>
-                <ChipsRow layout="wrap" aria-label="Дни занятий" items={WEEKDAYS.map((day) => ({
-                  id: String(day),
-                  label: formatClassDays([day]),
-                  active: group.days.includes(day),
-                  disabled: !isEditable,
-                  onClick: () => patchGroup({
-                    days: group.days.includes(day) ? group.days.filter((item) => item !== day) : [...group.days, day].sort(),
-                  }),
-                }))} />
-              </Field>
-              <Field label="Начало" required>
-                <TimePicker value={group.time} onChange={(time) => patchGroup({ time })} disabled={!isEditable} />
-              </Field>
-              <DurationField value={groupDuration(data, group)} disabled={!isEditable}
-                onChange={(durationMin) => patchGroup({ durationMin })} />
-              <div className="space-y-2">
-                <Label htmlFor={`class-period-${group.id}`}>Даты курса (необязательно)</Label>
-                <DateRangeField
-                  id={`class-period-${group.id}`}
-                  from={group.period === undefined ? classSchedule.periodFrom : group.period?.from ?? null}
-                  to={group.period === undefined ? classSchedule.periodTo : group.period?.to ?? null}
-                  placeholder="Без ограничения по датам"
-                  disabled={!isEditable}
-                  onChange={({ from, to }) => patchGroup({ period: from || to ? { from, to } : null })}
-                />
-                <p className="text-xs text-muted-foreground">Если занятия идут без конца, оставьте поле пустым.</p>
-              </div>
-            </>
-          ) : null}
-        </GroupBox>
-      ) : (
-        <section className="space-y-4" aria-label="Даты занятий">
-          <BlockTitle title="Даты занятий" text="Добавьте даты и время начала. Мест можно не указывать." />
-          <DurationField value={parseClassDurationMinutes(data.classDuration)} disabled={!isEditable}
-            onChange={(minutes) => onChange({ classDuration: `${minutes} минут` })} />
-          {classSchedule.dates.map((item, index) => (
-            <div key={item.id} className="space-y-3 rounded-2xl border border-border/70 p-4">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-medium">Занятие {index + 1}</p>
-                <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive"
-                  disabled={!isEditable} onClick={() => setDates(classSchedule.dates.filter((date) => date.id !== item.id))}>
-                  <Trash2 className="mr-1.5 h-4 w-4" />
-                  Удалить
-                </Button>
-              </div>
-              <div className="flex flex-wrap items-end gap-4">
-                <div className="min-w-[200px] flex-1 space-y-2">
-                  <Label>Дата</Label>
-                  <DatePicker value={keyToDate(item.date)} disabled={!isEditable}
-                    onDateChange={(date) => patchDate(item.id, { date: date ? dateToKey(date) : "" })} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Начало</Label>
-                  <TimePicker value={item.time} onChange={(time) => patchDate(item.id, { time })} disabled={!isEditable} />
-                </div>
-                <div className="w-32 space-y-2">
-                  <Label htmlFor={`class-date-seats-${item.id}`}>Мест</Label>
-                  <Input id={`class-date-seats-${item.id}`} type="number" inputMode="numeric" min={1} placeholder="10"
-                    value={item.seats} disabled={!isEditable} className="rounded-xl"
-                    onChange={(event) => patchDate(item.id, { seats: event.target.value })} />
-                </div>
-              </div>
+    <section className="space-y-4" aria-label="Даты занятий">
+      <BlockTitle title="Даты занятий" text="Добавьте даты и время начала. Мест можно не указывать." />
+      <DurationField value={parseClassDurationMinutes(data.classDuration)} disabled={!isEditable}
+        onChange={(minutes) => onChange({ classDuration: `${minutes} минут` })} />
+      {classSchedule.dates.map((item, index) => (
+        <div key={item.id} className="space-y-3 rounded-2xl border border-border/70 p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium">Занятие {index + 1}</p>
+            <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive"
+              disabled={!isEditable} onClick={() => setDates(classSchedule.dates.filter((date) => date.id !== item.id))}>
+              <Trash2 className="mr-1.5 h-4 w-4" />
+              Удалить
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="min-w-[200px] flex-1 space-y-2">
+              <Label>Дата</Label>
+              <DatePicker value={keyToDate(item.date)} disabled={!isEditable}
+                onDateChange={(date) => patchDate(item.id, { date: date ? dateToKey(date) : "" })} />
             </div>
-          ))}
-          <Button type="button" variant="outline" className="w-full rounded-xl border-dashed" disabled={!isEditable}
-            onClick={() => setDates([...classSchedule.dates, emptyClassDate()])}>
-            <Plus className="mr-2 h-4 w-4" />
-            Добавить дату
-          </Button>
-        </section>
-      )}
+            <div className="space-y-2">
+              <Label>Начало</Label>
+              <TimePicker value={item.time} onChange={(time) => patchDate(item.id, { time })} disabled={!isEditable} />
+            </div>
+            <div className="w-32 space-y-2">
+              <Label htmlFor={`class-date-seats-${item.id}`}>Мест</Label>
+              <Input id={`class-date-seats-${item.id}`} type="number" inputMode="numeric" min={1} placeholder="10"
+                value={item.seats} disabled={!isEditable} className="rounded-xl"
+                onChange={(event) => patchDate(item.id, { seats: event.target.value })} />
+            </div>
+          </div>
+        </div>
+      ))}
+      <Button type="button" variant="outline" className="w-full rounded-xl border-dashed" disabled={!isEditable}
+        onClick={() => setDates([...classSchedule.dates, emptyClassDate()])}>
+        <Plus className="mr-2 h-4 w-4" />
+        Добавить дату
+      </Button>
+    </section>
+  );
+}
 
-      <section className="space-y-3" aria-label="Выходные и особые дни">
-        <BlockTitle title="Выходные и особые дни"
-          text="В закрытые даты занятий не будет ни у одной группы. Нажмите на дату, чтобы закрыть её; повторное нажатие откроет день." />
-        <ClosedDaysCalendar
-          value={schedule.closedDates}
-          onChange={(closedDates) => onChange({ schedule: { ...schedule, closedDates } })}
-          disabled={!isEditable}
-          numberOfMonths={2}
-        />
-      </section>
-    </div>
+export function ClassClosedDays({ data, onChange, isEditable }: ClassBlockProps) {
+  const schedule = data.schedule;
+  return (
+    <section className="space-y-3" aria-label="Выходные и особые дни">
+      <p className="text-sm text-muted-foreground">
+        В закрытые даты занятий не будет ни у одной группы. Нажмите на дату, чтобы закрыть её; повторное нажатие откроет день.
+      </p>
+      <ClosedDaysCalendar
+        value={schedule.closedDates}
+        onChange={(closedDates) => onChange({ schedule: { ...schedule, closedDates } })}
+        disabled={!isEditable}
+        numberOfMonths={2}
+      />
+    </section>
   );
 }

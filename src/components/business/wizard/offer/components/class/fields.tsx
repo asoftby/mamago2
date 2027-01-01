@@ -1,12 +1,11 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Minus, Plus, Trash2 } from "@/components/icons/solar";
+import { ChevronDown, Minus, Plus } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { ChipsRow } from "@/components/ui/chips-row";
 import { Input } from "@/components/ui/input";
 import { isOwnValue, ownValue, ownValueText, type ClassChoice } from "@/lib/offers/classCatalog";
-import { copyClassGroup, groupName, removeClassGroup } from "../../classOfferForm";
 import type { OfferFormData } from "../../types";
 
 export interface ClassBlockProps {
@@ -154,52 +153,15 @@ export function Stepper({ label, value, min, max, onChange, disabled }: {
   );
 }
 
-/** Рамка группы с вкладками: всё внутри относится только к открытой группе. */
-export function GroupBox({ title, text, data, onChange, isEditable, activeGroupId, onActiveGroupChange, children }:
-  ClassGroupBlockProps & { title: string; text: string; children: ReactNode }) {
-  const groups = data.schedule.classSchedule.groups;
-  const addGroup = () => {
-    const { id, patch } = copyClassGroup(data, activeGroupId);
-    onChange(patch);
-    onActiveGroupChange(id);
-  };
+/** Необязательное прячем под одну строку: на шаге видно только то, что нужно всем. */
+export function Disclosure({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className="overflow-hidden rounded-2xl border-2 border-[#EF8759]/50">
-      <div className="border-b border-[#EF8759]/20 bg-[#EF8759]/5 px-4 py-3">
-        <BlockTitle title={title} text={text} />
-      </div>
-      <div className="space-y-5 p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <ChipsRow
-            layout="wrap"
-            aria-label="Группы"
-            items={groups.map((group, index) => ({
-              id: group.id,
-              label: groupName(group, index),
-              active: group.id === activeGroupId,
-              onClick: () => onActiveGroupChange(group.id),
-            }))}
-          />
-          <Button type="button" variant="outline" size="sm" disabled={!isEditable || groups.length >= 30} onClick={addGroup}>
-            <Plus className="mr-1 h-4 w-4" /> Группа
-          </Button>
-          {groups.length > 1 && activeGroupId ? (
-            <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive"
-              disabled={!isEditable}
-              onClick={() => {
-                const next = groups.find((group) => group.id !== activeGroupId);
-                onChange(removeClassGroup(data, activeGroupId));
-                if (next) onActiveGroupChange(next.id);
-              }}>
-              <Trash2 className="mr-1 h-4 w-4" /> Удалить группу
-            </Button>
-          ) : null}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          У каждой группы свой возраст, расписание и тарифы. Новая группа копирует открытую.
-        </p>
-        {children}
-      </div>
-    </section>
+    <details className="group">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl border border-border/70 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-6 pt-4">{children}</div>
+    </details>
   );
 }

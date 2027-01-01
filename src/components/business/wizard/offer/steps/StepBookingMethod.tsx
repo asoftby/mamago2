@@ -54,7 +54,7 @@ export function StepBookingMethod({ data, onChange, isEditable, externalUrlLocke
     <section className="space-y-4" aria-labelledby="schedule-booking-title">
       <div>
         <h3 id="schedule-booking-title" className="t-card">
-          {isClass ? "Приём заявок" : `${number}. Как к вам записываются`}
+          {isClass ? "Как к вам записываются" : `${number}. Как к вам записываются`}
         </h3>
         <p className="text-sm text-muted-foreground">
           {isCamp
@@ -89,12 +89,14 @@ export function StepBookingMethod({ data, onChange, isEditable, externalUrlLocke
           {
             value: "NONE" as const,
             label: "Без записи",
-            description: "Кнопки записи нет, родители видят режим работы и закрытые дни",
+            description: isClass ? "Кнопки «Записаться» нет" : "Кнопки записи нет, родители видят режим работы и закрытые дни",
           },
           {
             value: "REQUEST_ONLY" as const,
             label: "По заявке",
-            description: "Родитель оставляет заявку и желаемую дату, вы отвечаете в кабинете",
+            description: isClass
+              ? "Родитель выбирает группу и отправляет заявку, она появится в «Записях»"
+              : "Родитель оставляет заявку и желаемую дату, вы отвечаете в кабинете",
           },
           // Онлайн-запись занятий пока не предлагаем; у кого она уже включена, та остаётся.
           ...(isClass && schedule.bookingMethod === "USE_PUBLICATION_SLOTS" ? [{
@@ -114,7 +116,7 @@ export function StepBookingMethod({ data, onChange, isEditable, externalUrlLocke
 
       {isClass && schedule.bookingMethod === "USE_PUBLICATION_SLOTS" && (
         <p role="note" className="rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5 text-sm">
-          Укажите количество мест в расписании выше: без него время не появится для записи.
+          Укажите количество мест в группах: без него время не появится для записи.
         </p>
       )}
 

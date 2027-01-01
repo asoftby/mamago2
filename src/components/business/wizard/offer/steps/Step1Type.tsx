@@ -59,26 +59,33 @@ export function Step1Type({ data, onChange, isEditable, showCategories = false }
     const selection = getOfferTypeSelection(productType);
     // Регулярные и разовые занятия — один и тот же раздел: выбранное не теряем.
     const keepSection = offerIsClass(productType) && offerIsClass(data.productType);
-    onChange((prev) => ({
-      ...selection,
-      ...(productType === "REGULAR_ACTIVITY" && prev.schedule.classSchedule.groups.length === 0
-        ? withClassGroups(prev, [starterClassGroup()])
-        : {}),
-      // Лагерь всегда принимает заявку внутри mamaGo; внешние CTA не предлагаем.
-      ...(productType === "CAMP"
-        ? { schedule: { ...prev.schedule, bookingMethod: "REQUEST_ONLY" as const, legacyBookingMode: null, externalUrl: "" } }
-        : {}),
-      // Категории зависят от формата: при смене формата выбор сбрасывается.
-      categoryIds: keepSection ? prev.categoryIds : [],
-      // PartyCategory belongs to a specific single-service category, never a previous format.
-      partyCategory: null,
-      serviceType: null,
-      locationType: null,
-      classFormat:
-        productType === "ONE_TIME_ACTIVITY" || productType === "REGULAR_ACTIVITY"
-          ? prev.classFormat
-          : null,
-    }));
+    onChange((prev) => {
+      // Новое занятие сразу принимает заявки; выбранный или прежний способ записи не трогаем.
+      const schedule = offerIsClass(productType) && !prev.schedule.bookingMethod && !prev.schedule.legacyBookingMode
+        ? { ...prev.schedule, bookingMethod: "REQUEST_ONLY" as const }
+        : prev.schedule;
+      return {
+        ...selection,
+        schedule,
+        ...(productType === "REGULAR_ACTIVITY" && schedule.classSchedule.groups.length === 0
+          ? withClassGroups({ ...prev, schedule }, [starterClassGroup()])
+          : {}),
+        // Лагерь всегда принимает заявку внутри mamaGo; внешние CTA не предлагаем.
+        ...(productType === "CAMP"
+          ? { schedule: { ...prev.schedule, bookingMethod: "REQUEST_ONLY" as const, legacyBookingMode: null, externalUrl: "" } }
+          : {}),
+        // Категории зависят от формата: при смене формата выбор сбрасывается.
+        categoryIds: keepSection ? prev.categoryIds : [],
+        // PartyCategory belongs to a specific single-service category, never a previous format.
+        partyCategory: null,
+        serviceType: null,
+        locationType: null,
+        classFormat:
+          productType === "ONE_TIME_ACTIVITY" || productType === "REGULAR_ACTIVITY"
+            ? prev.classFormat
+            : null,
+      };
+    });
   };
 
   const handleCategoryChange = (category: OfferCreationCategory) => {

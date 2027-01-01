@@ -52,7 +52,7 @@ import {
 import { Step8Review } from "./steps/Step8Review";
 import { StepOpeningHours } from "./steps/StepOpeningHours";
 import { offerIsClass } from "@/lib/offers/offerClassSchedule";
-import { StepClassSchedule } from "./steps/StepClassSchedule";
+import { ClassClosedDays, StepClassSchedule } from "./steps/StepClassSchedule";
 import { StepBookingMethod } from "./steps/StepBookingMethod";
 import { Step4CampSchedule } from "./steps/Step4CampSchedule";
 import { Step5Accommodation } from "./steps/Step5Accommodation";
@@ -86,7 +86,8 @@ import { ClassPlaceBlock } from "./components/class/ClassPlaceBlock";
 import { ClassPreviewCard } from "./components/class/ClassPreviewCard";
 import { ClassTeachersBlock } from "./components/class/ClassTeachersBlock";
 import { ClassTermsBlock } from "./components/class/ClassTermsBlock";
-import { ClassTariffsEditor } from "./components/ClassTariffsEditor";
+import { WizardRichTextField } from "@/components/business/wizard/shared/WizardRichTextField";
+import { Disclosure } from "./components/class/fields";
 import { buildClassContentInput, starterClassGroup, withClassGroups } from "./classOfferForm";
 import { syncClassTeachers } from "./classTeachersSync";
 
@@ -321,7 +322,7 @@ export function OfferWizard({
     const selectedType = creationIntent === "place" ? "PLACE_VISIT" : creationIntent === "classes" ? "REGULAR_ACTIVITY" : creationIntent === "parties" ? "PARTY_SERVICE" : creationIntent === "camps" ? "CAMP" : null;
     if (!selectedType) return defaults;
     return { ...defaults, ...getOfferTypeSelection(selectedType),
-      ...(selectedType === "REGULAR_ACTIVITY" ? withClassGroups(defaults, [starterClassGroup()]) : {}), ...(selectedType === "CAMP" ? { schedule: { ...defaults.schedule, bookingMethod: "REQUEST_ONLY" as const, legacyBookingMode: null, externalUrl: "" } } : {}) };
+      ...(selectedType === "REGULAR_ACTIVITY" ? withClassGroups({ ...defaults, schedule: { ...defaults.schedule, bookingMethod: "REQUEST_ONLY" as const } }, [starterClassGroup()]) : {}), ...(selectedType === "CAMP" ? { schedule: { ...defaults.schedule, bookingMethod: "REQUEST_ONLY" as const, legacyBookingMode: null, externalUrl: "" } } : {}) };
   });
   
   // Staff may browse the default step sequence before selecting a format.
@@ -409,10 +410,10 @@ export function OfferWizard({
     mode === "edit" && offer ? offer.id : null
   );
   const [isSaving, setIsSaving] = useState(false);
-  /** Открытая группа занятий: одна и та же на шагах 2, 3 и 4. */
+  /** Открытая карточка группы; "" — все свёрнуты. */
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const classGroups = formData.schedule.classSchedule.groups;
-  const activeGroupId = classGroups.some((group) => group.id === selectedGroupId)
+  const activeGroupId = selectedGroupId === "" || classGroups.some((group) => group.id === selectedGroupId)
     ? selectedGroupId : classGroups[0]?.id ?? null;
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Expensive business-only editors load only after the author asks for them.
@@ -962,10 +963,8 @@ export function OfferWizard({
         case "price":
           return (
             <div className="space-y-6">
-              {variant === "v2" && formData.productType === "REGULAR_ACTIVITY"
-                ? <ClassTariffsEditor {...groupProps} />
-                : <Step5Pricing {...commonProps} hideCta={variant === "v2"} />}
-              {variant === "v2" && formData.productType !== "CAMP" && (
+              <Step5Pricing {...commonProps} hideCta={variant === "v2"} />
+              {variant === "v2" && formData.productType !== "CAMP" && !offerIsClass(formData.productType) && (
                 <div className="space-y-3 rounded-2xl border border-border/70 p-4">
                   {!advancedServicesOpen ? (
                     <>
@@ -989,10 +988,10 @@ export function OfferWizard({
                       ) : (
                         <>
                           <p className="text-sm text-muted-foreground">
-                            Для первого сохранения пока нужно выбрать место в разделе «{offerIsClass(formData.productType) ? "О предложении" : "Условия и контакты"}».
+                            Для первого сохранения пока нужно выбрать место в разделе «Условия и контакты».
                           </p>
                           <Button type="button" variant="outline"
-                            onClick={() => setCurrentStepKey(offerIsClass(formData.productType) ? "about" : "terms")}>
+                            onClick={() => setCurrentStepKey("terms")}>
                             Указать место и контакты
                           </Button>
                         </>
@@ -1008,15 +1007,29 @@ export function OfferWizard({
         case "openingHours":
           return <StepOpeningHours {...commonProps} />;
         case "classSchedule":
-          return <StepClassSchedule {...groupProps} />;
+          return formData.productType === "ONE_TIME_ACTIVITY" ? <StepClassSchedule {...commonProps} /> : null;
         case "classPlace":
           return <ClassPlaceBlock {...commonProps} />;
         case "classGroups":
-          return <ClassGroupsBlock {...groupProps} />;
+          return (
+            <div className="space-y-6">
+              <ClassGroupsBlock {...groupProps} />
+              {formData.productType === "REGULAR_ACTIVITY" ? (
+                <WizardRichTextField label="Скидки и что входит в стоимость" helperText="Необязательно. Относится ко всем группам."
+                  placeholder="Материалы входят в цену, второму ребёнку скидка…" value={formData.promotionDetails}
+                  onChange={(promotionDetails) => handleChange({ promotionDetails })} disabled={!isEditable} minHeight={120} />
+              ) : null}
+            </div>
+          );
         case "classTeachers":
           return <ClassTeachersBlock {...commonProps} />;
         case "classTerms":
-          return <ClassTermsBlock {...commonProps} />;
+          return (
+            <div className="space-y-3">
+              <Disclosure title="Условия для родителей"><ClassTermsBlock {...commonProps} /></Disclosure>
+              <Disclosure title="Выходные и особые дни"><ClassClosedDays {...commonProps} /></Disclosure>
+            </div>
+          );
         case "bookingMethod":
           return (
             <StepBookingMethod

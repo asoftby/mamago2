@@ -11,11 +11,11 @@ test("new editor extends the existing offer wizard Services and Prices step", ()
   assert.match(wizard, /<BookingServicesEditor offerId=\{offerId\}/);
   const priceStep = source("src/components/business/wizard/offer/steps/Step5Pricing.tsx");
   assert.doesNotMatch(priceStep, /ClassTariffsEditor/);
-  assert.match(wizard, /<ClassTariffsEditor \{\.\.\.groupProps\}/);
+  assert.match(source("src/components/business/wizard/offer/components/class/ClassGroupsBlock.tsx"), /<ClassTariffsEditor /);
   const scheduleStep = source("src/components/business/wizard/offer/steps/StepClassSchedule.tsx");
   assert.doesNotMatch(scheduleStep, /tariff/i, "prices have one editor");
   const tariffEditor = source("src/components/business/wizard/offer/components/ClassTariffsEditor.tsx");
-  assert.match(tariffEditor, /withClassGroups/);
+  assert.doesNotMatch(tariffEditor, /useState/, "prices live in the group, not in the editor");
   const editor = source("src/components/business/wizard/offer/components/BookingServicesEditor.tsx");
   assert.match(editor, /Сохранить услуги и стоимость/);
   assert.match(editor, /pricingRevision|revision: catalog\.revision/);
