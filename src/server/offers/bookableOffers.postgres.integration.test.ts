@@ -38,6 +38,13 @@ test("кнопка только при расписании, включённо�
   const closed = await offer("closed", { bookingEnabled: true, bookingMode: "NONE", ...session });
   const external = await offer("external", { bookingMode: "EXTERNAL", offerBooking: { create: { externalUrl: "https://example.test/buy" } } });
 
-  const bookable = await loadBookableOfferIds([empty, slotsNoSchedule, request, scheduled, closed, external]);
+  // Место без бизнеса: принять заявку некому, даже если расписание есть.
+  const orphanPlace = await db.place.create({ data: {
+    title: `BO orphan ${run}`, shortDesc: "Test", createdByUserId: owner,
+    status: "PUBLISHED", activityTypes: [], ageTags: [], visitFormats: [],
+  } });
+  const orphan = await offer("orphan", { placeId: orphanPlace.id, bookingEnabled: true, bookingMode: "REQUEST_ONLY", ...session });
+
+  const bookable = await loadBookableOfferIds([empty, slotsNoSchedule, request, scheduled, closed, external, orphan]);
   assert.deepEqual([...bookable].sort(), [request, scheduled, external].sort());
 });
