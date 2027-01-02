@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -24,6 +24,7 @@ export function SearchOverlay({
   citySlug?: string | null;
 }) {
   const router = useRouter();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResultItemType[]>([]);
   const [loading, setLoading] = useState(false);
@@ -129,19 +130,26 @@ export function SearchOverlay({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      {/* Телефон: лист снизу почти на весь экран (клавиатура не закроет результаты). Шире: окно сверху по центру. */}
+      {/* Телефон: лист снизу почти на весь экран (клавиатура не закроет результаты). Шире: окно сверху по центру.
+          Выезд на четверть высоты, а не из-за экрана: iPhone прокручивает страницу к полю вне экрана. */}
       <SheetContent
         side="bottom"
         showCloseButton={false}
         aria-describedby={undefined}
+        // Курсор сразу в строке. Без прокрутки: на iPhone она уводила страницу в белый экран.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          inputRef.current?.focus({ preventScroll: true });
+        }}
         overlayClassName="z-[200] bg-black/40 backdrop-blur-md"
-        className="z-[200] h-[92dvh] gap-0 rounded-t-3xl border-t-0 bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl lg:bottom-auto lg:top-[10vh] lg:mx-auto lg:h-auto lg:max-h-[80vh] lg:max-w-[640px] lg:rounded-3xl lg:pt-5 lg:data-[state=closed]:fade-out-0 lg:data-[state=closed]:slide-out-to-bottom-8 lg:data-[state=open]:fade-in-0 lg:data-[state=open]:slide-in-from-bottom-8"
+        className="z-[200] h-[92dvh] gap-0 rounded-t-3xl border-t-0 bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl max-lg:data-[state=open]:slide-in-from-bottom-[25%] lg:bottom-auto lg:top-[10vh] lg:mx-auto lg:h-auto lg:max-h-[80vh] lg:max-w-[640px] lg:rounded-3xl lg:pt-5 lg:data-[state=closed]:fade-out-0 lg:data-[state=closed]:slide-out-to-bottom-8 lg:data-[state=open]:fade-in-0 lg:data-[state=open]:slide-in-from-bottom-8"
       >
         <SheetTitle className="sr-only">Поиск</SheetTitle>
         <div aria-hidden className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-[rgba(20,18,16,0.18)] lg:hidden" />
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <SearchInput
+              inputRef={inputRef}
               value={query}
               onChange={setQuery}
               loading={(loading || debouncing) && queryTrim.length >= 2}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { MamaGoLogoMark } from "@/components/brand/MamaGoLogoMark";
 import { SearchIcon } from "@/components/icons/solar";
 import { usePathname } from "next/navigation";
@@ -123,7 +124,8 @@ export function SiteHeaderShell() {
     const openSearch = () => {
       if (typeof window === "undefined") return;
       // Один поиск на всех экранах: мобильная кнопка 🔍 открывает эту же панель.
-      setSearchOverlayOpen(true);
+      // Сразу, внутри того же нажатия: иначе iPhone не откроет клавиатуру.
+      flushSync(() => setSearchOverlayOpen(true));
     };
 
     window.addEventListener(OPEN_PUBLIC_SEARCH_EVENT, openSearch);
