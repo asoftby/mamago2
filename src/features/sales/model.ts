@@ -40,21 +40,34 @@ export const LOST_REASON_LABELS: Record<(typeof LOST_REASONS)[number], string> =
 
 export const LEAD_SOURCES = ["Instagram", "Рекомендация", "Поиск", "Мероприятие"] as const;
 export const CATALOG_SOURCE = "Каталог mamaGo";
+export const ARTICLE_SOURCE = "Статья mamaGo";
 
-export const CLIENT_LIST_FILTERS = ["all", "leads", "registered", "pro", "silent"] as const;
-export type ClientListFilter = (typeof CLIENT_LIST_FILTERS)[number];
-export const CLIENT_LIST_FILTER_LABELS: Record<ClientListFilter, string> = {
-  all: "Все", leads: "Ещё не у нас", registered: "Зарегистрированы", pro: "На PRO", silent: "Без контакта 30 дней",
+/** Где клиент сейчас на пути «письмо → страница под управлением → PRO». Считается из данных, не хранится. */
+export const OFFER_STATUSES = ["need", "nocontact", "wait", "talk", "claim", "own", "pro", "lost", "mute"] as const;
+export type OfferStatus = (typeof OFFER_STATUSES)[number];
+export const OFFER_STATUS_LABELS: Record<OfferStatus, string> = {
+  need: "Нужно предложение", nocontact: "Нет контакта", wait: "Ждём ответ", talk: "Общаемся", claim: "Запросил доступ",
+  own: "Управляет сам", pro: "На PRO", lost: "Отказ", mute: "Не беспокоить",
 };
 
-/** Клиент — это зарегистрированный бизнес (b-…) или тот, кого ещё нет на сайте (l-…). */
-export type ClientRef = { kind: "business" | "lead"; id: string };
+export const CLIENT_LIST_FILTERS = ["need", "unset", "wait", "claim", "own", "pro", "silent", "all"] as const;
+export type ClientListFilter = (typeof CLIENT_LIST_FILTERS)[number];
+export const CLIENT_LIST_FILTER_LABELS: Record<ClientListFilter, string> = {
+  need: "Нужно предложение", unset: "Не выбрано", wait: "Ждём ответ", claim: "Запросили доступ", own: "Управляют сами",
+  pro: "На PRO", silent: "Без контакта 30 дней", all: "Все",
+};
+
+/** Клиент в базе продаж: зарегистрированный бизнес (b-…) или тот, кого ещё нет на сайте (l-…). */
+export type StoredRef = { kind: "business" | "lead"; id: string };
+/** Ещё и место каталога (p-…), с которым пока не общались: в продажи оно попадает с первой записью. */
+export type ClientRef = StoredRef | { kind: "place"; id: string };
+const KEY_KINDS = { b: "business", l: "lead", p: "place" } as const;
 export function clientKey(ref: ClientRef): string {
-  return `${ref.kind === "business" ? "b" : "l"}-${ref.id}`;
+  return `${ref.kind[0]}-${ref.id}`;
 }
 export function parseClientKey(key: string): ClientRef | null {
-  const match = /^([bl])-([a-z0-9]{8,40})$/i.exec(key);
-  return match ? { kind: match[1]!.toLowerCase() === "b" ? "business" : "lead", id: match[2]! } : null;
+  const match = /^([blp])-([a-z0-9]{8,40})$/i.exec(key);
+  return match ? { kind: KEY_KINDS[match[1]!.toLowerCase() as keyof typeof KEY_KINDS], id: match[2]! } : null;
 }
 export const salesPath = (path = "") => adminPath(`/sales${path}`);
 export const clientPath = (ref: ClientRef) => salesPath(`/${clientKey(ref)}`);

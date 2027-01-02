@@ -3,15 +3,17 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import {
-  CHANNEL_LABELS, CONTACT_TYPE_LABELS, LOST_REASON_LABELS, SALES_STAGES,
-  clientKey, parseContactValue, type ClientRef, type SalesStage,
+  ARTICLE_SOURCE, CATALOG_SOURCE, CHANNEL_LABELS, CONTACT_TYPE_LABELS, LOST_REASON_LABELS, SALES_STAGES,
+  clientKey, parseContactValue, type ClientListFilter, type ClientRef, type OfferStatus, type SalesStage, type StoredRef,
 } from "@/features/sales/model";
+import { offerReason, type OfferReason } from "@/features/sales/offer";
 import { VERIFICATION_LABELS } from "@/features/work/client360Model";
 import { INVOICE_SUBJECT } from "@/lib/billing/invoice";
 import { formatAdminNumber } from "@/lib/admin/formatRu";
 import { PRO_PLAN_CODES } from "@/lib/billing/proTerms";
 import { addDaysLocal, getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { prismaBase as prisma } from "@/lib/prisma";
+import { getPublicPublishedArticleWhere } from "@/server/public/publicContentVisibility";
 import { adminPath } from "@/lib/routing/surface";
 import type { clientListSchema, duplicateSchema } from "./salesSchemas";
 
@@ -160,11 +162,149 @@ function phoneDigits(search: string): string | null {
 export type SalesClientRow = {
   key: string; name: string; contact: string; registered: boolean; proUntil: string | null;
   stage: SalesStage; lastContactAt: string | null;
+  status: OfferStatus; reason: OfferReason; article: { id: string; title: string; at: string } | null; remindAt: string | null;
+};
+type OfferRow = {
+  leadId: string | null; businessId: string | null; placeId: string | null; name: string; person: string | null; email: string | null;
+  handle: string | null; phone: string | null; phone2: string | null; salesStage: SalesStage | null;
+  lastContactAt: Date | null; proUntil: Date | null; dueAt: Date | null; status: OfferStatus;
+  articleId: string | null; articleTitle: string | null; articleAt: Date | null; events: number;
 };
 
-/** Unregistered leads and registered businesses in one list, filtered and paged by the database. */
+/** The SQL twin of getPublicPublishedArticleWhere: a letter never links to an article that readers cannot open. */
+const publicArticle = Prisma.sql`a."status" = 'PUBLISHED' AND (a."publicationType" = 'BREAKING_NEWS' OR EXISTS (
+  SELECT 1 FROM "EventCategory" section WHERE section."id" = a."categoryId" AND section."publicationType" = 'ARTICLE' AND section."isActive" AND section."archivedAt" IS NULL))`;
+
+/**
+ * Everyone we can sell to, with the status on the way «letter → own page → PRO»:
+ * leads, registered businesses and published places nobody owns or works with yet.
+ * The status is computed here and nowhere else.
+ */
+const offersSource = (now: Date) => Prisma.sql`
+  FROM (
+    SELECT l."id" AS "leadId", NULL::text AS "businessId", l."placeId", l."name"::text, l."unp"::text, l."contactName"::text AS "person",
+      l."email"::text, coalesce(l."handle", nullif(lp."instagramHandle", ''), nullif(lp."instagramUrl", ''))::text AS "handle",
+      coalesce(l."phoneE164", nullif(lp."phone", ''))::text AS "phone",
+      NULL::text AS "phone2", l."createdAt"
+    FROM "CrmLead" l LEFT JOIN "Place" lp ON lp."id" = l."placeId"
+    WHERE l."businessId" IS NULL
+      -- A client added from an article appears when the article is published, unless someone has talked to them already.
+      AND (l."source" IS DISTINCT FROM ${ARTICLE_SOURCE} OR EXISTS (SELECT 1 FROM "WorkItem" started WHERE started."leadId" = l."id")
+        OR EXISTS (SELECT 1 FROM "ArticleMention" m JOIN "Article" a ON a."id" = m."articleId"
+          WHERE (m."leadId" = l."id" OR m."placeId" = l."placeId") AND m."decision" IN ('PLACE', 'LISTED', 'CLIENT') AND ${publicArticle}))
+    UNION ALL
+    SELECT NULL, b."id", NULL, b."name", b."unp", u."displayName", u."email", NULL, b."phone", u."phoneE164", b."createdAt"
+    FROM "Business" b JOIN "User" u ON u."id" = b."ownerUserId"
+    UNION ALL
+    SELECT NULL, NULL, p."id", p."title", NULL, NULL, NULL, coalesce(nullif(p."instagramHandle", ''), nullif(p."instagramUrl", '')),
+      nullif(p."phone", ''), coalesce(nullif(p."phone2", ''), nullif(p."phone3", '')), p."createdAt"
+    FROM "Place" p
+    WHERE p."status" = 'PUBLISHED' AND p."archivedAt" IS NULL AND p."ownerBusinessId" IS NULL
+      AND NOT EXISTS (SELECT 1 FROM "CrmLead" taken WHERE taken."placeId" = p."id")
+  ) c
+  LEFT JOIN "PlaceSalesState" state ON state."placeId" = c."placeId"
+  LEFT JOIN LATERAL (
+    SELECT w."id", w."salesStage", w."doNotContact", w."completedAt", w."dueAt" FROM "WorkItem" w
+    WHERE w."kind" = 'SALES' AND (w."leadId" = c."leadId" OR w."businessId" = c."businessId")
+    ORDER BY w."createdAt", w."id" LIMIT 1
+  ) deal ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT max(a."occurredAt") AS "at" FROM "WorkActivity" a
+    WHERE a."workItemId" = deal."id" AND a."type" IN ('CALL', 'MESSAGE', 'MEETING')
+  ) talk ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT max(s."currentPeriodEnd") AS "until"
+    FROM "BillingAccount" ba JOIN "Subscription" s ON s."billingAccountId" = ba."id"
+      JOIN "Plan" plan ON plan."id" = s."planId"
+    WHERE ba."businessId" = c."businessId" AND s."status" IN ('ACTIVE', 'TRIALING')
+      AND s."currentPeriodStart" <= ${now} AND s."currentPeriodEnd" > ${now} AND plan."code" IN (${Prisma.join(PRO_PLAN_CODES)})
+  ) pro ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT a."id", a."title", coalesce(a."publishedAt", a."createdAt") AS "at"
+    FROM "ArticleMention" m JOIN "Article" a ON a."id" = m."articleId"
+    WHERE m."decision" IN ('PLACE', 'LISTED', 'CLIENT') AND ${publicArticle}
+      AND (m."placeId" = c."placeId" OR m."leadId" = c."leadId" OR m."businessId" = c."businessId"
+        OR m."placeId" IN (SELECT own."id" FROM "Place" own WHERE own."ownerBusinessId" = c."businessId"))
+    ORDER BY 3 DESC, a."id" LIMIT 1
+  ) article ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT count(*)::int AS "total" FROM "Activity" e
+    WHERE c."placeId" IS NOT NULL AND e."type" = 'EVENT' AND e."status" = 'PUBLISHED'
+      AND (e."placeId" = c."placeId" OR e."id" IN (SELECT v."activityId" FROM "EventVenue" v WHERE v."placeId" = c."placeId"))
+  ) events ON TRUE
+  LEFT JOIN LATERAL (
+    -- A place whose lead has been linked to a business already is listed under that business.
+    SELECT TRUE AS "pending" FROM "PlaceClaimRequest" pc
+    WHERE pc."status" = 'PENDING' AND (pc."placeId" = c."placeId" OR (pc."businessId" = c."businessId" AND EXISTS (
+      SELECT 1 FROM "CrmLead" linked WHERE linked."placeId" = pc."placeId" AND linked."businessId" IS NOT NULL)))
+    LIMIT 1
+  ) claim ON TRUE
+  CROSS JOIN LATERAL (SELECT CASE
+    WHEN claim."pending" THEN 'claim'
+    WHEN pro."until" IS NOT NULL THEN 'pro'
+    WHEN deal."doNotContact" OR state."doNotOffer" THEN 'mute'
+    -- A newer article is a reason to come back after a refusal, never after «Не беспокоить».
+    WHEN deal."salesStage" = 'LOST' AND NOT coalesce(article."at" > deal."completedAt", FALSE) THEN 'lost'
+    WHEN c."businessId" IS NOT NULL THEN CASE WHEN deal."salesStage" = 'OFFER_SENT' THEN 'wait' ELSE 'own' END
+    WHEN deal."salesStage" IN ('CONTACTED', 'PAYMENT_PENDING', 'WON') THEN 'talk'
+    WHEN deal."salesStage" = 'OFFER_SENT' OR (talk."at" IS NOT NULL AND deal."salesStage" IS DISTINCT FROM 'LOST') THEN 'wait'
+    WHEN coalesce(c."phone", c."phone2", c."email", c."handle") IS NULL
+      AND NOT EXISTS (SELECT 1 FROM "CrmContact" p WHERE p."leadId" = c."leadId") THEN 'nocontact'
+    ELSE 'need' END AS "value") status`;
+
+const offerColumns = Prisma.sql`
+  c."leadId", c."businessId", c."placeId", c."name", c."person", c."email", c."handle", c."phone", c."phone2",
+  deal."salesStage"::text AS "salesStage", deal."dueAt", talk."at" AS "lastContactAt", pro."until" AS "proUntil", status."value" AS "status",
+  article."id" AS "articleId", article."title" AS "articleTitle", article."at" AS "articleAt", events."total" AS "events"`;
+
+const rowRef = (row: Pick<OfferRow, "leadId" | "businessId" | "placeId">): ClientRef =>
+  row.businessId ? { kind: "business", id: row.businessId } : row.leadId ? { kind: "lead", id: row.leadId } : { kind: "place", id: row.placeId! };
+
+const filterSql = (filter: Exclude<ClientListFilter, "unset">, now: Date): Prisma.Sql => ({
+  need: Prisma.sql`status."value" = 'need'`, wait: Prisma.sql`status."value" = 'wait'`, claim: Prisma.sql`status."value" = 'claim'`,
+  own: Prisma.sql`c."businessId" IS NOT NULL`, pro: Prisma.sql`pro."until" IS NOT NULL`, all: Prisma.sql`TRUE`,
+  // Untouched catalogue places are not clients that went quiet.
+  silent: Prisma.sql`((c."leadId" IS NOT NULL OR c."businessId" IS NOT NULL)
+    AND (talk."at" IS NULL OR talk."at" < ${new Date(now.getTime() - 30 * DAY_MS)}))`,
+})[filter];
+
+/** Mentions of published articles nobody has sorted yet. */
+const unsetMentions = (search = "") => ({
+  decision: null, article: getPublicPublishedArticleWhere(),
+  ...(search ? { OR: [
+    { name: { contains: search, mode: "insensitive" } }, { article: { title: { contains: search, mode: "insensitive" } } },
+  ] } : {}),
+}) satisfies Prisma.ArticleMentionWhereInput;
+
+/** Numbers on the filters, whatever is typed in the search field. */
+export async function countSalesFilters(now = new Date()): Promise<Record<ClientListFilter, number>> {
+  const filters = ["need", "wait", "claim", "own", "pro", "silent", "all"] as const;
+  const [[row], unset] = await Promise.all([
+    prisma.$queryRaw<Record<(typeof filters)[number], number>[]>`
+      SELECT ${Prisma.join(filters.map((filter) => Prisma.sql`count(*) FILTER (WHERE ${filterSql(filter, now)})::int AS ${Prisma.raw(`"${filter}"`)}`))}
+      ${offersSource(now)}`,
+    prisma.articleMention.count({ where: unsetMentions() }),
+  ]);
+  return { ...row!, unset };
+}
+
+/** Leads, businesses and catalogue places in one list, filtered and paged by the database. */
 export async function listSalesClients(input: z.infer<typeof clientListSchema>, now = new Date()) {
-  const conditions: Prisma.Sql[] = [];
+  const base = { search: input.search, filter: input.filter, page: input.page };
+  if (input.filter === "unset") {
+    const where = unsetMentions(input.search);
+    const [rows, total, counts] = await Promise.all([
+      prisma.articleMention.findMany({
+        where, orderBy: [{ article: { publishedAt: "desc" } }, { createdAt: "asc" }, { id: "asc" }],
+        take: PAGE_SIZE, skip: (input.page - 1) * PAGE_SIZE,
+        select: { id: true, name: true, origin: true, phoneE164: true, article: { select: { id: true, title: true } } },
+      }),
+      prisma.articleMention.count({ where }), countSalesFilters(now),
+    ]);
+    return { ...base, total, counts, totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)), clients: [] as SalesClientRow[], mentions: rows };
+  }
+
+  const conditions = [filterSql(input.filter, now)];
   if (input.search) {
     const text = like(input.search);
     const digits = phoneDigits(input.search);
@@ -175,64 +315,44 @@ export async function listSalesClients(input: z.infer<typeof clientListSchema>, 
           ${digits ? Prisma.sql`OR p."phoneE164" LIKE ${like(digits)}` : Prisma.empty}))
       ${digits ? Prisma.sql`OR regexp_replace(concat_ws('|', c."phone", c."phone2"), '[^0-9|]', '', 'g') LIKE ${like(digits)}` : Prisma.empty})`);
   }
-  if (input.filter === "leads") conditions.push(Prisma.sql`c."businessId" IS NULL`);
-  if (input.filter === "registered") conditions.push(Prisma.sql`c."businessId" IS NOT NULL`);
-  if (input.filter === "pro") conditions.push(Prisma.sql`pro."until" IS NOT NULL`);
-  if (input.filter === "silent") {
-    conditions.push(Prisma.sql`(talk."at" IS NULL OR talk."at" < ${new Date(now.getTime() - 30 * DAY_MS)})`);
-  }
-  const where = conditions.length ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}` : Prisma.empty;
-  const source = Prisma.sql`
-    FROM (
-      SELECT l."id" AS "leadId", NULL::text AS "businessId", l."name"::text, l."unp"::text, l."contactName"::text AS "person",
-        l."email"::text, l."handle"::text, l."phoneE164"::text AS "phone", NULL::text AS "phone2", l."createdAt"
-      FROM "CrmLead" l WHERE l."businessId" IS NULL
-      UNION ALL
-      SELECT NULL, b."id", b."name", b."unp", u."displayName", u."email", NULL, b."phone", u."phoneE164", b."createdAt"
-      FROM "Business" b JOIN "User" u ON u."id" = b."ownerUserId"
-    ) c
-    LEFT JOIN LATERAL (
-      SELECT w."id", w."salesStage" FROM "WorkItem" w
-      WHERE w."kind" = 'SALES' AND (w."leadId" = c."leadId" OR w."businessId" = c."businessId")
-      ORDER BY w."createdAt", w."id" LIMIT 1
-    ) deal ON TRUE
-    LEFT JOIN LATERAL (
-      SELECT max(a."occurredAt") AS "at" FROM "WorkActivity" a
-      WHERE a."workItemId" = deal."id" AND a."type" IN ('CALL', 'MESSAGE', 'MEETING')
-    ) talk ON TRUE
-    LEFT JOIN LATERAL (
-      SELECT max(s."currentPeriodEnd") AS "until"
-      FROM "BillingAccount" ba JOIN "Subscription" s ON s."billingAccountId" = ba."id"
-        JOIN "Plan" plan ON plan."id" = s."planId"
-      WHERE ba."businessId" = c."businessId" AND s."status" IN ('ACTIVE', 'TRIALING')
-        AND s."currentPeriodStart" <= ${now} AND s."currentPeriodEnd" > ${now} AND plan."code" IN (${Prisma.join(PRO_PLAN_CODES)})
-    ) pro ON TRUE
-    ${where}`;
-  const [rows, [count]] = await Promise.all([
-    prisma.$queryRaw<{
-      leadId: string | null; businessId: string | null; name: string; person: string | null; email: string | null;
-      handle: string | null; phone: string | null; phone2: string | null; salesStage: SalesStage | null;
-      lastContactAt: Date | null; proUntil: Date | null;
-    }[]>`
-      SELECT c."leadId", c."businessId", c."name", c."person", c."email", c."handle", c."phone", c."phone2",
-        deal."salesStage"::text AS "salesStage", talk."at" AS "lastContactAt", pro."until" AS "proUntil"
-      ${source}
-      ORDER BY greatest(talk."at", c."createdAt") DESC, coalesce(c."leadId", c."businessId")
+  const source = Prisma.sql`${offersSource(now)} WHERE ${Prisma.join(conditions, " AND ")}`;
+  // Fresh article first (the business will see it itself), then older ones, then events in the afisha, then the rest.
+  const order = input.filter === "need"
+    ? Prisma.sql`CASE WHEN article."at" > ${new Date(now.getTime() - 7 * DAY_MS)} THEN 0 WHEN article."at" IS NOT NULL THEN 1 WHEN events."total" > 0 THEN 2 ELSE 3 END,
+        article."at" DESC NULLS LAST, events."total" DESC, c."name"`
+    : Prisma.sql`(c."leadId" IS NULL AND c."businessId" IS NULL), greatest(talk."at", c."createdAt") DESC`;
+  const [rows, [count], counts] = await Promise.all([
+    prisma.$queryRaw<OfferRow[]>`
+      SELECT ${offerColumns} ${source}
+      ORDER BY ${order}, coalesce(c."leadId", c."businessId", c."placeId")
       LIMIT ${PAGE_SIZE} OFFSET ${(input.page - 1) * PAGE_SIZE}`,
     prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS "total" ${source}`,
+    countSalesFilters(now),
   ]);
   const total = count?.total ?? 0;
   return {
-    search: input.search, filter: input.filter, page: input.page, total,
-    totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
-    clients: rows.map((row): SalesClientRow => ({
-      key: clientKey(row.businessId ? { kind: "business", id: row.businessId } : { kind: "lead", id: row.leadId! }),
-      name: row.name, registered: row.businessId !== null,
-      contact: [row.person, row.phone ?? row.phone2 ?? row.email ?? row.handle].filter(Boolean).join(", "),
-      stage: row.salesStage ?? "FIRST_CONTACT",
-      lastContactAt: row.lastContactAt?.toISOString() ?? null, proUntil: row.proUntil?.toISOString() ?? null,
-    })),
+    ...base, total, counts, totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+    clients: rows.map(toClientRow), mentions: [] as { id: string; name: string; origin: string; phoneE164: string | null; article: { id: string; title: string } }[],
   };
+}
+
+function toClientRow(row: OfferRow): SalesClientRow {
+  const article = row.articleId ? { id: row.articleId, title: row.articleTitle!, at: row.articleAt!.toISOString() } : null;
+  return {
+    key: clientKey(rowRef(row)), name: row.name, registered: row.businessId !== null,
+    contact: [row.person, row.phone ?? row.phone2 ?? row.email ?? row.handle].filter(Boolean).join(", "),
+    stage: row.salesStage ?? "FIRST_CONTACT",
+    lastContactAt: row.lastContactAt?.toISOString() ?? null, proUntil: row.proUntil?.toISOString() ?? null,
+    status: row.status, article, remindAt: row.dueAt?.toISOString() ?? null,
+    reason: offerReason({ registered: row.businessId !== null, article: article && { title: article.title, url: "" }, events: row.events }),
+  };
+}
+
+/** The same status and reason for one client card. */
+export async function loadOfferRow(ref: ClientRef, now = new Date()) {
+  const column = { business: Prisma.sql`c."businessId"`, lead: Prisma.sql`c."leadId"`, place: Prisma.sql`c."placeId"` }[ref.kind];
+  const [row] = await prisma.$queryRaw<OfferRow[]>`SELECT ${offerColumns} ${offersSource(now)} WHERE ${column} = ${ref.id} LIMIT 1`;
+  return row ? { ...toClientRow(row), placeId: row.placeId, events: row.events } : null;
 }
 export type SalesClientList = Awaited<ReturnType<typeof listSalesClients>>;
 
@@ -396,15 +516,43 @@ const person = (row: { id: string; name: string; role: string | null; phoneE164:
 
 const newestFirst = (entries: TimelineEntry[]) => entries.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 
+/** A catalogue place nobody works with yet: a card without a deal. */
+async function loadCatalogPlace(id: string) {
+  const place = await prisma.place.findUnique({
+    where: { id },
+    select: {
+      title: true, phone: true, phoneLabel: true, phone2: true, phone2Label: true, phone3: true, phone3Label: true, instagramHandle: true, instagramUrl: true,
+      status: true, archivedAt: true, ownerBusinessId: true, crmLead: { select: { id: true, businessId: true } },
+    },
+  });
+  if (!place) return null;
+  const moved: StoredRef | null = place.ownerBusinessId ? { kind: "business", id: place.ownerBusinessId }
+    : place.crmLead ? place.crmLead.businessId ? { kind: "business", id: place.crmLead.businessId } : { kind: "lead", id: place.crmLead.id } : null;
+  if (moved) return { movedTo: moved };
+  if (place.status !== "PUBLISHED" || place.archivedAt) return null;
+  const phones = [[place.phone, place.phoneLabel], [place.phone2, place.phone2Label], [place.phone3, place.phone3Label]] as const;
+  const empty = { role: "Со страницы места", phoneE164: null, email: null, handle: null };
+  const people = [
+    ...phones.flatMap(([phone, label], index) => phone ? [person({ ...empty, id: `phone${index}`, name: label || "Телефон", phoneE164: phone })] : []),
+    ...(place.instagramHandle || place.instagramUrl ? [person({ ...empty, id: "instagram", name: "Instagram", handle: place.instagramHandle || place.instagramUrl })] : []),
+  ];
+  return {
+    movedTo: null, key: clientKey({ kind: "place", id }), leadId: null, name: place.title, registered: false, proUntil: null,
+    source: CATALOG_SOURCE, unp: null, people, matches: [] as ClientMatch[], businessHref: null,
+    onSite: `Место «${place.title}» в каталоге, без владельца`, ...dealView(undefined), timeline: [] as TimelineEntry[],
+  };
+}
+
 /** `movedTo` — the lead has registered, its card now lives under the business. */
 export async function loadSalesClient(ref: ClientRef, now = new Date()) {
+  if (ref.kind === "place") return loadCatalogPlace(ref.id);
   if (ref.kind === "lead") {
     const lead = await prisma.crmLead.findUnique({
       where: { id: ref.id },
       include: { workItems: firstDeal, contacts: CONTACTS, place: { select: { id: true, title: true } } },
     });
     if (!lead) return null;
-    if (lead.businessId) return { movedTo: { kind: "business", id: lead.businessId } as ClientRef };
+    if (lead.businessId) return { movedTo: { kind: "business", id: lead.businessId } as StoredRef };
     const people = [
       ...(lead.contactName || lead.phoneE164 || lead.email || lead.handle
         ? [person({ ...lead, id: "main", name: lead.contactName ?? "Общий контакт", role: "Основной контакт" })] : []),
@@ -471,4 +619,4 @@ export async function loadSalesClient(ref: ClientRef, now = new Date()) {
     timeline: newestFirst([...activities, ...site]),
   };
 }
-export type SalesClient = Exclude<NonNullable<Awaited<ReturnType<typeof loadSalesClient>>>, { movedTo: ClientRef }>;
+export type SalesClient = Exclude<NonNullable<Awaited<ReturnType<typeof loadSalesClient>>>, { movedTo: StoredRef }>;

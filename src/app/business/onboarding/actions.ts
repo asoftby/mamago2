@@ -43,6 +43,7 @@ import {
 } from "@/lib/phone-verification/businessContactVerification";
 import { resolveBusinessUnpVerification } from "@/server/egr/resolveUnpVerification";
 
+import { parseClaimPlaceId } from "./claimPlaceId";
 import { defaultPublicName, registrationSchema } from "@/lib/business/registrationIdentity";
 
 type ActionState =
@@ -316,5 +317,6 @@ export async function createBusinessAction(
   // Success - redirect to verification page
   revalidatePath("/business/verification");
   revalidatePath("/business/dashboard");
-  redirect("/business/verification");
+  const claimPlaceId = parseClaimPlaceId(formData.get("claimPlaceId"));
+  redirect(claimPlaceId ? `/business/claim/${claimPlaceId}` : "/business/verification");
 }

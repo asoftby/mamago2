@@ -1814,6 +1814,7 @@ model Business {
   supportThreads          SupportThread[]
   workItems               WorkItem[]           @relation("BusinessWorkItems")
   crmContacts             CrmContact[]         @relation("BusinessCrmContacts")
+  articleMentions ArticleMention[] @relation("BusinessArticleMentions")
   convertedCrmLeads       CrmLead[]            @relation("CrmLeadConvertedBusiness")
   directRiskSignals       DirectRiskSignal[]
   boosts                  Boost[]
@@ -2100,6 +2101,8 @@ model Place {
   children        Place[]             @relation("PlaceHierarchy")
   placeGroup      PlaceGroup?         @relation(fields: [placeGroupId], references: [id])
   crmLead         CrmLead?            @relation("CrmLeadPlace")
+  salesState      PlaceSalesState?
+  articleMentions ArticleMention[]
   claimRequests   PlaceClaimRequest[]
   images          PlaceImage[]
   revisions       PlaceRevision[]
@@ -3949,6 +3952,11 @@ model Article {
   ideas     ArticleIdea[]
   planItems PlanItem[]
   seoContentPlanItems SeoContentPlanItem[] @relation("SeoContentPlanArticle")
+
+  /// Businesses and places the text is about, for the sales section.
+  mentions ArticleMention[]
+  /// When the text was last searched for them; null = never.
+  mentionsCheckedAt DateTime?
 
   /// Partial unique index created via raw SQL migration:
   /// CREATE UNIQUE INDEX ... WHERE "cityId" IS NOT NULL AND "slug" IS NOT NULL
@@ -8100,10 +8108,67 @@ model CrmLead {
   place        Place?    @relation("CrmLeadPlace", fields: [placeId], references: [id], onDelete: SetNull)
   workItems    WorkItem[]
   contacts     CrmContact[]
+  mentions     ArticleMention[]
 
   @@index([businessId])
   @@index([createdAt])
   @@index([name])
+}
+
+/// Internal sales state of a catalogue place. Kept out of Place so that it never reaches public answers.
+model PlaceSalesState {
+  placeId    String    @id
+  /// Personal link of the letter: shows the invitation on the place page, grants no rights.
+  token      String?   @unique @db.VarChar(32)
+  openedAt   DateTime?
+  /// «Не предлагать»: no letters and no claim line on the page.
+  doNotOffer Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  place      Place     @relation(fields: [placeId], references: [id], onDelete: Cascade)
+}
+
+enum ArticleMentionDecision {
+  /// A catalogue place
+  PLACE
+  /// Added to sales without a page
+  LISTED
+  /// Already a registered client
+  CLIENT
+  /// Nothing to offer
+  SKIP
+}
+
+/// Who an article is about. `decision` is null until an editor has chosen.
+model ArticleMention {
+  id         String   @id @default(cuid())
+  articleId  String
+  /// Stable identity inside the article: place:<id>, tel:<number>, site:<host>, ig:<account>, manual:<uuid>
+  key        String   @db.VarChar(300)
+  name       String   @db.VarChar(200)
+  /// CARD, EVENT, OFFER, CONTACTS, TEXT or MANUAL
+  origin     String   @db.VarChar(16)
+  phoneE164  String?  @db.VarChar(20)
+  email      String?  @db.VarChar(254)
+  website    String?  @db.VarChar(2048)
+  handle     String?  @db.VarChar(200)
+  unp        String?  @db.VarChar(9)
+  decision   ArticleMentionDecision?
+  placeId    String?
+  leadId     String?
+  businessId String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  article    Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  place      Place?    @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  lead       CrmLead?  @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  business   Business? @relation("BusinessArticleMentions", fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@unique([articleId, key])
+  @@index([placeId])
+  @@index([leadId])
+  @@index([businessId])
+  @@index([decision])
 }
 
 /// Extra contact person of a client; the main one lives on the lead or the business itself.

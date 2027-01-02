@@ -3,6 +3,7 @@ import {
   CHANNELS, CLIENT_LIST_FILTERS, CONTACT_TYPES, DIRECTIONS, LOST_REASONS, OUTCOMES, SALES_STAGES,
   parseClientKey, parseContactValue,
 } from "@/features/sales/model";
+import { LETTER_MAX } from "@/features/sales/offer";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 
 /** Strict input of the sales screens: private contact data, administrators only. */
@@ -83,6 +84,10 @@ export const logContactSchema = z.strictObject({
   }
 });
 
+export const sendOfferSchema = z.strictObject({
+  text: required(LETTER_MAX, "Напишите текст письма"), channel: z.enum(CHANNELS, "Выберите, куда отправили"), requestKey: z.uuid(),
+});
+
 export const changeClientSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("stage"), stage: z.enum(SALES_STAGES), lostReason: z.enum(LOST_REASONS).nullable().optional() })
     .refine((value) => value.stage !== "LOST" || Boolean(value.lostReason), { path: ["lostReason"], message: "Выберите причину отказа" }),
@@ -98,9 +103,25 @@ export const addContactSchema = z.strictObject({ name: required(200, "Укажи
 
 export const clientListSchema = z.strictObject({
   search: line(100).default(""),
-  filter: z.enum(CLIENT_LIST_FILTERS).default("all"),
+  filter: z.enum(CLIENT_LIST_FILTERS).default("need"),
   page: z.number().int().min(1).max(1000).default(1),
 });
 
 export const catalogSearchSchema = z.strictObject({ search: line(100) });
 export const catalogAddSchema = z.strictObject({ placeId: z.string().min(8).max(40) });
+
+/** What an editor decides about one mention in an article. */
+export const mentionDecisionSchema = z.discriminatedUnion("action", [
+  /** «Это место из каталога»: the place found by the system or picked by hand. */
+  z.strictObject({ action: z.literal("place"), placeId: z.string().min(8).max(40) }),
+  z.strictObject({ action: z.literal("create") }),
+  z.strictObject({ action: z.literal("list"), name: line(200).min(2, "Укажите название"), contact: z.union([z.literal("").transform(() => null), contactValue]), unp }),
+  z.strictObject({ action: z.literal("client") }),
+  z.strictObject({ action: z.literal("skip") }),
+  z.strictObject({ action: z.literal("reset") }),
+]);
+export const mentionAddSchema = z.strictObject({
+  name: line(200).min(2, "Укажите название"), contact: z.union([z.literal("").transform(() => null), contactValue]), unp, requestKey: z.uuid(),
+});
+
+export const claimApproveSchema = z.object({ note: optional(1000), eventIds: z.array(z.string().min(8).max(40)).max(200).default([]) });

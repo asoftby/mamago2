@@ -458,6 +458,35 @@ export async function notifyPlaceApproved(placeId: string, placeName: string, ow
   });
 }
 
+type PlaceClaimResult = { userId: string; placeId: string; title: string };
+
+export async function notifyPlaceClaimApproved({ userId, placeId, title }: PlaceClaimResult) {
+  return createNotification({
+    userId, type: "PLACE_APPROVED", title: "Место передано вам",
+    body: `Теперь вы управляете страницей «${title}»: обновите фото, цены и часы работы.`,
+    entityType: "PLACE", entityId: placeId, ctaAction: "/business/publications/places",
+  });
+}
+
+export async function notifyPlaceClaimRejected({ userId, placeId, title, note }: PlaceClaimResult & { note: string }) {
+  return createNotification({
+    userId, type: "PLACE_REJECTED", title: "Заявка на место отклонена",
+    body: `Не смогли передать вам страницу «${title}». Причина: ${note}`,
+    entityType: "PLACE", entityId: placeId, ctaAction: `/business/claim/${placeId}`,
+  });
+}
+
+/** A business asks for an ownerless place: every administrator sees it in the bell. */
+export async function notifyAdminsPlaceClaim({ claimId, title }: { claimId: string; title: string }) {
+  const admins = await prisma.user.findMany({ where: { role: "ADMIN" }, select: { id: true } });
+  for (const admin of admins) {
+    await notifyAdminModerationItemCreated({
+      userId: admin.id, itemId: claimId, notificationTitle: "Заявка на место", itemTitle: `Владелец просит доступ к странице «${title}»`,
+      actionUrl: "/admin/moderation/claims",
+    });
+  }
+}
+
 export async function notifyPlaceNeedsChanges(
   placeId: string,
   placeName: string,

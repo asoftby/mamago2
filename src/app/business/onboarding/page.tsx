@@ -1,17 +1,20 @@
 import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
-import { getOwnedBusinessProfile } from "@/server/business/getMyBusiness";
+import { getMyBusiness, getOwnedBusinessProfile } from "@/server/business/getMyBusiness";
 import { OnboardingForm } from "./OnboardingForm";
+import { parseClaimPlaceId } from "./claimPlaceId";
 import { BIZ } from "@/components/business/onboardingStyles";
 import { getEffectiveVerificationStatus } from "@/server/services/businessStatusMap";
 import { buildSurfaceRedirectDestination } from "@/lib/routing/surface";
 import { getCurrentRequestRoutingContext } from "@/lib/routing/requestContext";
+import { findApplicantBusiness } from "@/server/services/placeClaim.service";
 import { loadBusinessContactOtpClientState } from "@/lib/phone-verification/businessContactVerification";
 
 // Ensure Node.js runtime for fetch compatibility
 export const runtime = "nodejs";
 
-export default async function OnboardingPage() {
+export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ claim?: string | string[] }> }) {
+  const claimPlaceId = parseClaimPlaceId((await searchParams).claim);
   const routing = await getCurrentRequestRoutingContext();
   // 1. Auth guard
   const user = await getCurrentUser();
@@ -40,6 +43,11 @@ export default async function OnboardingPage() {
   if (existingBusiness) {
     const verificationStatus = getEffectiveVerificationStatus(existingBusiness);
     
+    // «Это моё место»: the company is known already, go on with the claim
+    if (claimPlaceId && (await getMyBusiness(user.id) ?? await findApplicantBusiness(user.id))) {
+      redirect(buildSurfaceRedirectDestination({ targetSurface: "business", targetPath: `/claim/${claimPlaceId}`, ...routing }));
+    }
+
     // APPROVED → dashboard
     if (verificationStatus === "APPROVED") {
       redirect(
@@ -99,6 +107,7 @@ export default async function OnboardingPage() {
 
           <OnboardingForm
             currentUserId={user.id}
+            claimPlaceId={claimPlaceId}
             initialData={normalizedInitialData}
             accountPhoneE164={user.phoneE164 ?? null}
             accountPhoneVerifiedAt={user.phoneVerifiedAt?.toISOString() ?? null}

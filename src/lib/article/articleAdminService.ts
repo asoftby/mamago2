@@ -1,3 +1,4 @@
+import { syncArticleMentions } from "@/server/services/sales/articleMentions";
 import type { ContentStatus, GeoScope } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import prisma, { searchIndexer } from "@/lib/prisma";
@@ -540,6 +541,9 @@ async function runArticleDerivedSideEffects(
   });
   await runBestEffortArticleEffect("media-usage", articleId, async () => {
     await syncArticleMediaUsage(articleId);
+  });
+  await runBestEffortArticleEffect("sales-mentions", articleId, async () => {
+    await syncArticleMentions(articleId);
   });
   await runBestEffortArticleEffect("media-canonicalization", articleId, async () => {
     const results = await canonicalizeArticleMedia(articleId, {

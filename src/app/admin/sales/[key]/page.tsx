@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { CrumbTitle } from "@/components/backoffice/CabinetCrumbs";
 import { clientPath, parseClientKey } from "@/features/sales/model";
+import { loadSalesOffer } from "@/server/services/sales/salesOffer";
 import { loadSalesClient } from "@/server/services/sales/salesQueries";
 import { requireSalesAdmin } from "../_components/requireSalesAdmin";
 import { ClientCard } from "./ClientCard";
@@ -19,7 +20,7 @@ export default async function SalesClientPage({ params }: { params: Promise<{ ke
   return (
     <>
       <CrumbTitle title={client.name} />
-      <ClientCard client={client} />
+      <ClientCard client={client} offer={await loadSalesOffer(ref, client)} />
     </>
   );
 }

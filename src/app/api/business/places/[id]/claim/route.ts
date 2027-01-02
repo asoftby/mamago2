@@ -3,9 +3,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { isEmailVerified, jsonEmailNotVerified } from "@/lib/auth/requireVerifiedEmail";
-import prisma from "@/lib/prisma";
 import { getUserBusinessId } from "@/lib/auth/placeAccess";
+import { checkRateLimit } from "@/lib/security/rateLimit";
 import { checkUserBusinessPermission } from "@/server/permissions/business-permissions";
+import { notifyAdminsPlaceClaim } from "@/server/services/notification.service";
+import { findApplicantBusiness, submitPlaceClaim } from "@/server/services/placeClaim.service";
 
 export async function POST(
   _request: NextRequest,
@@ -19,50 +21,33 @@ export async function POST(
     }
     if (!isEmailVerified(user)) return jsonEmailNotVerified();
 
-    const businessId = await getUserBusinessId(user.id);
+    const memberBusinessId = await getUserBusinessId(user.id);
+    const businessId = memberBusinessId ?? (await findApplicantBusiness(user.id))?.id;
     if (!businessId) {
       return NextResponse.json(
         { error: "Business required. You must have a business to claim a place." },
         { status: 403 },
       );
     }
-    if (!(await checkUserBusinessPermission(user, businessId, "content.create"))) {
+    if (memberBusinessId && !(await checkUserBusinessPermission(user, businessId, "content.create"))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const place = await prisma.place.findUnique({
-      where: { id: placeId },
-      select: { id: true, title: true, ownerBusinessId: true, createdByUserId: true },
-    });
-    if (!place) return NextResponse.json({ error: "Place not found" }, { status: 404 });
+    const rate = await checkRateLimit(`place-claim:${user.id}`, 20, 60 * 60 * 1000);
+    if (!rate.allowed) return NextResponse.json({ error: "Слишком много заявок подряд. Повторите позже." }, { status: 429 });
 
-    if (place.ownerBusinessId === businessId) {
-      return NextResponse.json(
-        { error: "Your business already owns this place" },
-        { status: 400 },
-      );
+    const result = await submitPlaceClaim(placeId, businessId, user.id);
+    if (!result.ok) {
+      const [error, status] = {
+        NOT_FOUND: ["Место не найдено", 404], ALREADY_YOURS: ["Это место уже под вашим управлением", 400], ALREADY_OWNED: ["У места уже есть владелец", 409],
+      }[result.code] as [string, number];
+      return NextResponse.json({ error, code: result.code }, { status });
     }
-
-    const existingRequest = await prisma.placeClaimRequest.findFirst({
-      where: { placeId, businessId, status: "PENDING" },
-    });
-    if (existingRequest) {
-      return NextResponse.json({
-        ok: true,
-        requestId: existingRequest.id,
-        message: "Request already exists",
-      });
+    if (result.created) {
+      await notifyAdminsPlaceClaim({ claimId: result.id, title: result.title })
+        .catch((error: unknown) => console.error("[place-claim] notification failed", error instanceof Error ? error.name : "unknown"));
     }
-
-    const claimRequest = await prisma.placeClaimRequest.create({
-      data: { placeId, userId: user.id, businessId, status: "PENDING" },
-    });
-
-    return NextResponse.json({
-      ok: true,
-      requestId: claimRequest.id,
-      message: "Claim request created",
-    });
+    return NextResponse.json({ ok: true, requestId: result.id, message: result.created ? "Claim request created" : "Request already exists" });
   } catch (error) {
     console.error("[API] Place claim error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

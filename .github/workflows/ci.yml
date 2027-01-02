@@ -528,6 +528,7 @@ jobs:
           pnpm exec tsx src/features/my-plan/lib/planEventRowPresentation.test.ts
           pnpm exec tsx src/features/work/client360Model.test.ts
           pnpm exec tsx --test src/features/sales/model.test.ts
+          pnpm exec tsx --test src/features/sales/offer.test.ts
           pnpm exec tsx src/features/my-plan/lib/familyCalendarNavigation.test.ts
           pnpm exec tsx src/lib/my-plan/guestPlan.test.ts
           pnpm exec tsx src/lib/business/statisticsCache.test.ts
@@ -881,6 +882,7 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           pnpm exec tsx --test src/server/services/sales/salesService.postgres.integration.test.ts
+          pnpm exec tsx --test src/server/services/sales/salesOffer.postgres.integration.test.ts
           pnpm exec tsx --test src/server/services/work/workLeadConversion.postgres.integration.test.ts
 
       - name: Booking reoffer consent and atomic seat allocation PostgreSQL regressions

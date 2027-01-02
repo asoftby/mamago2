@@ -322,7 +322,7 @@ test("competing place claims cannot both transfer ownership or change the winnin
   const admin = await user("ADMIN");
   const owners = [await user(), await user()];
   const businesses = await Promise.all(owners.map(owner =>
-    prisma.business.create({ data: { ownerUserId: owner.id, name: "Claim fixture" } }),
+    prisma.business.create({ data: { ownerUserId: owner.id, name: "Claim fixture", verificationStatus: "APPROVED", operationalStatus: "ACTIVE" } }),
   ));
   const place = await prisma.place.create({
     data: { title: "Claim fixture", shortDesc: "Fixture", createdByUserId: admin.id, status: "PUBLISHED" },
@@ -339,9 +339,9 @@ test("competing place claims cannot both transfer ownership or change the winnin
     const loser = claims.find(claim => claim.id !== winner.id)!;
     assert.equal((await prisma.place.findUniqueOrThrow({ where: { id: place.id } })).ownerBusinessId, winner.businessId);
     assert.equal((await prisma.placeClaimRequest.findUniqueOrThrow({ where: { id: loser.id } })).status, "PENDING");
-    await assert.rejects(approvePlaceClaim(winner.id, reviewer), /no longer pending/);
-    await assert.rejects(approvePlaceClaim(loser.id, reviewer), /already has a business owner/);
-    await assert.rejects(rejectPlaceClaim(winner.id, admin.id, "Duplicate review"), /no longer pending/);
+    await assert.rejects(approvePlaceClaim(winner.id, reviewer), /уже рассмотрена/);
+    await assert.rejects(approvePlaceClaim(loser.id, reviewer), /уже есть владелец/);
+    await assert.rejects(rejectPlaceClaim(winner.id, admin.id, "Duplicate review"), /уже рассмотрена/);
 
     const logs = await prisma.adminAuditLog.findMany({ where: { entityType: "PLACE", entityId: place.id } });
     assert.equal(logs.length, 1);

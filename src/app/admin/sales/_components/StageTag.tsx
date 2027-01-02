@@ -1,4 +1,4 @@
-import { SALES_STAGE_LABELS, type SalesStage } from "@/features/sales/model";
+import { OFFER_STATUS_LABELS, SALES_STAGE_LABELS, type OfferStatus, type SalesStage } from "@/features/sales/model";
 
 /** One colour per stage on every sales screen: pale for a label, solid for the chosen stage. Blue is beige in this theme, hence cyan. */
 const TONE: Record<SalesStage, { pale: string; solid: string }> = {
@@ -18,3 +18,9 @@ export function Tag({ children, className = "bg-[#F6F1E9] text-[#141210]" }: { c
 }
 
 export const StageTag = ({ stage }: { stage: SalesStage }) => <Tag className={TONE[stage].pale}>{SALES_STAGE_LABELS[stage]}</Tag>;
+
+const STATUS_TONE: Record<OfferStatus, string | undefined> = {
+  need: TONE.PAYMENT_PENDING.pale, nocontact: undefined, wait: TONE.OFFER_SENT.pale, talk: TONE.CONTACTED.pale, claim: TONE.CONTACTED.pale,
+  own: TONE.WON.pale, pro: TONE.WON.pale, lost: TONE.LOST.pale, mute: undefined,
+};
+export const OfferTag = ({ status }: { status: OfferStatus }) => <Tag className={STATUS_TONE[status]}>{OFFER_STATUS_LABELS[status]}</Tag>;
