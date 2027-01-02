@@ -1,7 +1,7 @@
 /**
- * Party offers (PARTY_PACKAGE / PARTY_SERVICE) are ordered through the birthday
- * builder, never through the generic Direct request or class booking flows.
- * One source of truth for the offer page and the builder deep link.
+ * Party offers (PARTY_PACKAGE / PARTY_SERVICE) are ordered from one «Заказать» window:
+ * added to a birthday scenario or requested from the performer on their own.
+ * They never use the generic Direct message or class booking flows.
  */
 export type PartyProductType = "PARTY_PACKAGE" | "PARTY_SERVICE";
 
@@ -21,7 +21,15 @@ export function partyOfferFormatLabel(productType: PartyProductType): string {
   return productType === "PARTY_PACKAGE" ? "Праздник под ключ" : "Услуга для праздника";
 }
 
-export const PARTY_OFFER_PRIMARY_LABEL = "Заказать праздник";
+export const PARTY_OFFER_PRIMARY_LABEL = "Заказать";
+
+/**
+ * Whether the performer takes a separate request. The builder already sends requests
+ * without any booking settings; only «no requests» and «on my own site» opt out.
+ */
+export function partyTakesDirectRequest(bookingMode: string | null | undefined): boolean {
+  return bookingMode !== "NONE" && bookingMode !== "EXTERNAL";
+}
 
 const BASE_SERVICE_CATEGORIES = ["ANIMATOR", "SHOW", "PROGRAM", "MASTER_CLASS"];
 

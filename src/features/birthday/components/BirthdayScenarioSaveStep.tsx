@@ -182,7 +182,7 @@ export function BirthdayScenarioSaveStep({ offerId, title, ticket, onBack, onClo
           )}
 
           <button type="button" disabled={submitting || (!creating && !selected)} onClick={() => void save()} className={PRIMARY}>
-            {submitting ? "Сохраняем…" : "Сохранить в сценарий"}
+            {submitting ? "Сохраняем…" : "Добавить в сценарий"}
           </button>
           <p className="mt-2.5 text-center text-[14px] text-[#5C544B]">Это не заявка и не бронь</p>
         </>

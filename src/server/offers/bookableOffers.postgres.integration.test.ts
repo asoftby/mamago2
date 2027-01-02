@@ -46,11 +46,30 @@ test("кнопка только при расписании, включённо�
   } });
   const orphan = await offer("orphan", { placeId: orphanPlace.id, bookingEnabled: true, bookingMode: "REQUEST_ONLY", ...session });
 
-  // Праздник заказывают в конструкторе без настроек записи; торт как основа не подходит.
+  // Праздник заказывают без настроек записи: в сценарий ДР можно добавить и основу, и торт.
   const party = await offer("party", { productType: "PARTY_PACKAGE", bookingEnabled: false, bookingMode: null });
   const cake = await offer("cake", { productType: "PARTY_SERVICE", category: "CAKE", bookingEnabled: false, bookingMode: null });
 
   const bookable = await loadBookableOfferIds([empty, slotsNoSchedule, request, scheduled, closed, external, orphan, party, cake]);
-  const builder = isDeferredPublicFeatureEnabled("birthdayBuilder") ? [party] : [];
+  const builder = isDeferredPublicFeatureEnabled("birthdayBuilder") ? [party, cake] : [];
   assert.deepEqual([...bookable].sort(), [request, scheduled, external, ...builder].sort());
+});
+
+test("отдельная заявка на праздничное предложение идёт без настроек записи, кроме отказа исполнителя", async () => {
+  process.env.ENABLE_PUBLIC_BIRTHDAY = "true";
+  process.env.ENABLE_PUBLIC_BIRTHDAY_BUILDER = "true";
+  const { createPublicBooking } = await import("@/server/services/booking/booking.service");
+  const place = await db.place.findFirstOrThrow({ where: { title: `BO place ${run}` } });
+  const offer = async (name: string, bookingMode: "NONE" | null) => (await db.offer.create({ data: {
+    kind: "SERVICE", productType: "PARTY_SERVICE", category: "CAKE", title: `BO ${run} ${name}`,
+    placeId: place.id, status: "PUBLISHED", bookingEnabled: false, bookingMode,
+  } })).id;
+  const request = (publicationId: string) => createPublicBooking({
+    publicationType: "OFFER", publicationId, requestedDate: "2030-06-14",
+    customerName: "Тест", customerPhone: "+375291112233", adultsCount: 1, childrenCount: 0, userId: null,
+  });
+  const taken = await request(await offer("direct", null));
+  assert.ok(taken.bookingId);
+  await assert.rejects(request(await offer("no requests", "NONE")), /Запись недоступна/);
+  await db.bookingRequest.deleteMany({ where: { id: taken.bookingId } });
 });

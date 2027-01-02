@@ -4,6 +4,9 @@ import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/server";
 import { DEFAULT_CITY_SLUG } from "@/lib/city/resolveCityContext";
+import { canContinueDraft, partyDraftContinueHref } from "@/features/birthday/builder/lib/partyDraftRestore";
+import { canBePartyBase, isPartyProductType } from "@/lib/birthday/partyOfferCta";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { checkRateLimit } from "@/lib/security/rateLimit";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
@@ -20,8 +23,16 @@ export async function GET() {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
     const parties = await prisma.partyOrder.findMany({
-      where: { ownerUserId: user.id, status: { not: "CANCELLED" } },
-      select: { id: true, childName: true, eventDate: true, status: true },
+      // Past parties are history: nothing can be added to them any more.
+      where: { ownerUserId: user.id, status: { not: "CANCELLED" },
+        OR: [{ eventDate: null }, { eventDate: { gte: new Date(getLocalDateKey() + "T00:00:00Z") } }] },
+      select: {
+        id: true, citySlug: true, childName: true, eventDate: true, status: true, venueMode: true,
+        items: { where: { offerId: { not: null } }, orderBy: { position: "asc" },
+          select: { role: true, offerId: true, offer: { select: { title: true } } } },
+        savedOffers: { orderBy: { createdAt: "asc" }, select: { offerId: true,
+          offer: { select: { title: true, productType: true, category: true, partyLocationType: true } } } },
+      },
       orderBy: { updatedAt: "desc" },
       take: 100,
     });
@@ -30,6 +41,15 @@ export async function GET() {
         id: party.id, childName: party.childName,
         dateISO: party.eventDate?.toISOString().slice(0, 10) ?? null,
         status: party.status,
+        offers: [...new Map([
+          ...party.items.map(item => [item.offerId, item.offer?.title] as const),
+          ...party.savedOffers.map(saved => [saved.offerId, saved.offer.title] as const),
+        ]).values()].filter((title): title is string => Boolean(title)),
+        // The builder opens a draft with a chosen base, or starts one from a saved offer.
+        continueHref: canContinueDraft(party) || (party.status === "DRAFT" && party.items.length === 0 &&
+          party.savedOffers.some(({ offer }) => isPartyProductType(offer.productType) &&
+            canBePartyBase(offer.productType, offer.category, offer.partyLocationType)))
+          ? partyDraftContinueHref(party.citySlug, party.id) : null,
       })),
     });
   } catch (error) {

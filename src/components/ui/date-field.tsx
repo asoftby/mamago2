@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Calendar } from "@/components/ui/calendar";
 import { CalendarIcon } from "@/components/icons/solar";
-import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { calendarDateKey } from "@/lib/date/localDateKey";
 import { cn } from "@/lib/utils";
 
 const toDate = (key: string) => new Date(`${key}T00:00:00`);
@@ -63,7 +63,7 @@ export function DateField({
           dateBounds={min ? { from: min, to: "9999-12-31" } : undefined}
           onChange={(date) => {
             if (!date) return;
-            onChange(getLocalDateKey(date));
+            onChange(calendarDateKey(date));
             setOpen(false);
           }}
         />

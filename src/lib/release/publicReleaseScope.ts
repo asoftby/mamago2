@@ -24,8 +24,8 @@ type Env = Record<string, string | undefined>;
  * never disagree. Flags:
  *   ENABLE_PUBLIC_CLASSES            «Занятия» catalogue, class booking, Offer Boost surface
  *   ENABLE_PUBLIC_CAMPS              camps (independent of classes)
- *   ENABLE_PUBLIC_BIRTHDAY           «Праздники» catalogue and party offers
- *   ENABLE_PUBLIC_BIRTHDAY_BUILDER   new party requests (requires ENABLE_PUBLIC_BIRTHDAY), see newRequestPause
+ *   ENABLE_PUBLIC_BIRTHDAY           «Праздники» catalogue, party offers and separate party requests
+ *   ENABLE_PUBLIC_BIRTHDAY_BUILDER   birthday builder and scenarios (requires ENABLE_PUBLIC_BIRTHDAY)
  *   ENABLE_PUBLIC_PLACES_CATALOG     standalone place catalogue in sitemap
  */
 export function isPublicReleaseFeatureEnabled(feature: PublicReleaseFeature, env: Env = process.env): boolean {

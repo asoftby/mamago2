@@ -22,11 +22,11 @@ const PAUSE_ENV_KEYS = {
   birthday: "PAUSE_NEW_BIRTHDAY_REQUESTS",
 } as const satisfies Record<NewRequestSection, string>;
 
-/** New party requests are created by the builder, so they follow its release flag. */
+/** Party requests follow the catalogue; the builder's own submission also checks its flag. */
 const RELEASE_FEATURE = {
   classes: "classes",
   camps: "camps",
-  birthday: "birthdayBuilder",
+  birthday: "birthday",
 } as const satisfies Record<NewRequestSection, string>;
 
 export const NEW_REQUESTS_PAUSED_MESSAGE =

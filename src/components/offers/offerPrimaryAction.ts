@@ -2,13 +2,13 @@ import type { OfferPageData } from "@/lib/offer/offerPageTypes";
 
 /**
  * A public offer offers its primary button only when the click leads somewhere:
- * the party builder, class slots, an external link, a class request form, a
+ * the party order window, class slots, an external link, a class request form, a
  * caller-provided action, camp shifts or a phone. Otherwise the button could
  * only show «приём заявок не подключён», a dead end for the parent.
  */
 export function hasReachableOfferPrimaryAction(input: {
   data: Pick<OfferPageData, "hasPrimaryAction" | "classSlotBookingEnabled" | "resolvedCta" | "cta">;
-  partyHref: string | null;
+  isPartyOrder: boolean;
   isClassOffer: boolean;
   hasDirectRequest: boolean;
   hasCustomPrimary: boolean;
@@ -16,7 +16,7 @@ export function hasReachableOfferPrimaryAction(input: {
 }): boolean {
   const { data } = input;
   if (data.hasPrimaryAction === false) return false;
-  if (input.partyHref || data.classSlotBookingEnabled) return true;
+  if (input.isPartyOrder || data.classSlotBookingEnabled) return true;
   // Match handlePrimary's precedence: an external action returns immediately.
   // Legacy or invalid URLs can resolve to EXTERNAL without an available target,
   // so never expose a dead button or fall through to a later action.

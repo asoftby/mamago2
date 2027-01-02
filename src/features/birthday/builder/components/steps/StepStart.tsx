@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { money } from "../../lib/money";
-import { CakeIcon, ChevronRightIcon, GiftIcon } from "@/components/icons/solar";
+import { CakeIcon, ChevronRightIcon, GiftIcon, PlusIcon } from "@/components/icons/solar";
 import { formatYearsRu } from "../../lib/partyChildUtils";
 import { loadProfileChildren } from "../../lib/profileChildrenRequest";
 import { exactProfileChildToParty, profileChildCanApplyDirectly, type ProfileChildPayload } from "../../lib/profileChildSelection";
@@ -12,6 +13,51 @@ import type { PartyForChild } from "../../types/builder";
 
 const IN_MONTH = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"];
 const MAX_PACKAGES = 3;
+
+type Scenario = {
+  id: string; childName: string | null; dateISO: string | null; status: string;
+  offers: string[]; continueHref: string | null;
+};
+
+function ScenarioList({ parties, onNew }: { parties: Scenario[]; onNew: () => void }) {
+  return (
+    <div className="mx-auto flex max-w-[640px] flex-col gap-4">
+      <h1 className="m-0 t-page text-[#141210]">Ваши праздники</h1>
+      {parties.map((party) => {
+        const page = "/me/birthdays/" + encodeURIComponent(party.id);
+        return (
+          <section key={party.id} className="flex flex-col gap-2.5 rounded-[24px] bg-[#F6F1E9] p-[18px]">
+            <Link href={page} className="flex items-baseline justify-between gap-3 !text-[#141210] !no-underline">
+              <h2 className="m-0 t-section">Праздник {party.childName || "ребёнка"}</h2>
+              <span className="shrink-0 text-sm text-[#5C544B]">
+                {party.dateISO ? new Date(party.dateISO + "T12:00:00Z").toLocaleDateString("ru-RU", {
+                  day: "numeric", month: "long", timeZone: "UTC",
+                }) : "Дата не выбрана"}
+              </span>
+            </Link>
+            {party.offers.map((title, index) => (
+              <div key={index} className="rounded-2xl bg-white px-3.5 py-3">
+                <p className="m-0 line-clamp-2 text-base font-semibold text-[#141210]">{title}</p>
+                {party.status === "DRAFT" ? <p className="m-0 text-sm text-[#6F675F]">Заявка не отправлена</p> : null}
+              </div>
+            ))}
+            <Link href={party.continueHref ?? page}
+              className={"flex h-12 items-center justify-center rounded-full text-base font-semibold !no-underline " +
+                (party.continueHref ? "bg-primary !text-white" : "bg-white !text-[#141210]")}>
+              {party.continueHref ? "Продолжить" : "Открыть"}
+            </Link>
+          </section>
+        );
+      })}
+      <button type="button" onClick={onNew} className="flex min-h-[68px] items-center gap-4 text-left text-[17px] font-semibold text-[#141210]">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-[#EF8759] bg-[#FFF6F1] text-[#EF8759]">
+          <PlusIcon aria-hidden className="size-6" />
+        </span>
+        Новый сценарий
+      </button>
+    </div>
+  );
+}
 
 function priceLabel(offer: BirthdayCatalogItem) {
   if (offer.priceFrom == null) return "По запросу";
@@ -38,11 +84,29 @@ export function StepStart({ accountId, packages, onStart, onPickPackage }: {
     return () => { active = false; };
   }, [accountId]);
 
+  // Scenarios first: a parent who has some continues one instead of starting over.
+  const [scenarios, setScenarios] = useState<{ account: string; parties: Scenario[] } | null>(null);
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    if (!accountId) return;
+    let active = true;
+    void fetch("/api/parent/parties/saved-offers", { cache: "no-store", credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() as Promise<{ parties?: Scenario[] }> : null))
+      .then((data) => { if (active && data?.parties) setScenarios({ account: accountId, parties: data.parties }); })
+      .catch(() => { /* Without the list the builder starts as usual. */ });
+    return () => { active = false; };
+  }, [accountId]);
+
+  const parties = accountId && scenarios?.account === accountId ? scenarios.parties : [];
   const children = accountId && loaded?.account === accountId ? loaded.children : [];
   const child = children.find((item) => item.id === picked) ?? children[0] ?? null;
   const birthday = child ? upcomingBirthday(child.birthDate) : null;
   const party = child && profileChildCanApplyDirectly(child) ? exactProfileChildToParty(child) : null;
   const sets = packages.slice(0, MAX_PACKAGES);
+
+  if (parties.length > 0 && !fresh) {
+    return <ScenarioList parties={parties} onNew={() => setFresh(true)} />;
+  }
 
   return (
     <div className="mx-auto flex max-w-[640px] flex-col gap-5">

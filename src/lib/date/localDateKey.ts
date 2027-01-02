@@ -12,6 +12,15 @@ export function getLocalDateKey(
   }).format(date);
 }
 
+/**
+ * The day a calendar picker shows as chosen. Pickers return midnight of the
+ * browser, so converting it to another zone could give the previous day.
+ */
+export function calendarDateKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 function parseLocalDateKey(dateKey: string): Date {
   const [year, month, day] = dateKey.split("-").map(Number);
   return new Date(year, (month ?? 1) - 1, day ?? 1);
