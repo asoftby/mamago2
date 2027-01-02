@@ -119,7 +119,11 @@ export function PageForm({ mode, pageId, initialData }: PageFormProps) {
         method: "DELETE",
       });
 
-      if (!response.ok) throw new Error("Failed to archive page");
+      if (!response.ok) {
+        const { error } = await response.json().catch(() => ({}));
+        toast.error(response.status === 409 && error ? error : "Не удалось архивировать страницу");
+        return;
+      }
 
       toast.success("Страница архивирована");
       router.push("/admin/pages");

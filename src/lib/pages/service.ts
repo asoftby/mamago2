@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { Page, PageStatus, Prisma } from "@prisma/client";
 import type { CreatePageInput, UpdatePageInput, ListPagesQuery } from "./validation";
 import { normalizeSlug } from "./validation";
+import { assertOfferEditionKept } from "./offerEdition";
 import {
   getPublicPageDetailWhere,
   getPublicPageIndexWhere,
@@ -117,6 +118,8 @@ export async function updatePage(
     }
   }
 
+  assertOfferEditionKept(existing, { ...input, slug: normalizedSlug });
+
   // Логика publishedAt:
   // - Если страница переводится в PUBLISHED впервые (existing.publishedAt === null) — устанавливаем now()
   // - Если страница возвращается в DRAFT — оставляем publishedAt как историческое значение
@@ -127,7 +130,8 @@ export async function updatePage(
 
   // Обновляем страницу
   const page = await prisma.page.update({
-    where: { id },
+    // Публикация между чтением и записью: правка черновика уже не применяется.
+    where: { id, publishedAt: existing.publishedAt },
     data: {
       ...(input.title && { title: input.title }),
       ...(normalizedSlug && { slug: normalizedSlug }),
@@ -151,8 +155,11 @@ export async function updatePage(
  * Soft delete (архивирование) страницы
  */
 export async function archivePage(id: string, userId?: string): Promise<Page> {
+  const existing = await prisma.page.findUnique({ where: { id } });
+  if (!existing) throw new Error("Страница не найдена");
+  assertOfferEditionKept(existing, { status: "ARCHIVED" });
   return prisma.page.update({
-    where: { id },
+    where: { id, publishedAt: existing.publishedAt },
     data: {
       status: "ARCHIVED",
       updatedById: userId || null,

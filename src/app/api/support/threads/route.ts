@@ -70,7 +70,8 @@ export async function POST(request: NextRequest) {
       if (business?.id !== requestData.businessId) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       const { invoice } = requestData;
       // No invoice without complete details of both sides.
-      if (!(await getSeller())) return NextResponse.json({ error: "Invoices unavailable" }, { status: 409 });
+      const seller = await getSeller();
+      if (!seller) return NextResponse.json({ error: "Invoices unavailable" }, { status: 409 });
       let subject: string;
       let service: string;
       let amount = invoice.price ?? "";
@@ -95,8 +96,9 @@ export async function POST(request: NextRequest) {
       const offer = await getCurrentOffer();
       // The invoice goes out only under the edition the business has been shown.
       if (offer && invoice.offer !== offer.offer) return NextResponse.json({ error: "Offer changed" }, { status: 409 });
-      const body = writeInvoice({ service, amount, payer: payer.name, unp: payer.unp, address, offer: offer?.offer ?? "", offerDate: offer?.offerDate ?? "" });
-      input = createInput.parse({ ...requestData, subject, body });
+      const body = writeInvoice({ code: invoice.code, seller, service, amount, payer: payer.name, unp: payer.unp, address, offer: offer?.offer ?? "", offerDate: offer?.offerDate ?? "" });
+      // Written by the server: the length limit of typed messages does not apply.
+      input = { businessId: requestData.businessId, requestKey: requestData.requestKey, subject, body };
     } else {
       input = createInput.parse(raw);
       // Invoices are written by the server only, never typed by hand.

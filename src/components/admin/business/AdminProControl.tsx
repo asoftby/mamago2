@@ -16,19 +16,21 @@ const ERRORS: Record<string, string> = {
   INVALID_REQUEST: "Проверьте заполнение полей.",
   FUTURE_DOCUMENT: "Дата платёжного документа ещё не наступила.",
   PLAN_UNAVAILABLE: "Тариф PRO недоступен. Проверьте раздел «Тарифы».",
-  AMOUNT_MISMATCH: "Сумма не совпадает с текущей ценой тарифа. PRO не включён.",
+  AMOUNT_MISMATCH: "Сумма не совпадает с ценой тарифа или суммой счёта. PRO не включён.",
   ACCOUNT_UNAVAILABLE: "Финансовый счёт бизнеса закрыт.",
+  INVOICE_PAID: "Этот счёт уже оплачен другим платёжным документом.",
+  INVOICE_CLOSED: "Счёт закрыт без оплаты. PRO не включён.",
   CONFLICT: "Этот документ или запрос уже учтён с другими данными.",
 };
 
-type Confirmation = { path: "pro-payment" | "pro-grant"; body: object; lines: string[]; success: string };
+type Confirmation = { path: "pro-payment" | "invoice-payment" | "pro-grant"; body: object; lines: string[]; success: string };
 
-export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid, embedded }: {
+export function AdminProControl({ businessId, term, plans, invoiceId, onPaid, embedded }: {
   businessId: string;
   term: AdminProTerm;
   plans: AdminProPlan[];
-  /** Plan named by the invoice being paid. */
-  defaultPlanId?: string;
+  /** The invoice being paid: it names the plan and the price, and closes with the payment. */
+  invoiceId?: string;
   /** Called after a confirmed bank payment, not after a free grant. */
   onPaid?: () => void;
   /** Внутри модального окна: без своей рамки и заголовка. */
@@ -40,7 +42,7 @@ export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid
   const [pending, setPending] = useState(false);
   const [refreshing, startTransition] = useTransition();
   const [error, setError] = useState("");
-  const [planId, setPlanId] = useState(defaultPlanId ?? plans[0]?.id ?? "");
+  const [planId, setPlanId] = useState(plans[0]?.id ?? "");
   const [amount, setAmount] = useState("");
   const [documentNumber, setDocumentNumber] = useState("");
   const [documentDate, setDocumentDate] = useState("");
@@ -64,8 +66,8 @@ export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid
     const number = documentNumber.trim();
     setError("");
     setConfirmation({
-      path: "pro-payment",
-      body: { businessId, planId: plan.id, amount: normalized, documentNumber: number, documentDate },
+      path: invoiceId ? "invoice-payment" : "pro-payment",
+      body: { ...(invoiceId ? { invoiceId } : { businessId, planId: plan.id }), amount: normalized, documentNumber: number, documentDate },
       lines: [
         `Тариф: ${plan.label}`, `Получено: ${normalized} BYN`,
         `Платёжный документ № ${number} от ${documentDate.split("-").reverse().join(".")}`,
@@ -104,7 +106,7 @@ export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid
       }
       const until = formatAdminDateTime(result.paidUntil ?? result.until);
       toast.success(result.replay ? `Уже учтено ранее, период был до ${until}` : `${confirmation.success} ${until}`);
-      if (confirmation.path === "pro-payment") onPaid?.();
+      if (confirmation.path !== "pro-grant") onPaid?.();
       grantRequest.current = null;
       setAmount("");
       setDocumentNumber("");
@@ -144,7 +146,7 @@ export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <div className="flex flex-wrap gap-2">
             <Button type="button" disabled={busy} onClick={submit}>
-              {pending ? "Сохраняем..." : confirmation.path === "pro-payment" ? "Подтвердить оплату" : "Выдать доступ"}
+              {pending ? "Сохраняем..." : confirmation.path !== "pro-grant" ? "Подтвердить оплату" : "Выдать доступ"}
             </Button>
             <Button type="button" variant="outline" disabled={busy} onClick={() => { setConfirmation(null); setError(""); }}>Изменить</Button>
           </div>

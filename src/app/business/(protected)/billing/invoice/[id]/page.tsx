@@ -4,7 +4,6 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
 import { billingOwner } from "@/server/services/billing/cabinet";
 import { invoiceKey } from "@/server/billing/invoiceLink";
-import { getSeller } from "@/server/billing/seller";
 import { loadInvoice } from "@/server/billing/loadInvoice";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { InvoiceSheet } from "@/components/business/billing/InvoiceSheet";
@@ -22,13 +21,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   if (!business) notFound();
 
   const { id } = await params;
-  const [request, seller] = await Promise.all([loadInvoice(id, { businessId: business.id, createdById: user.id }), getSeller()]);
+  const request = await loadInvoice(id, { businessId: business.id, createdById: user.id });
   if (!request) notFound();
   const invoice = readInvoice(request.body);
-  // Requests made before invoices were generated still live in the conversation.
+  // Requests made before invoices kept all their details still live in the conversation.
   if (!invoice) redirect(businessRoute("/support?thread=" + encodeURIComponent(id)));
 
-  if (!seller) notFound();
   const { number, date } = invoiceStamp(id, request.createdAt);
   const key = invoiceKey(id);
 
@@ -38,7 +36,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         <BusinessSectionHeader title="Счёт" />
         {key && <InvoiceShare path={`/invoice/${encodeURIComponent(id)}?k=${key}`} title={`Счёт № ${number} от ${date}`} />}
       </div>
-      <InvoiceSheet id={id} createdAt={request.createdAt} invoice={invoice} seller={seller} />
+      <InvoiceSheet id={id} createdAt={request.createdAt} invoice={invoice} />
       <p className="text-center text-sm text-[#6F675F]">
         Все счета хранятся в разделе{" "}
         <Link className="font-semibold text-[#0369A1]" href={BUSINESS_BILLING_DOCUMENTS_HREF}>«Счета и документы»</Link>.
