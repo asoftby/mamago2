@@ -84,17 +84,10 @@ test("synthetic PRO confirmation is admin-only, idempotent and outside the adver
     assert.equal(routed.status, 200);
     assert.deepEqual(await routed.json(), { ...leap, replay: true });
     const annualAccount = await prisma.billingAccount.findUniqueOrThrow({ where: { businessId: annual.businessId } });
-    const bonuses = await prisma.billingTransaction.findMany({
-      where: { billingAccountId: annualAccount.id, type: "BONUS_CREDIT" },
-    });
-    assert.equal(bonuses.length, 1);
-    assert.equal(bonuses[0].amount.toFixed(2), "50.00");
-    assert.equal(bonuses[0].currency, "BYN");
-    assert.equal(bonuses[0].status, "SUCCEEDED");
-    assert.equal(bonuses[0].parentTransactionId, leap.transactionId);
-    assert.equal(bonuses[0].affectsAdvertisingDeposit, true);
-    assert.equal(annualAccount.depositBalance.toFixed(2), "50.00");
-    assert.equal(await recalculateDepositBalance(annualAccount.id), 50);
+    // An annual payment gives PRO time only: nothing reaches the advertising balance.
+    assert.equal(await prisma.billingTransaction.count({ where: { billingAccountId: annualAccount.id } }), 1);
+    assert.equal(annualAccount.depositBalance.toFixed(2), "0.00");
+    assert.equal(await recalculateDepositBalance(annualAccount.id), 0);
     const originalEnv = process.env.APP_ENV;
     process.env.APP_ENV = "prod";
     try { assert.equal((await postAs(actor.id, { ...annual, currency: "BYN" })).status, 404); }
