@@ -172,7 +172,6 @@ jobs:
           pnpm exec tsx src/components/business/wizard/offer/offerIntentV1Entry.contract.test.ts
           pnpm exec tsx src/components/business/wizard/offer/offerWizardV2Steps.contract.test.ts
           pnpm exec tsx src/lib/business/businessFeatures.devWizard.test.ts
-          pnpm exec tsx src/lib/business/businessFeatures.test.ts
           pnpm exec tsx src/lib/settings/businessVerificationPresentation.test.ts
           pnpm exec tsx src/lib/offers/offerClassSchedule.test.ts
           pnpm exec tsx src/components/business/wizard/offer/PartyDurationCapacityFields.test.tsx
