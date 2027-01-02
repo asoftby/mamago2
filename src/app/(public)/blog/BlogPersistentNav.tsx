@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { BoltIcon } from "@/components/icons/solar";
-import { journalTypeFilterHref, parseJournalTypeFilter } from "@/lib/journal/journalCardMeta";
+import { journalHeading, journalTypeFilterHref, parseJournalTypeFilter } from "@/lib/journal/journalCardMeta";
 import { buildPublicPath } from "@/lib/routing/surface";
 import { buildCityPublicPath } from "@/lib/routing/cityPaths";
 import type { CityBlogCategory } from "@/server/article/cityBlogCategories";
@@ -41,7 +41,9 @@ export function BlogPersistentNav({ citySlug, categories }: {
   const articlePrefix = `${base}/`;
   const isArticle = pathname.startsWith(articlePrefix) && !pathname.startsWith(sectionPrefix) && pathname !== base;
   // «Breaking News» is a section of the journal too; it lives at ?type= on the journal page.
-  const inNews = parseJournalTypeFilter(useSearchParams().get("type")) === "BREAKING_NEWS" && pathname === base;
+  const searchParams = useSearchParams();
+  const type = parseJournalTypeFilter(searchParams.get("type"));
+  const inNews = type === "BREAKING_NEWS" && pathname === base;
   const newsHref = buildPublicPath(journalTypeFilterHref(base, "BREAKING_NEWS"));
   const activeSlug = pathname.startsWith(sectionPrefix)
     ? pathname.slice(sectionPrefix.length).split("/")[0]
@@ -151,11 +153,14 @@ export function BlogPersistentNav({ citySlug, categories }: {
     ...sortedCategories.map((category) => ({ id: category.id, slug: category.slug, name: category.name, thumbnailUrl: category.thumbnailUrl, hasNewArticle: hasUnseen(category) })),
   ];
 
+  const archive = inNews && searchParams.get("archive") === "1";
+  const heading = journalHeading(type, archive, categories.find((category) => category.slug === activeSlug)?.name ?? "Журнал");
+
   return (
     <section className="pt-2 sm:pt-4" aria-label="Разделы журнала">
       {/* Заголовок над чипами на телефоне; h1 страницы остаётся в разметке. */}
       {!isArticle && (
-        <p aria-hidden className={cn(SECTION_TITLE_CLASS, "px-6 pb-2 md:hidden")}>Журнал</p>
+        <p aria-hidden className={cn(SECTION_TITLE_CLASS, "px-6 pb-2 md:hidden", archive && "text-muted-foreground")}>{heading}</p>
       )}
       <div className="site-wrap relative">
       <nav ref={scrollRef} className="no-scrollbar flex h-[56px] items-center gap-2 overflow-x-auto overflow-y-hidden whitespace-nowrap px-6 sm:px-7" aria-label="Разделы журнала">

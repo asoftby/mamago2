@@ -65,6 +65,24 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   });
 }
 
+/** Уточнение внутри раздела: строка текста, чтобы не спорить с чипами разделов. */
+function TextTabs({ label, items }: { label: string; items: Array<{ href: string; name: string; active: boolean }> }) {
+  return (
+    <nav className="no-scrollbar flex gap-6 overflow-x-auto" aria-label={label}>
+      {items.map((item) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          aria-current={item.active ? "page" : undefined}
+          className={`inline-flex min-h-11 shrink-0 items-center border-b-2 text-[15px] transition-colors ${item.active ? "border-primary font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+        >
+          {item.name}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 export default async function CityBlogCategoryPage({ params, searchParams }: PageProps) {
   const [{ city: citySlug, category: categorySlug }, query] = await Promise.all([params, searchParams]);
   const city = await resolveCity(citySlug);
@@ -93,10 +111,6 @@ export default async function CityBlogCategoryPage({ params, searchParams }: Pag
   const cityName = getCityDisplayName(city.slug);
   const categoryBasePath = categoryPath(city.slug, category.slug);
   const basePath = activeTag ? `${categoryBasePath}?tag=${encodeURIComponent(activeTag.slug)}` : categoryBasePath;
-  const chipBase = "inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm transition-colors";
-  const chipIdle = "border-border hover:border-foreground/40";
-  const chipActive = "border-foreground bg-foreground font-semibold text-background";
-
   const breadcrumbsJsonLd = JSON.stringify({
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -107,49 +121,27 @@ export default async function CityBlogCategoryPage({ params, searchParams }: Pag
     ],
   }).replace(/</g, "\\u003c");
 
-  const facetsNav = facets.subcategories.length > 0 || facets.tags.length > 0 ? (
-    <div className="space-y-3 pt-2">
+  // Темы — только когда есть из чего выбирать.
+  const showTags = facets.tags.length > 1;
+  const facetsNav = facets.subcategories.length > 0 || showTags ? (
+    <div>
       {facets.subcategories.length > 0 ? (
-        <nav className="no-scrollbar flex gap-2 overflow-x-auto pb-1" aria-label="Подкатегории">
-          <Link
-            href={categoryPath(city.slug, facets.root.slug)}
-            aria-current={!category.parentId ? "page" : undefined}
-            className={`${chipBase} ${!category.parentId ? chipActive : chipIdle}`}
-          >
-            Все {facets.root.name.toLowerCase()}
-          </Link>
-          {facets.subcategories.map((item) => (
-            <Link
-              key={item.id}
-              href={categoryPath(city.slug, item.slug)}
-              aria-current={item.id === category.id ? "page" : undefined}
-              className={`${chipBase} ${item.id === category.id ? chipActive : chipIdle}`}
-            >
-              {item.name}
-            </Link>
-          ))}
-        </nav>
+        <TextTabs
+          label="Подкатегории"
+          items={[
+            { href: categoryPath(city.slug, facets.root.slug), name: `Все ${facets.root.name.toLowerCase()}`, active: !category.parentId },
+            ...facets.subcategories.map((item) => ({ href: categoryPath(city.slug, item.slug), name: item.name, active: item.id === category.id })),
+          ]}
+        />
       ) : null}
-      {facets.tags.length > 0 ? (
-        <nav className="no-scrollbar flex gap-2 overflow-x-auto pb-1" aria-label="Темы раздела">
-          <Link
-            href={categoryBasePath}
-            aria-current={!activeTag ? "page" : undefined}
-            className={`${chipBase} ${!activeTag ? "border-primary bg-primary/10 font-semibold text-brand-ink" : chipIdle}`}
-          >
-            Все темы
-          </Link>
-          {facets.tags.map((tag) => (
-            <Link
-              key={tag.id}
-              href={`${categoryBasePath}?tag=${encodeURIComponent(tag.slug)}`}
-              aria-current={activeTag?.slug === tag.slug ? "page" : undefined}
-              className={`${chipBase} ${activeTag?.slug === tag.slug ? "border-primary bg-primary/10 font-semibold text-brand-ink" : chipIdle}`}
-            >
-              {tag.name}
-            </Link>
-          ))}
-        </nav>
+      {showTags ? (
+        <TextTabs
+          label="Темы раздела"
+          items={[
+            { href: categoryBasePath, name: "Все", active: !activeTag },
+            ...facets.tags.map((tag) => ({ href: `${categoryBasePath}?tag=${encodeURIComponent(tag.slug)}`, name: tag.name, active: activeTag?.slug === tag.slug })),
+          ]}
+        />
       ) : null}
     </div>
   ) : null;
