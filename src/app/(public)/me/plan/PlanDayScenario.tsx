@@ -14,6 +14,7 @@ import { addDays, todayKey } from "@/lib/date/dateKey";
 import { applyGuestDayScenarioAndAnnounce } from "@/lib/my-plan/applyGuestDayScenario";
 import { toast } from "@/lib/toast";
 import type { SerializedPlanItem } from "./PlanPageClient";
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 
 type Seed = { kind: "event" | "place"; activityId: string; startsAt: string }[];
 
@@ -100,7 +101,7 @@ export function useMemberDayScenario({ date, items, selectedPeople, familyChildr
 
   const people: Array<{ id: string; label: string; kind: "adult" | "child" }> = (family?.personas ?? []).map((person) => ({
     id: person.id,
-    label: person.kind === "adult" ? "Я" : person.displayName?.trim() || "Ребёнок",
+    label: person.kind === "adult" ? SELF_LABEL : person.displayName?.trim() || "Ребёнок",
     kind: person.kind === "adult" ? "adult" : "child",
   }));
   for (const child of familyChildren) {

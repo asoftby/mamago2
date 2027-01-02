@@ -8,6 +8,7 @@ import {
 } from "@/lib/family/wholeFamilyPreset";
 import { toast } from "@/lib/toast";
 import { PLAN_CHIP, PLAN_CHIP_DISABLED, PLAN_CHIP_OFF, PLAN_CHIP_ON } from "./v3/planChipStyles";
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 
 interface PlanSuggestionAudiencePickerProps {
   personas: FamilyPersona[];
@@ -49,7 +50,7 @@ export function PlanSuggestionAudiencePicker({
       <div className="flex flex-wrap gap-2">
         {personas.map((persona) => {
           const selected = selectedIds.includes(persona.id);
-          const label = persona.kind === "adult" ? "Я" : persona.displayName.trim() || "Ребёнок";
+          const label = persona.kind === "adult" ? SELF_LABEL : persona.displayName.trim() || "Ребёнок";
           return (
             <button
               key={persona.id}

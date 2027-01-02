@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Plus } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { PlanPersonalizationCard } from "./PlanPersonalizationCard";
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 
 interface PlanAudienceCompactProps {
   /** Выбранные персоны */
@@ -78,7 +79,7 @@ export function PlanAudienceCompact({
           const isSelected = selectedPersonaIds.includes(persona.id);
           const isActive = !isFreeMode && isSelected;
           const label =
-            persona.kind === "adult" ? "Я" : persona.displayName;
+            persona.kind === "adult" ? SELF_LABEL : persona.displayName;
 
           return (
             <button

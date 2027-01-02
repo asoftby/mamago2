@@ -80,6 +80,7 @@ import {
   reconcileAddedActivityIds,
 } from "../lib/planRecommendationDraftStorage";
 import { focusPlanRecommendationResults } from "../lib/planRecommendationUi";
+import { SELF_GENITIVE, SELF_LABEL } from "@/lib/family/selfLabel";
 
 interface PlanChildChip {
   id: string;
@@ -202,9 +203,7 @@ function buildPlanHeaderSubtitle(
   }
   const namesGen = selected.map((p) => {
     if (p.kind === "adult") {
-      const n = p.displayName?.trim();
-      if (n && n !== "Я") return toGenitiveName(n);
-      return "меня";
+      return SELF_GENITIVE;
     }
     const dn = p.displayName?.trim();
     return dn ? toGenitiveName(dn) : "ребёнка";
@@ -247,9 +246,7 @@ function buildRecommendationsSectionHeading(
 
   const namesGen = selected.map((p) => {
     if (p.kind === "adult") {
-      const n = p.displayName?.trim();
-      if (n && n !== "Я") return toGenitiveName(n);
-      return "меня";
+      return SELF_GENITIVE;
     }
     const dn = p.displayName?.trim();
     return dn ? toGenitiveName(dn) : "ребёнка";
@@ -332,7 +329,7 @@ function buildParticipantSummaryLabels(
     return [];
   }
   return selected.map((persona) =>
-    persona.kind === "adult" ? "Я" : persona.displayName.trim() || "Ребёнок",
+    persona.kind === "adult" ? SELF_LABEL : persona.displayName.trim() || "Ребёнок",
   );
 }
 
@@ -721,7 +718,7 @@ export function PlanMainContent({
     // Build label with genitive case
     const names = selectedPersonas.map((p) => {
       if (p.kind === "adult") {
-        return "меня"; // Genitive case for "Я"
+        return SELF_GENITIVE;
       }
       return toGenitiveName(p.displayName);
     });
@@ -1240,14 +1237,14 @@ export function PlanMainContent({
         const userId = token.slice(6);
         if (token.startsWith("adult:")) {
           const adult = familyAdults.find((member) => member.userId === userId);
-          return { kind: "adult" as const, displayName: adult?.isMe ? "Я" : adult?.displayName?.trim() || "Участник семьи" };
+          return { kind: "adult" as const, displayName: adult?.isMe ? SELF_LABEL : adult?.displayName?.trim() || "Участник семьи" };
         }
         if (token.startsWith("child:")) return personas.find((persona) => persona.kind === "child" && persona.id === userId) ?? null;
         return null;
       })()
     : null;
   const personShortName = (persona: { kind: string; displayName?: string | null }) =>
-    persona.displayName?.trim() || (persona.kind === "adult" ? "Я" : "");
+    persona.displayName?.trim() || (persona.kind === "adult" ? SELF_LABEL : "");
   const dayContextLabel = (() => {
     // «Сегодня, 31 октября» / «Завтра, 1 ноября» / «Среда, 4 ноября».
     const dayDate = new Date(`${selectedDate}T12:00:00`);
@@ -1260,12 +1257,12 @@ export function PlanMainContent({
         : `${weekdayName.charAt(0).toUpperCase()}${weekdayName.slice(1)}, ${datePart}`;
     return label;
   })();
-  /** «Для всех» / «Для меня» / «Для Степана» — справа от заголовка дня. */
+  /** «Для всех» / «Для вас» / «Для Степана» — справа от заголовка дня. */
   const renderDayHeading = (compact: boolean) => {
     const included = includedPeople
       .map((token) => personFilterOptions.find((option) => option.value === token)?.label)
       .filter((label): label is string => Boolean(label))
-      .map((label) => (label === "Я" ? "меня" : toGenitiveName(label)));
+      .map((label) => (label === SELF_LABEL ? SELF_GENITIVE : toGenitiveName(label)));
     const audienceLabel = !filteredAudience
       ? "Для всех"
       : excludedPeople.length === 0 && planVisibilityFilter === "ALL" && included.length === 1
@@ -1290,14 +1287,14 @@ export function PlanMainContent({
   const personFilterOptions = planPersonFilterOptions([
     ...familyAdults.map(adult => ({
       value: `adult:${adult.userId}`,
-      label: adult.isMe ? "Я" : adult.displayName?.trim() || "Взрослый",
+      label: adult.isMe ? SELF_LABEL : adult.displayName?.trim() || "Взрослый",
       avatarUrl: adult.avatarUrl,
     })),
     ...personas.filter(persona => persona.kind === "child").map(persona => ({
       value: `child:${persona.id}`,
       label: personShortName(persona) || "Ребёнок",
     })),
-    ...(!familyAdults.length && family?.primaryAdultPersonaId ? [{ value: `adult:${family.primaryAdultPersonaId}`, label: "Я" }] : []),
+    ...(!familyAdults.length && family?.primaryAdultPersonaId ? [{ value: `adult:${family.primaryAdultPersonaId}`, label: SELF_LABEL }] : []),
   ]);
 
   /** Same filter UI as /me/plan, only the outer spacing depends on the sheet. */
@@ -1638,11 +1635,11 @@ export function PlanMainContent({
         people={[
           ...(familyAdults.length ? familyAdults.map(adult => ({
             id: adult.userId,
-            name: adult.isMe ? "Я" : adult.displayName?.trim() || "Взрослый",
+            name: adult.isMe ? SELF_LABEL : adult.displayName?.trim() || "Взрослый",
             kind: "adult" as const,
           })) : personas.filter(persona => persona.kind === "adult").map(persona => ({
             id: persona.id,
-            name: persona.displayName?.trim() || "Я",
+            name: SELF_LABEL,
             kind: "adult" as const,
           }))),
           ...personas.filter(persona => persona.kind === "child").map(persona => ({
@@ -1816,11 +1813,11 @@ export function PlanMainContent({
               people={[
           ...(familyAdults.length ? familyAdults.map(adult => ({
             id: adult.userId,
-            name: adult.isMe ? "Я" : adult.displayName?.trim() || "Взрослый",
+            name: adult.isMe ? SELF_LABEL : adult.displayName?.trim() || "Взрослый",
             kind: "adult" as const,
           })) : personas.filter(persona => persona.kind === "adult").map(persona => ({
             id: persona.id,
-            name: persona.displayName?.trim() || "Я",
+            name: SELF_LABEL,
             kind: "adult" as const,
           }))),
           ...personas.filter(persona => persona.kind === "child").map(persona => ({
@@ -1891,7 +1888,7 @@ export function PlanMainContent({
               initialPersonaIds={selectedPersonaIds}
               people={personas.map((persona) => ({
                 id: persona.id,
-                label: persona.kind === "adult" ? "Я" : persona.displayName?.trim() || "Ребёнок",
+                label: persona.kind === "adult" ? SELF_LABEL : persona.displayName?.trim() || "Ребёнок",
                 kind: persona.kind === "adult" ? ("adult" as const) : ("child" as const),
               }))}
               seed={editSeed}
@@ -1923,7 +1920,7 @@ export function PlanMainContent({
               })()}
               people={personas.map((persona) => ({
                 id: persona.id,
-                label: persona.kind === "adult" ? "Я" : persona.displayName?.trim() || "Ребёнок",
+                label: persona.kind === "adult" ? SELF_LABEL : persona.displayName?.trim() || "Ребёнок",
               }))}
               selectedPeopleIds={picksPeople}
               onTogglePerson={handlePicksPeople}
