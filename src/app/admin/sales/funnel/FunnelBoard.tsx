@@ -8,6 +8,7 @@ import { formatAdminNumber } from "@/lib/admin/formatRu";
 import { cn } from "@/lib/utils";
 import type { SalesFunnel } from "@/server/services/sales/salesQueries";
 import { FormError } from "../_components/fields";
+import { StageTag } from "../_components/StageTag";
 import { salesRequest, useSalesAction } from "../_components/useSalesAction";
 
 /** Five columns on a desktop, one at a time on a phone. Dragging is a shortcut: the card changes the stage too. */
@@ -41,9 +42,9 @@ export function FunnelBoard({ columns }: { columns: SalesFunnel["columns"] }) {
             onDragOver={(event) => { if (dragged) { event.preventDefault(); setOver(stage); } }}
             onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null); }}
             onDrop={(event) => { event.preventDefault(); drop(stage); }}
-            className={cn("min-w-0 rounded-2xl bg-[#F6F1E9] p-3 lg:block lg:min-h-64", shown !== stage && "hidden", over === stage && "ring-2 ring-ring")}>
-            <h2 className="t-card flex items-baseline justify-between gap-2 text-[#141210]">{SALES_STAGE_LABELS[stage]}<span className="text-[#6F675F]">{total}</span></h2>
-            <p className="min-h-5 text-xs text-[#6F675F]">{amount > 0 ? `${formatAdminNumber(amount)} BYN` : null}</p>
+            className={cn("min-w-0 rounded-2xl border border-[#ECE6DD] bg-white p-3 lg:block lg:min-h-64", shown !== stage && "hidden", over === stage && "ring-2 ring-ring")}>
+            <h2 className="t-card flex items-center justify-between gap-2"><StageTag stage={stage} /><span className="text-[#6F675F]">{total}</span></h2>
+            <p className="mt-1 min-h-5 text-xs text-[#6F675F]">{amount > 0 ? `${formatAdminNumber(amount)} BYN` : null}</p>
             <ul className="mt-2 space-y-2">
               {cards.map((card) => (
                 <li key={card.key}>
