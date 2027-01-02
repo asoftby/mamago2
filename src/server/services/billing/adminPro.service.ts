@@ -8,6 +8,7 @@ import { BILLING_CURRENCY, normalizeFinancialAmount } from "@/lib/billing/money"
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { logAdminAudit } from "@/server/services/adminAuditLog.service";
 import { PRO_PRICING_CODES } from "./adminProPricing.service";
+import { markClientPaid } from "@/server/services/sales/salesService";
 import { proTerm } from "@/lib/billing/proTerms";
 import { ensureBillingAccountForBusiness } from "./billingAccount.service";
 import { findActiveProTerm, lockBusinessForAdmin, settleProPayment } from "./proPeriod";
@@ -100,6 +101,7 @@ export async function confirmProPayment(raw: z.input<typeof proPaymentSchema>, a
         documentNumber, documentDate: input.documentDate,
       },
     }, tx);
+    await markClientPaid(tx, actorId, input.businessId);
     return { transactionId, subscriptionId, paidUntil: paidUntil.toISOString(), replay: false };
   });
 }

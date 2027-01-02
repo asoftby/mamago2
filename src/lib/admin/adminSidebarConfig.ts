@@ -11,6 +11,7 @@ import {
   Globe,
   ChartColumn,
   Megaphone,
+  Phone,
   Download,
   Server,
   Settings,
@@ -39,6 +40,15 @@ export const GROUP_REVIEW: AdminSidebarGroup = {
     { id: "b2b-requests", label: "Заявки бизнеса", href: adminPath("/b2b/requests"), matchers: [{ type: "prefix", value: adminPath("/b2b/requests") }], badgeCountKey: "b2bPendingVerificationCount" },
     { id: "b2b-access-requests", label: "Запросы доступа", href: adminPath("/b2b/access-requests"), matchers: [{ type: "prefix", value: adminPath("/b2b/access-requests") }] },
   ],
+};
+
+export const NAV_SALES: AdminSidebarNavItem = {
+  id: "sales",
+  label: "Продажи",
+  href: adminPath("/sales"),
+  icon: Phone,
+  matchers: [{ type: "prefix", value: adminPath("/sales") }],
+  adminOnly: true,
 };
 
 export const GROUP_CLIENTS: AdminSidebarGroup = {
@@ -200,6 +210,7 @@ export const GROUP_SETTINGS: AdminSidebarGroup = {
 export const ADMIN_SIDEBAR_CONFIG: readonly (AdminSidebarNavItem | AdminSidebarGroup)[] = [
   NAV_MAIN,
   GROUP_REVIEW,
+  NAV_SALES,
   GROUP_CLIENTS,
   GROUP_MONEY,
   GROUP_CONTENT,

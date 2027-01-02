@@ -281,6 +281,25 @@ export async function listLeads(query: z.infer<typeof crmLeadListQuerySchema>) {
   return { total, page: query.page, take: query.take, leads };
 }
 
+/**
+ * A client has one sales item. When both sides already have one, the fresher keeps its stage and
+ * next step and takes over the whole history of the other.
+ */
+async function mergeSalesItems(tx: Tx, leadId: string, businessId: string) {
+  const items = await tx.workItem.findMany({
+    where: { kind: "SALES", OR: [{ leadId }, { businessId }] },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }], select: { id: true, doNotContact: true },
+  });
+  const [kept, ...rest] = items;
+  if (!kept || rest.length === 0) return;
+  const ids = rest.map((item) => item.id);
+  await tx.workActivity.updateMany({ where: { workItemId: { in: ids } }, data: { workItemId: kept.id } });
+  await tx.workItem.deleteMany({ where: { id: { in: ids } } });
+  if (rest.some((item) => item.doNotContact) && !kept.doNotContact) {
+    await tx.workItem.update({ where: { id: kept.id }, data: { doNotContact: true } });
+  }
+}
+
 export async function convertLead(actor: Actor, leadId: string, input: z.infer<typeof convertCrmLeadSchema>) {
   return prismaBase.$transaction(async (tx) => {
     await lockCrmLead(tx, leadId);
@@ -289,10 +308,12 @@ export async function convertLead(actor: Actor, leadId: string, input: z.infer<t
     if (lead.businessId && lead.businessId !== input.businessId) {
       throw new WorkDomainError("CONFLICT", "Лид уже связан с другим бизнесом");
     }
-    if (!(await tx.business.findUnique({ where: { id: input.businessId }, select: { id: true } }))) {
-      throw new WorkDomainError("INVALID_LINK", "Бизнес не найден");
-    }
+    // Same lock as salesService: the business cannot get its own sales item meanwhile.
+    const [business] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "Business" WHERE "id" = ${input.businessId} FOR NO KEY UPDATE`;
+    if (!business) throw new WorkDomainError("INVALID_LINK", "Бизнес не найден");
     if (!lead.businessId) {
+      await mergeSalesItems(tx, leadId, input.businessId);
       const items = await tx.workItem.findMany({ where: { leadId }, select: { id: true } });
       const changed = await tx.crmLead.updateMany({
         where: { id: leadId, businessId: null },
@@ -304,6 +325,15 @@ export async function convertLead(actor: Actor, leadId: string, input: z.infer<t
       await tx.workItem.updateMany({
         where: { leadId }, data: { leadId: null, businessId: input.businessId },
       });
+      await tx.crmContact.updateMany({ where: { leadId }, data: { leadId: null, businessId: input.businessId } });
+      if (lead.phoneE164 || lead.email || lead.handle) {
+        await tx.crmContact.create({
+          data: {
+            businessId: input.businessId, name: lead.contactName || "Контакт до регистрации",
+            phoneE164: lead.phoneE164, email: lead.email, handle: lead.handle,
+          },
+        });
+      }
       if (items.length) {
         await tx.workActivity.createMany({
           data: items.map(({ id }) => ({

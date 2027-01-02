@@ -34,6 +34,8 @@ const TAIL_LABELS: Record<string, string> = {
   "assign-business": "Бизнес",
   commercial: "Коммерция",
   billing: "Биллинг",
+  funnel: "Воронка",
+  clients: "Клиенты",
 };
 
 const within = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);

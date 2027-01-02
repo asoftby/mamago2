@@ -6,6 +6,7 @@ import { getModerationNavCounts } from "@/lib/admin/getModerationNavCounts";
 import { getSupportUnreadCount } from "@/lib/admin/getSupportUnreadCount";
 import { adminPath } from "@/lib/routing/surface";
 import { countOpenInvoices } from "@/server/billing/loadInvoice";
+import { countSalesDue } from "@/server/services/sales/salesQueries";
 
 /** Всё, что ждёт решения, одним списком. Пустые очереди не показываем. */
 export async function TodayBlock({ userId, isAdmin, deliveryErrors, hasAlerts }: {
@@ -18,14 +19,16 @@ export async function TodayBlock({ userId, isAdmin, deliveryErrors, hasAlerts }:
 }) {
   // Сбой одного счётчика не должен прятать остальные очереди.
   const safe = (count: Promise<number>) => count.catch(() => null);
-  const [publications, businesses, invoices, support, imported] = await Promise.all([
+  const [publications, businesses, invoices, support, imported, sales] = await Promise.all([
     safe(getModerationNavCounts().then((counts) => counts.queueTotal)),
     safe(getB2bPendingVerificationCount()),
     isAdmin ? safe(countOpenInvoices()) : 0,
     safe(getSupportUnreadCount(userId)),
     safe(getImportPendingReviewCount()),
+    isAdmin ? safe(countSalesDue()) : 0,
   ]);
   const queues = [
+    { label: "Дела по продажам", count: sales, href: "/sales" },
     { label: "Счета ждут оплаты", count: invoices, href: "/billing/invoices" },
     { label: "Заявки бизнеса", count: businesses, href: "/b2b/requests" },
     { label: "Ждут модерации", count: publications, href: "/moderation/queue" },
