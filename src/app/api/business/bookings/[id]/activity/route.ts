@@ -20,12 +20,11 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const business = await getMyBusiness(user.id);
+    const { id } = await params;
+    const business = await getMyBusiness(user.id, id);
     if (!business) {
       return NextResponse.json({ error: "Business not found" }, { status: 404 });
     }
-
-    const { id } = await params;
 
     // Verify ownership
     const booking = await prisma.bookingRequest.findUnique({

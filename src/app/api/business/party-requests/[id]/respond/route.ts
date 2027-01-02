@@ -12,7 +12,8 @@ export async function POST(
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
-    const business = await getMyBusiness(user.id);
+    const { id } = await params;
+    const business = await getMyBusiness(user.id, id);
     if (!business) return NextResponse.json({ error: "Нет доступа к бизнесу" }, { status: 403 });
     if (business.operationalStatus !== "ACTIVE") {
       return NextResponse.json({ error: "Бизнес временно не может принимать заявки" }, { status: 403 });
@@ -22,7 +23,6 @@ export async function POST(
       return NextResponse.json({ error: "Нужен корректный Idempotency-Key" }, { status: 400 });
     }
     const input = partyBusinessReplySchema.parse(await request.json());
-    const { id } = await params;
     const result = await replyToPartyRequest({
       businessId: business.id, actorUserId: user.id, requestId: id, idempotencyKey: key, input,
     });

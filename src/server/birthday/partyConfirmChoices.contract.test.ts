@@ -17,7 +17,7 @@ for (const invariant of [
 ]) {
   assert.ok(query.includes(invariant), "Missing preview invariant " + invariant);
 }
-assert.match(route, /getMyBusiness\(user.id\)/);
+assert.match(route, /getMyBusiness\(user.id, id\)/);
 assert.match(route, /listPartyConfirmChoices\(business.id, id\)/);
 assert.match(confirm, /bookingUnitOffer.findMany/);
 // The overlap error mapping lives in the shared unit allocation used by confirm.

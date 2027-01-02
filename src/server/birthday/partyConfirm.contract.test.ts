@@ -44,7 +44,7 @@ for (const invariant of [
 ]) {
   assert.ok(service.includes(invariant), "Missing invariant: " + invariant);
 }
-assert.match(route, /getMyBusiness\(user.id\)/);
+assert.match(route, /getMyBusiness\(user.id, id\)/);
 
 
 assert.match(service, /const venueRequired = isAnchor/);

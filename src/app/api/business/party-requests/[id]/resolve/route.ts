@@ -20,7 +20,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
-    const business = await getMyBusiness(user.id);
+    const { id } = await params;
+    const business = await getMyBusiness(user.id, id);
     if (!business || business.operationalStatus !== "ACTIVE") {
       return NextResponse.json({ error: "Бизнес недоступен" }, { status: 403 });
     }
@@ -29,7 +30,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: "Нужен корректный Idempotency-Key" }, { status: 400 });
     }
     const body = schema.parse(await request.json());
-    const { id } = await params;
     const result = await resolveExpiredPartyQuote({
       businessId: business.id, requestId: id, actorUserId: user.id, key,
       resolution: body.action === "EXTEND"

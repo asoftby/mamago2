@@ -14,6 +14,9 @@ on:
       - "scripts/it/seedPartyIT.ts"
       - "src/app/api/parent/parties/**"
       - "src/app/api/business/party-requests/**"
+      - "src/app/api/business/active-company/**"
+      - "src/server/business/activeBusiness*"
+      - "src/server/permissions/business-permissions.ts"
       - "src/server/public/publicContentVisibility.ts"
       - "src/server/geo/findCityBySlug.ts"
       - "prisma/**"
@@ -32,6 +35,9 @@ on:
       - "scripts/it/seedPartyIT.ts"
       - "src/app/api/parent/parties/**"
       - "src/app/api/business/party-requests/**"
+      - "src/app/api/business/active-company/**"
+      - "src/server/business/activeBusiness*"
+      - "src/server/permissions/business-permissions.ts"
       - "prisma/**"
   workflow_dispatch:
 
@@ -110,6 +116,8 @@ jobs:
         run: pnpm exec tsx src/server/birthday/bookingUnitBlocks.test.ts
       - name: Verify OWNER/MANAGER access and cross-business isolation for party actions
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx --test src/server/birthday/partyBusinessIsolation.postgres.integration.test.ts
+      - name: Verify requests of users with several companies
+        run: node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/business/activeBusiness.postgres.integration.test.ts
       - name: Verify business booking units with and without offers
         run: pnpm exec tsx src/app/api/business/booking-units/bookingUnits.postgres.integration.test.ts
       - name: Verify real quote acceptance and exclusive confirmation

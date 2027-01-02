@@ -11,11 +11,11 @@ export async function GET(
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
-    const business = await getMyBusiness(user.id);
+    const { id } = await params;
+    const business = await getMyBusiness(user.id, id);
     if (!business || business.operationalStatus !== "ACTIVE") {
       return NextResponse.json({ error: "Бизнес недоступен" }, { status: 403 });
     }
-    const { id } = await params;
     return privatePartyResponse(await listPartyConfirmChoices(business.id, id));
   } catch (error) {
     return partyRouteError(error);

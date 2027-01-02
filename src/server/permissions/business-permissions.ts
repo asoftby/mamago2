@@ -9,6 +9,7 @@ import type { Business, BusinessMember, User } from "@prisma/client";
 import { BusinessMemberRole } from "@prisma/client";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { readActiveBusinessId } from "@/server/business/activeBusinessCookie";
 
 export type BusinessPermission =
   | "business.view"
@@ -99,18 +100,43 @@ export async function getOwnedBusinessForUser(userId: string): Promise<Business 
   return prisma.business.findUnique({ where: { ownerUserId: userId } });
 }
 
-/** Partner cabinet business resolved only through canonical active membership. */
+/**
+ * Partner cabinet business resolved only through canonical active membership.
+ * With several companies: the one the user opened last (cookie), else the oldest
+ * membership. A disabled company never hides a working one.
+ */
 export async function getPartnerCabinetBusiness(userId: string): Promise<Business | null> {
-  const member = await prisma.businessMember.findFirst({
+  const members = await prisma.businessMember.findMany({
     where: {
       userId,
       isActive: true,
       role: { in: [BusinessMemberRole.OWNER, BusinessMemberRole.MANAGER] },
     },
-    orderBy: { createdAt: "asc" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     include: { business: true },
   });
-  return member?.business ?? null;
+  if (members.length < 2) return members[0]?.business ?? null;
+
+  const businesses = members.map((member) => member.business);
+  const working = businesses.filter((business) => business.operationalStatus === "ACTIVE");
+  const candidates = working.length > 0 ? working : businesses;
+  const selectedId = await readActiveBusinessId();
+  return candidates.find((business) => business.id === selectedId) ?? candidates[0];
+}
+
+/** Companies the user can open in the cabinet, in the same order as the default choice. */
+export async function listCabinetBusinesses(userId: string): Promise<Array<{ id: string; name: string }>> {
+  const members = await prisma.businessMember.findMany({
+    where: {
+      userId,
+      isActive: true,
+      role: { in: [BusinessMemberRole.OWNER, BusinessMemberRole.MANAGER] },
+      business: { operationalStatus: "ACTIVE" },
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { business: { select: { id: true, name: true } } },
+  });
+  return members.map((member) => member.business);
 }
 
 async function getEffectiveMemberRole(
