@@ -11,6 +11,7 @@ import type { HomeFamilyDelivery } from "@/server/services/recommendations/famil
 import type { HomeFamilyContext } from "@/features/city-home/lib/familyHome";
 import { getSessionRowIdFromCookies } from "@/lib/analytics/getSessionRowId";
 import { CityHomeFamilyPicks } from "@/features/city-home/components/CityHomeFamilyPicks";
+import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import { CityHomeBirthdayCta } from "@/features/city-home/components/CityHomeBirthdayCta";
 import { CityHomeBirthdayOffers } from "@/features/city-home/components/CityHomeBirthdayOffers";
 import { getPublicBirthdayCatalog } from "@/server/birthday/catalog.service";
@@ -194,7 +195,7 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
 
         {sectionAvailability.birthday && (birthdayOffers?.length ?? 0) > 0 ? (
           <>
-            <CityHomeBirthdayCta />
+            {isDeferredPublicFeatureEnabled("birthdayBuilder") ? <CityHomeBirthdayCta /> : null}
             <CityHomeBirthdayOffers offers={birthdayOffers ?? []} />
           </>
         ) : null}

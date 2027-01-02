@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { listPublicCitySelectorOptions } from "@/server/city/publicCitySelector";
 import { CityDiscoveryShell } from "./CityDiscoveryShell";
+import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import { Intent } from "@/lib/intent";
 import { listPublicRoutesByCity } from "@/server/services/route.service";
 import { getCurrentUser } from "@/lib/auth/server";
@@ -300,6 +301,7 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
     <CityDiscoveryShell
       city={citySlug}
       intent={intent}
+      birthdayBuilder={isDeferredPublicFeatureEnabled("birthdayBuilder")}
       alternativeCities={alternativeCities}
       listingSearchParams={searchParams}
       routesData={routesData}

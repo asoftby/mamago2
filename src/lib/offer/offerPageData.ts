@@ -26,8 +26,9 @@ import { packageAddonSelect, projectPackageAddons } from "@/server/birthday/pack
 import { resolveCanonicalCta } from "@/lib/cta-platform";
 import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import {
-  canBePartyBase, isPartyProductType, partyBuilderHref, partyOfferFormatLabel, PARTY_OFFER_PRIMARY_LABEL,
+  isPartyProductType, partyOfferFormatLabel, partyTakesDirectRequest, PARTY_OFFER_PRIMARY_LABEL,
 } from "@/lib/birthday/partyOfferCta";
+import { isNewRequestPausedForProductType } from "@/lib/release/newRequestPause";
 
 interface GetOfferPageDataParams {
   citySlug: string;
@@ -380,10 +381,13 @@ async function buildOfferPageDataFromOffer(
 
   // Map meta grid
   const partyProductType = isPartyProductType(offer.productType) ? offer.productType : null;
-  // Party offers are ordered in the builder; without it they keep their own booking settings.
-  const partyOrderHref = partyProductType && isDeferredPublicFeatureEnabled("birthdayBuilder") &&
-    canBePartyBase(partyProductType, offer.category, offer.partyLocationType)
-    ? partyBuilderHref(citySlug, offer.id) : null;
+  // Without the builder only a separate request is left; with neither, the offer's own settings apply.
+  const partyRequest = partyProductType && isDeferredPublicFeatureEnabled("birthday")
+    ? { direct: partyTakesDirectRequest(offer.bookingMode) && Boolean(offer.place?.ownerBusinessId) &&
+          !isNewRequestPausedForProductType(partyProductType),
+        scenario: isDeferredPublicFeatureEnabled("birthdayBuilder") }
+    : null;
+  const partyOrder = partyRequest && (partyRequest.direct || partyRequest.scenario) ? partyRequest : null;
   const metaGrid = [
     { id: "age", label: "Возраст", value: formatAgeRange(offer.ageMinMonths, offer.ageMaxMonths) },
     { id: "format", label: "Формат", value: partyProductType ? partyOfferFormatLabel(partyProductType)
@@ -465,10 +469,8 @@ async function buildOfferPageDataFromOffer(
     ctaType = "записаться";
     primaryLabel = "Записаться";
   }
-  if (partyOrderHref) {
-    ctaType = "отправить_заявку";
-    primaryLabel = PARTY_OFFER_PRIMARY_LABEL;
-  }
+  if (partyOrder) ctaType = "отправить_заявку";
+  if (partyProductType) primaryLabel = PARTY_OFFER_PRIMARY_LABEL;
 
   const cta = (() => {
     const phones = offer.bookingPhone
@@ -520,7 +522,7 @@ async function buildOfferPageDataFromOffer(
     
     metaGrid,
     openingHours,
-    partyBuilderHref: partyOrderHref,
+    partyOrder,
     ...(partyServiceDetails.length > 0 ? { partyServiceDetails } : {}),
     // Только названные поля: в details есть и служебные.
     ...(partyProductType && offer.details ? { partyTexts: Object.fromEntries(
@@ -530,7 +532,7 @@ async function buildOfferPageDataFromOffer(
     ) as OfferPageData["partyTexts"] } : {}),
     ...(packageComposition && (packageComposition.included.length || packageComposition.addons.length)
       ? { packageComposition } : {}),
-    hasPrimaryAction: partyOrderHref ? true : offer.bookingMode !== "NONE" &&
+    hasPrimaryAction: partyOrder ? true : offer.bookingMode !== "NONE" &&
       (offer.bookingMode !== "EXTERNAL" || Boolean(offer.offerBooking?.externalUrl)),
     
     pricing: {

@@ -1,3 +1,4 @@
+import { PARTY_OFFER_PRIMARY_LABEL } from "@/lib/birthday/partyOfferCta";
 import { loadBookableOfferIds } from "@/server/offers/bookableOffers.service";
 import { resolveTerritoryScope } from "@/server/territory/territoryScope";
 import { ActivityFormat, PartyCategory, type AgePolicy, type PublicationPriceMode } from "@prisma/client";
@@ -133,11 +134,17 @@ export async function getBirthdayDiscoveryPage(
   const bookable = await loadBookableOfferIds(rows.map((offer) => offer.id));
   const activities = rows.flatMap((offer): ActivityMock[] =>
     offer.slug && (offer.productType === "PARTY_SERVICE" || offer.productType === "PARTY_PACKAGE")
-      ? [{ ...projectBirthdayOfferCard({ ...offer, productType: offer.productType }, offer.place?.city?.slug ?? citySlug),
-          ...(bookable.has(offer.id) ? {} : { cta: null }) }]
+      ? [withPartyCta(projectBirthdayOfferCard({ ...offer, productType: offer.productType },
+          offer.place?.city?.slug ?? citySlug), bookable.has(offer.id))]
       : [],
   );
   return { activities, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) };
+}
+
+/** The card button says what the offer page does: «Заказать», or nothing to press. */
+function withPartyCta(card: ActivityMock, bookable: boolean): ActivityMock {
+  if (!bookable) return { ...card, cta: null };
+  return { ...card, cta: { kind: "page", label: PARTY_OFFER_PRIMARY_LABEL, url: card.href + "?book=1" } };
 }
 
 /** @deprecated Use getBirthdayDiscoveryPage for visible catalog pages. */

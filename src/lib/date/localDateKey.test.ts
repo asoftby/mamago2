@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   addDaysLocal,
   formatLocalPlanDate,
+  calendarDateKey,
   getLocalDateKey,
   localWallClockToUtc,
 } from "./localDateKey";
@@ -64,3 +65,9 @@ import { filterUpcomingSessions } from "@/lib/event/filterUpcomingSessions";
 }
 
 console.log("localDateKey tests: OK");
+
+// A picked day stays the same whatever zone the browser is in.
+{
+  assert.equal(calendarDateKey(new Date(2030, 5, 14)), "2030-06-14");
+  assert.equal(calendarDateKey(new Date(2030, 0, 1, 23, 59)), "2030-01-01");
+}

@@ -51,6 +51,8 @@ interface CityDiscoveryShellProps {
   routesData?: PublicRouteCardModel[];
   /** Лента «Куда пойти»: только данные с сервера (БД) */
   discoveryActivities?: ActivityMock[];
+  /** The builder is released separately from the «Праздники» catalogue. */
+  birthdayBuilder?: boolean;
   birthdayPagination?: { page: number; totalPages: number; total: number };
   classesPagination?: { page: number; totalPages: number; total: number };
   classesFacets?: ClassesFacets;
@@ -80,6 +82,7 @@ export function CityDiscoveryShell({
   routesData,
   discoveryActivities,
   birthdayPagination,
+  birthdayBuilder = false,
   classesPagination,
   classesFacets,
   classChips,
@@ -176,7 +179,7 @@ export function CityDiscoveryShell({
           <h1 className={cn(SECTION_TITLE_CLASS, "px-1", KUDA_PHONE_TITLE_CLASS)}><CityTitle title={pageTitle} citySlug={city} /></h1>
           {filterButton}
         </div>
-        {intent === "birthday" ? <CityBirthdayCtaBlock href={`/${city}/birthday/make`} /> : null}
+        {intent === "birthday" && birthdayBuilder ? <CityBirthdayCtaBlock href={`/${city}/birthday/make`} /> : null}
         {intent === "kuda" ? (
           <>
             <div className="space-y-3 lg:hidden">
@@ -206,7 +209,7 @@ export function CityDiscoveryShell({
               : intent === "birthday" ? "Пока нет предложений для праздника"
               : outOfSeason ? "Новогодняя афиша вне сезона" : undefined
           }
-          emptyDescription={intent === "birthday" ? "Измените фильтры или соберите свой праздник в конструкторе выше."
+          emptyDescription={intent === "birthday" ? (birthdayBuilder ? "Измените фильтры или соберите свой праздник в конструкторе выше." : "Измените фильтры.")
             : outOfSeason ? "Новогодняя подборка появится с началом сезона. Пока можно посмотреть ближайшие семейные события." : undefined}
         />
         {pagination && pagination.totalPages > 1 ? (
