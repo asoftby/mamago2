@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 const ReviewDialog = dynamic(() => import("@/components/place/ReviewDialog").then(m => m.ReviewDialog), { ssr: false });
 import { PlaceHero } from "./PlaceHero";
+import { PlaceInvite } from "./PlaceInvite";
 import { PlaceStickyActionBar } from "./PlaceStickyActionBar";
 import { PlaceEventsSection } from "./PlaceEventsSection";
 import { PlaceOffersSection } from "./PlaceOffersSection";
@@ -135,6 +136,8 @@ interface MarketplacePlacePageProps {
   /** Гость читает обсуждения, но для ответа и сердечка должен войти. */
   viewerIsGuest?: boolean;
   ownerEditPlaceId?: string;
+  /** Страница без владельца: куда ведёт «Это моё место» и пришёл ли человек по личной ссылке из письма. */
+  claim?: { href: string; inviteToken: string | null };
   relatedPlaces?: NetworkPlace[];
   sectionNotes?: {
     offers?: string;
@@ -154,6 +157,7 @@ export function MarketplacePlacePage({
   allowReviewSubmission = false,
   viewerIsGuest = true,
   ownerEditPlaceId,
+  claim,
   relatedPlaces = [],
   sectionNotes,
 }: MarketplacePlacePageProps) {
@@ -188,8 +192,11 @@ export function MarketplacePlacePage({
       className="pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0"
       style={{ background: "#ffffff", minHeight: "100vh" }}
     >
+      {claim?.inviteToken ? <PlaceInvite token={claim.inviteToken} claimHref={claim.href} /> : null}
+
       {/* Hero */}
       <PlaceHero
+        claimHref={claim?.href}
         ctaRef={ctaRef}
         placeId={place.id}
         placeSlug={place.slug}

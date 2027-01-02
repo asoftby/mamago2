@@ -3,22 +3,33 @@ import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
 import { getCurrentUser } from "@/lib/auth/server";
 import { checkRateLimit } from "@/lib/security/rateLimit";
-import { isWorkAdmin, WorkDomainError } from "./workService";
+import { WorkDomainError } from "./workService";
 
 type AdminActor = { id: string; role: "ADMIN" };
+type StaffActor = { id: string; role: "ADMIN" | "MODERATOR" };
 
 export function queryParams(request: Request): Record<string, string> {
   return Object.fromEntries(new URL(request.url).searchParams.entries());
 }
 
-export async function handleWorkRequest(
+/** A POST that only reads (search text must stay out of URLs) has its own, wider budget. */
+type Options = { readOnly?: boolean };
+
+/** Clients, contacts and deals: administrators only. */
+export function handleWorkRequest(request: Request, handler: (actor: AdminActor) => Promise<Response>, options?: Options): Promise<Response> {
+  return handleStaffRequest(request, ["ADMIN"], (actor) => handler({ id: actor.id, role: "ADMIN" }), options);
+}
+
+/** The same protection for screens that editors use as well. */
+export async function handleStaffRequest(
   request: Request,
-  handler: (actor: AdminActor) => Promise<Response>,
-  /** A POST that only reads (search text must stay out of URLs) has its own, wider budget. */
-  { readOnly = false }: { readOnly?: boolean } = {},
+  roles: readonly StaffActor["role"][],
+  handler: (actor: StaffActor) => Promise<Response>,
+  { readOnly = false }: Options = {},
 ): Promise<Response> {
   const user = await getCurrentUser();
-  if (!isWorkAdmin(user) || !user) {
+  const role = roles.find((item) => item === user?.role);
+  if (!user || !role) {
     return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
   }
 
@@ -48,7 +59,7 @@ export async function handleWorkRequest(
   }
 
   try {
-    return await handler({ id: user.id, role: "ADMIN" });
+    return await handler({ id: user.id, role });
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(

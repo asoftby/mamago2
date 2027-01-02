@@ -9,26 +9,30 @@ import {
   CONTACT_TYPES, CONTACT_TYPE_LABELS, LOST_REASONS, LOST_REASON_LABELS, SALES_STAGES, SALES_STAGE_LABELS,
   isLate, salesDay, salesTime, type ContactType, type SalesStage,
 } from "@/features/sales/model";
+import type { SalesOffer } from "@/server/services/sales/salesOffer";
 import type { SalesClient } from "@/server/services/sales/salesQueries";
 import { ChipChoice, FormError, TextField } from "../_components/fields";
 import { LogContactDialog } from "../_components/LogContactDialog";
 import { NextStepDialog } from "../_components/NextStepDialog";
 import { SalesDialog } from "../_components/SalesDialog";
-import { Tag, stageChipClass } from "../_components/StageTag";
+import { OfferTag, Tag, stageChipClass } from "../_components/StageTag";
 import { salesRequest, useSalesAction } from "../_components/useSalesAction";
 import { LinkBusiness } from "./LinkBusiness";
+import { OfferPanel } from "./OfferPanel";
 import { Timeline } from "./Timeline";
 
 const panel = "rounded-2xl border border-[#ECE6DD] bg-white p-4";
 const ICONS = { CALL: Phone, MESSAGE: MessageCircle, MEETING: Users, NOTE: FileText } as const;
 type Window = { kind: "log"; type: ContactType } | { kind: "next" | "lost" | "amount" | "person" } | null;
 
-export function ClientCard({ client }: { client: SalesClient }) {
+export function ClientCard({ client, offer }: { client: SalesClient; offer: SalesOffer | null }) {
   const [open, setOpen] = useState<Window>(null);
   const { pending, error, run } = useSalesAction();
   const close = () => setOpen(null);
   const change = (body: object, success: string) =>
     void run(() => salesRequest(`/sales/clients/${client.key}`, body, "PATCH"), { success });
+  // A catalogue place can be marked «Не предлагать» before there is any deal.
+  const muted = client.doNotContact || offer?.status === "mute";
   const people = [...new Set(client.people.map((person) => person.name))];
 
   return (
@@ -37,13 +41,18 @@ export function ClientCard({ client }: { client: SalesClient }) {
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="t-page min-w-0 break-words text-[#141210]">{client.name}</h1>
           {client.proUntil ? <Tag className="bg-green-50 text-green-700">PRO до {salesDay(client.proUntil)}</Tag>
-            : <Tag>{client.registered ? "Зарегистрирован" : "Не зарегистрирован"}</Tag>}
+            : offer ? <OfferTag status={offer.status} /> : <Tag>{client.registered ? "Зарегистрирован" : "Не зарегистрирован"}</Tag>}
         </div>
         {client.source ? <p className="mt-1 text-sm text-[#6F675F]">{client.source}</p> : null}
-        {client.doNotContact ? <p className="mt-2 rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">Клиент просил не беспокоить рассылками.</p> : null}
+        {client.doNotContact && !offer ? <p className="mt-2 rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">Клиент просил не беспокоить рассылками.</p> : null}
       </header>
 
       {client.leadId ? <LinkBusiness leadId={client.leadId} matches={client.matches} /> : null}
+
+      {offer ? (
+        <OfferPanel clientKey={client.key} offer={offer} lostReason={client.lostReason}
+          onAddContact={() => setOpen({ kind: "person" })} onRefuse={() => setOpen({ kind: "lost" })} />
+      ) : null}
 
       <section aria-label="Записать контакт" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         {CONTACT_TYPES.map((type) => {
@@ -108,10 +117,13 @@ export function ClientCard({ client }: { client: SalesClient }) {
             <dl className="divide-y divide-[#ECE6DD] text-sm">
               <Fact label="Сумма сделки" value={client.amount ? `${client.amount} BYN` : "Не указана"} action="Изменить" onAction={() => setOpen({ kind: "amount" })} />
               <Fact label="УНП" value={client.unp ?? "Не указан"} />
-              <Fact label="На сайте" value={client.onSite} />
+              <Fact label="На сайте" value={client.onSite} href={offer?.page} />
+              {offer?.article ? <Fact label="Статья" value={offer.article.title} href={offer.article.url} /> : null}
+              {offer && offer.events > 0 ? <Fact label="События в афише" value={String(offer.events)} /> : null}
+              {offer && offer.similar > 0 ? <Fact label="Похожие места с владельцем" value={String(offer.similar)} /> : null}
               {client.lostReason ? <Fact label="Причина отказа" value={client.lostReason} /> : null}
-              <Fact label="Рассылки" value={client.doNotContact ? "Не беспокоить" : "Можно писать"} action="Изменить" disabled={pending}
-                onAction={() => change({ action: "doNotContact", value: !client.doNotContact }, client.doNotContact ? "Писать можно" : "Отмечено: не беспокоить")} />
+              <Fact label="Рассылки" value={muted ? "Не беспокоить" : "Можно писать"} action="Изменить" disabled={pending}
+                onAction={() => change({ action: "doNotContact", value: !muted }, muted ? "Писать можно" : "Отмечено: не беспокоить")} />
             </dl>
             {client.businessHref ? <Link href={client.businessHref} className="mt-3 inline-flex min-h-8 items-center text-sm text-[#141210] underline">Профиль бизнеса и тариф</Link> : null}
           </section>
@@ -127,12 +139,12 @@ export function ClientCard({ client }: { client: SalesClient }) {
   );
 }
 
-function Fact({ label, value, action, onAction, disabled }: { label: string; value: string; action?: string; onAction?: () => void; disabled?: boolean }) {
+function Fact({ label, value, href, action, onAction, disabled }: { label: string; value: string; href?: string | null; action?: string; onAction?: () => void; disabled?: boolean }) {
   return (
     <div className="py-3">
       <dt className="text-xs text-[#6F675F]">{label}</dt>
       <dd className="flex items-center justify-between gap-3 text-[#141210]">
-        <span className="min-w-0 break-words">{value}</span>
+        {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="min-w-0 break-words underline">{value}</a> : <span className="min-w-0 break-words">{value}</span>}
         {action ? <button type="button" disabled={disabled} onClick={onAction} aria-label={`${label}: ${action.toLowerCase()}`} className="min-h-8 shrink-0 underline disabled:opacity-50">{action}</button> : null}
       </dd>
     </div>

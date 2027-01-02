@@ -8,7 +8,7 @@ export const metadata = { title: "Клиенты" };
 
 export default async function SalesClientsPage() {
   await requireSalesAdmin();
-  const initial = await listSalesClients({ search: "", filter: "all", page: 1 });
+  const initial = await listSalesClients({ search: "", filter: "need", page: 1 });
   return (
     <div className="space-y-5 p-4 sm:p-6">
       <SalesHeader tab="clients" />

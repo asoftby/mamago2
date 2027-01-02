@@ -32,6 +32,7 @@ import {
   type ArticleContentPayload,
 } from "@/lib/publications/articleMvp";
 import { ArticleBlocksMvpEditor } from "@/components/admin/articles/ArticleBlocksMvpEditor";
+import { ArticleMentionsPanel } from "@/components/admin/articles/ArticleMentionsPanel";
 import { ArticleEditorCoverField } from "@/components/admin/articles/ArticleEditorCoverField";
 import { useArticleMediaSource } from "@/components/admin/articles/useArticleMediaSource";
 import {
@@ -1352,6 +1353,8 @@ export function ArticleEditorClient({
           />
         </CardContent>
       </Card>
+
+      <ArticleMentionsPanel articleId={hasPersistedId ? initial.id : null} revision={lastSavedAt} />
 
       <SeoPanel
         seoTitle={seoTitle}

@@ -37,7 +37,7 @@ async function ensureAssignee(tx: Tx, id: string) {
  * Under PostgreSQL READ COMMITTED the waiting transaction sees the latest
  * lead.businessId after the lock is granted.
  */
-async function lockCrmLead(tx: Tx, leadId: string) {
+export async function lockCrmLead(tx: Tx, leadId: string) {
   await tx.$queryRaw`SELECT "id" FROM "CrmLead" WHERE "id" = ${leadId} FOR UPDATE`;
 }
 
@@ -301,49 +301,56 @@ async function mergeSalesItems(tx: Tx, leadId: string, businessId: string) {
 }
 
 export async function convertLead(actor: Actor, leadId: string, input: z.infer<typeof convertCrmLeadSchema>) {
-  return prismaBase.$transaction(async (tx) => {
-    await lockCrmLead(tx, leadId);
-    const lead = await tx.crmLead.findUnique({ where: { id: leadId } });
-    if (!lead) throw new WorkDomainError("NOT_FOUND", "Лид не найден");
-    if (lead.businessId && lead.businessId !== input.businessId) {
-      throw new WorkDomainError("CONFLICT", "Лид уже связан с другим бизнесом");
+  return prismaBase.$transaction((tx) => convertLeadWithin(tx, actor, leadId, input.businessId));
+}
+
+/** The same step as a part of a bigger transaction, such as handing a place over to its owner. */
+export async function convertLeadWithin(tx: Tx, actor: { id: string }, leadId: string, businessId: string) {
+  await lockCrmLead(tx, leadId);
+  const lead = await tx.crmLead.findUnique({ where: { id: leadId } });
+  if (!lead) throw new WorkDomainError("NOT_FOUND", "Лид не найден");
+  if (lead.businessId && lead.businessId !== businessId) {
+    throw new WorkDomainError("CONFLICT", "Лид уже связан с другим бизнесом");
+  }
+  // Same lock as salesService: the business cannot get its own sales item meanwhile.
+  const [business] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "Business" WHERE "id" = ${businessId} FOR NO KEY UPDATE`;
+  if (!business) throw new WorkDomainError("INVALID_LINK", "Бизнес не найден");
+  if (!lead.businessId) {
+    await mergeSalesItems(tx, leadId, businessId);
+    const items = await tx.workItem.findMany({ where: { leadId }, select: { id: true } });
+    const changed = await tx.crmLead.updateMany({
+      where: { id: leadId, businessId: null },
+      data: { businessId, convertedAt: new Date() },
+    });
+    if (changed.count !== 1) {
+      throw new WorkDomainError("CONFLICT", "Лид уже конвертируется другим сотрудником");
     }
-    // Same lock as salesService: the business cannot get its own sales item meanwhile.
-    const [business] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT "id" FROM "Business" WHERE "id" = ${input.businessId} FOR NO KEY UPDATE`;
-    if (!business) throw new WorkDomainError("INVALID_LINK", "Бизнес не найден");
-    if (!lead.businessId) {
-      await mergeSalesItems(tx, leadId, input.businessId);
-      const items = await tx.workItem.findMany({ where: { leadId }, select: { id: true } });
-      const changed = await tx.crmLead.updateMany({
-        where: { id: leadId, businessId: null },
-        data: { businessId: input.businessId, convertedAt: new Date() },
-      });
-      if (changed.count !== 1) {
-        throw new WorkDomainError("CONFLICT", "Лид уже конвертируется другим сотрудником");
-      }
-      await tx.workItem.updateMany({
-        where: { leadId }, data: { leadId: null, businessId: input.businessId },
-      });
-      await tx.crmContact.updateMany({ where: { leadId }, data: { leadId: null, businessId: input.businessId } });
-      if (lead.phoneE164 || lead.email || lead.handle) {
-        await tx.crmContact.create({
-          data: {
-            businessId: input.businessId, name: lead.contactName || "Контакт до регистрации",
-            phoneE164: lead.phoneE164, email: lead.email, handle: lead.handle,
-          },
-        });
-      }
-      if (items.length) {
-        await tx.workActivity.createMany({
-          data: items.map(({ id }) => ({
-            workItemId: id, actorId: actor.id, type: "LEAD_CONVERSION",
-            body: "Лид привязан к зарегистрированному бизнесу",
-          })),
-        });
-      }
-      await audit(tx, actor.id, "CONVERT", "CrmLead", leadId);
+    await tx.workItem.updateMany({
+      where: { leadId }, data: { leadId: null, businessId },
+    });
+    await tx.crmContact.updateMany({ where: { leadId }, data: { leadId: null, businessId } });
+    await tx.articleMention.updateMany({ where: { leadId }, data: { leadId: null, businessId, decision: "CLIENT" } });
+    if (lead.placeId) {
+      await tx.articleMention.updateMany({ where: { placeId: lead.placeId, decision: "PLACE" }, data: { businessId, decision: "CLIENT" } });
     }
-    return tx.crmLead.findUniqueOrThrow({ where: { id: leadId } });
-  });
+    if (lead.phoneE164 || lead.email || lead.handle) {
+      await tx.crmContact.create({
+        data: {
+          businessId, name: lead.contactName || "Контакт до регистрации",
+          phoneE164: lead.phoneE164, email: lead.email, handle: lead.handle,
+        },
+      });
+    }
+    if (items.length) {
+      await tx.workActivity.createMany({
+        data: items.map(({ id }) => ({
+          workItemId: id, actorId: actor.id, type: "LEAD_CONVERSION",
+          body: "Лид привязан к зарегистрированному бизнесу",
+        })),
+      });
+    }
+    await audit(tx, actor.id, "CONVERT", "CrmLead", leadId);
+  }
+  return tx.crmLead.findUniqueOrThrow({ where: { id: leadId } });
 }

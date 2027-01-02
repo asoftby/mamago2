@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { clientKey, parseClientKey, type ClientRef } from "@/features/sales/model";
+import { CLIENT_LIST_FILTERS, clientKey, parseClientKey, type ClientRef } from "@/features/sales/model";
 import { prismaBase as prisma } from "@/lib/prisma";
 import { convertLead, WorkDomainError } from "@/server/services/work/workService";
 import { countSalesDue, findDuplicates, listSalesClients, loadSalesClient, loadSalesFunnel, loadSalesToday, searchCatalog } from "./salesQueries";
@@ -96,7 +96,7 @@ test("sales history of one client", {
 
     await t.test("registered lead brings history and contacts into the single deal", async () => {
       const ref = parseClientKey((await createClient(actor, create({ contactName: "Анна" }))).key)!;
-      assert.ok((await search(`lead_${suffix}`, "leads")).clients.some((client) => client.key === clientKey(ref)));
+      assert.ok((await search(`lead_${suffix}`, "all")).clients.some((client) => client.key === clientKey(ref)));
       await addContactPerson(actor, ref, { name: "Бухгалтер", role: null, contact: { phoneE164: "+375297000002", email: null, handle: null } });
       await logContact(actor, ref, talk({ text: "До регистрации", next: { text: "Показать кабинет", at: "2030-01-01T11:00" } }));
       await Promise.all([
@@ -110,7 +110,7 @@ test("sales history of one client", {
       assert.deepEqual(client.people.slice(1).map((person) => person.name).sort(), ["Анна", "Бухгалтер"]);
       assert.equal(client.doNotContact, true, "a request not to write survives the merge");
       assert.equal((await search("29 700 00 02")).clients[0]?.key, clientKey(businessRef));
-      assert.equal((await search(`lead_${suffix}`, "leads")).total, 0);
+      assert.deepEqual((await search(`lead_${suffix}`, "all")).clients.map((item) => item.key), [clientKey(businessRef)]);
     });
 
     await t.test("lists read without errors and treat search text literally", async () => {
@@ -120,7 +120,7 @@ test("sales history of one client", {
       assert.equal(funnel.columns.length, 6);
       assert.ok(funnel.stats.contacts > 0);
       assert.equal((await search(`%${suffix}`)).total, 0);
-      for (const filter of ["registered", "pro", "silent"]) await search("", filter);
+      for (const filter of CLIENT_LIST_FILTERS) await search("", filter);
     });
   } finally {
     await prisma.workActivity.deleteMany({ where: { actorId: admin.id } });

@@ -71,6 +71,7 @@ export function OnboardingForm({
   businessContactVerifiedPhoneE164 = null,
   businessContactPhoneVerifiedAt = null,
   initialBusinessContactOtpState,
+  claimPlaceId = null,
 }: {
   /** ID текущего авторизованного пользователя — используется для скоупинга localStorage draft */
   registrationChangeMode?: boolean;
@@ -83,6 +84,8 @@ export function OnboardingForm({
   businessContactPhoneVerifiedAt?: string | null;
   /** Серверное состояние escalation OTP (business contact) */
   initialBusinessContactOtpState?: BusinessContactOtpClientState;
+  /** Место, за которым пришёл владелец: после анкеты вернём его к заявке. */
+  claimPlaceId?: string | null;
 }) {
   const [state, formAction] = useActionState(createBusinessAction, null);
   
@@ -233,6 +236,7 @@ export function OnboardingForm({
   return (
     <form action={formAction} className="space-y-6">
       {registrationChangeMode && <input type="hidden" name="requestIdentityChange" value="true" />}
+      {claimPlaceId ? <input type="hidden" name="claimPlaceId" value={claimPlaceId} /> : null}
       <ChoiceChips legend="Как вы работаете?" name="subjectType" required value={subjectType} onChange={setSubjectType}
         options={[["COMPANY", "Юрлицо"], ["SOLE_PROPRIETOR", "ИП"], ["SELF_EMPLOYED_NPD", "Самозанятый"]]} />
       <div>

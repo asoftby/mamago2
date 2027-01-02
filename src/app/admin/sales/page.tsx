@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { isLate, salesDay, salesPath, salesTime } from "@/features/sales/model";
-import { loadSalesToday } from "@/server/services/sales/salesQueries";
+import { listSalesClients, loadSalesToday } from "@/server/services/sales/salesQueries";
+import { adminPath } from "@/lib/routing/surface";
 import { LogButton } from "./_components/LogButton";
+import { OfferRow } from "./_components/OfferRow";
 import { requireSalesAdmin } from "./_components/requireSalesAdmin";
 import { SalesHeader } from "./_components/SalesHeader";
 import { StageTag } from "./_components/StageTag";
@@ -14,12 +16,18 @@ const row = "flex flex-wrap items-center gap-x-4 gap-y-2 p-4";
 
 export default async function SalesTodayPage() {
   await requireSalesAdmin();
-  const { sections, endingPro } = await loadSalesToday();
+  const [{ sections, endingPro }, need] = await Promise.all([loadSalesToday(), listSalesClients({ search: "", filter: "need", page: 1 })]);
+  const { claim: claims } = need.counts;
   return (
     <div className="space-y-5 p-4 sm:p-6">
       <SalesHeader tab="today" />
-      {sections.length === 0 && endingPro.length === 0 ? (
+      {sections.length + endingPro.length + need.total + claims === 0 ? (
         <p className="rounded-2xl bg-[#F6F1E9] p-4 text-sm text-[#141210]">Дел пока нет. Добавьте клиента или откройте карточку из вкладки «Клиенты».</p>
+      ) : null}
+      {claims > 0 ? (
+        <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-800">
+          Владельцы просят доступ к своим местам: {claims}. <Link href={adminPath("/moderation/claims")} className="underline">Проверить заявки</Link>
+        </p>
       ) : null}
       {endingPro.length > 0 ? (
         <section aria-labelledby="sales-pro">
@@ -59,6 +67,13 @@ export default async function SalesTodayPage() {
           {section.total > section.cards.length ? <p className="mt-2 text-sm text-[#6F675F]">Показаны ближайшие {section.cards.length}.</p> : null}
         </section>
       ))}
+      {need.total > 0 ? (
+        <section aria-labelledby="sales-need">
+          <h2 id="sales-need" className="t-section mb-3 text-[#141210]">Нужно предложение <span className="text-[#6F675F]">{need.total}</span></h2>
+          <ul className={list}>{need.clients.slice(0, 5).map((client) => <OfferRow key={client.key} client={client} showStatus={false} />)}</ul>
+          {need.total > 5 ? <p className="mt-2 text-sm"><Link href={salesPath("/clients")} className="text-[#141210] underline">Показать всех</Link></p> : null}
+        </section>
+      ) : null}
     </div>
   );
 }
