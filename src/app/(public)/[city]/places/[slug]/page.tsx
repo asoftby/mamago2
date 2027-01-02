@@ -1,3 +1,6 @@
+import { buildSurfaceRedirectDestination } from "@/lib/routing/surface";
+import { getCurrentRequestRoutingContext } from "@/lib/routing/requestContext";
+import { INVITE_PARAM, loadPlaceClaimOffer } from "@/server/services/sales/placeInvite";
 import { publicPersonName } from "@/lib/feedback/publicPersonName";
 import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
 import { loadPublicReviews } from "@/server/services/feedback/publicEventReviews.service";
@@ -62,6 +65,7 @@ import { loadLiveGooglePlaceReputation } from "@/server/services/feedback/google
  */
 interface PlacePageProps {
   params: Promise<{ city: string; slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata({ params }: PlacePageProps): Promise<Metadata> {
@@ -215,7 +219,7 @@ export async function generateMetadata({ params }: PlacePageProps): Promise<Meta
   };
 }
 
-export default async function PlacePage({ params }: PlacePageProps) {
+export default async function PlacePage({ params, searchParams }: PlacePageProps) {
   const perf = createPlaceDetailPerf("page");
   const { city: citySlug, slug } = await params;
 
@@ -604,6 +608,7 @@ export default async function PlacePage({ params }: PlacePageProps) {
       ownerBusinessId: place.ownerBusinessId,
       status: place.status,
     }));
+  const claimOffer = place.ownerBusinessId ? null : await loadPlaceClaimOffer(place.id, (await searchParams)[INVITE_PARAM]);
   perf.mark("authPermissions");
 
   // `place.cityId` is already verified to equal `city.id` (or this render
@@ -842,6 +847,10 @@ export default async function PlacePage({ params }: PlacePageProps) {
         allowReviewSubmission
         viewerIsGuest={!currentUser}
         ownerEditPlaceId={canShowPlaceEditor ? place.id : undefined}
+        claim={claimOffer ? {
+          href: buildSurfaceRedirectDestination({ targetSurface: "business", targetPath: `/claim/${place.id}`, ...await getCurrentRequestRoutingContext() }),
+          inviteToken: claimOffer.token,
+        } : undefined}
         relatedPlaces={relatedPlaces}
       />
     </>

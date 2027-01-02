@@ -45,7 +45,7 @@ function PickBusiness({ onPick, onClose }: { onPick: (business: { key: string; n
   useEffect(() => {
     let current = true;
     const timer = setTimeout(() => {
-      salesRequest<SalesClientList>("/sales/clients/search", { search, filter: "registered", page: 1 }).then(
+      salesRequest<SalesClientList>("/sales/clients/search", { search, filter: "own", page: 1 }).then(
         (result) => { if (current) { setFound(result.clients); setFailed(""); } },
         () => { if (current) setFailed("Не удалось загрузить список. Измените запрос."); },
       );

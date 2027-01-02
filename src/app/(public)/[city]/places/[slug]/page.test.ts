@@ -30,7 +30,7 @@ async function testAnyCityRedirectsToRealCanonical() {
   for (const city of ["minsk", "gomel", "totally-not-a-real-city"]) {
     let digest = "";
     try {
-      await CityPlaceRedirectPage({ params: Promise.resolve({ city, slug: place!.slug! }) });
+      await CityPlaceRedirectPage({ params: Promise.resolve({ city, slug: place!.slug! }), searchParams: Promise.resolve({}) });
       assert.fail(`expected a redirect for city=${city}`);
     } catch (err) {
       digest = digestOf(err);
@@ -46,7 +46,7 @@ async function testAnyCityRedirectsToRealCanonical() {
 async function testUnknownSlugStill404s() {
   let digest = "";
   try {
-    await CityPlaceRedirectPage({ params: Promise.resolve({ city: "minsk", slug: "definitely-not-a-real-place-slug" }) });
+    await CityPlaceRedirectPage({ params: Promise.resolve({ city: "minsk", slug: "definitely-not-a-real-place-slug" }), searchParams: Promise.resolve({}) });
     assert.fail("expected notFound()");
   } catch (err) {
     digest = digestOf(err);

@@ -1,47 +1,16 @@
-/**
- * POST /api/admin/places/claims/[id]/reject - Reject claim request
- * Admin only
- */
-
-import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/server";
+import { NextResponse } from "next/server";
+import { z } from "zod";
 import { rejectPlaceClaim } from "@/server/services/placeClaim.service";
+import { notifyPlaceClaimRejected } from "@/server/services/notification.service";
+import { handleStaffRequest } from "@/server/services/work/workHttp";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const user = await getCurrentUser();
+const schema = z.object({ note: z.string().trim().min(1, "Укажите причину отказа").max(1000) });
 
-    if (!user || (user.role !== "ADMIN" && user.role !== "MODERATOR")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { id: claimId } = await params;
-    const body = await request.json();
-    const { note } = body;
-
-    if (!note?.trim()) {
-      return NextResponse.json(
-        { error: "Rejection note is required" },
-        { status: 400 }
-      );
-    }
-
-    await rejectPlaceClaim(claimId, user.id, note);
-
-    return NextResponse.json({ 
-      success: true,
-      message: "Claim rejected successfully"
-    });
-  } catch (error) {
-    console.error("[admin/claims/reject] Error:", error);
-    return NextResponse.json(
-      {
-        error: "Failed to reject claim"
-      },
-      { status: 400 }
-    );
-  }
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  return handleStaffRequest(request, ["ADMIN", "MODERATOR"], async (actor) => {
+    const { note } = schema.parse(await request.json());
+    const claim = await rejectPlaceClaim((await params).id, actor.id, note);
+    await notifyPlaceClaimRejected({ ...claim, note }).catch((error: unknown) => console.error("[place-claim] notification failed", error instanceof Error ? error.name : "unknown"));
+    return NextResponse.json({ success: true });
+  });
 }

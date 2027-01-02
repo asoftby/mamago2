@@ -38,6 +38,7 @@ export const GROUP_REVIEW: AdminSidebarGroup = {
     { id: "moderation-reviews", label: "Отзывы", href: adminPath("/moderation/reviews"), matchers: [{ type: "prefix", value: adminPath("/moderation/reviews") }] },
     ...(DISCUSSIONS_ENABLED ? [{ id: "moderation-discussions", label: "Обсуждения", href: adminPath("/moderation/discussions"), matchers: [{ type: "prefix" as const, value: adminPath("/moderation/discussions") }] }] : []),
     { id: "b2b-requests", label: "Заявки бизнеса", href: adminPath("/b2b/requests"), matchers: [{ type: "prefix", value: adminPath("/b2b/requests") }], badgeCountKey: "b2bPendingVerificationCount" },
+    { id: "moderation-claims", label: "Заявки на места", href: adminPath("/moderation/claims"), matchers: [{ type: "prefix", value: adminPath("/moderation/claims") }] },
     { id: "b2b-access-requests", label: "Запросы доступа", href: adminPath("/b2b/access-requests"), matchers: [{ type: "prefix", value: adminPath("/b2b/access-requests") }] },
   ],
 };

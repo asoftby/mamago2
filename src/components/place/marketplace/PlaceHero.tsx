@@ -53,6 +53,8 @@ interface PlaceHeroProps {
   breadcrumbItems: Array<{ label: string; href?: string }>;
   onShareClick?: () => void;
   ownerEditPlaceId?: string;
+  /** У места нет владельца: ссылка на заявку. */
+  claimHref?: string;
   media?: {
     posterUrl?: string;
     posterAlt: string;
@@ -87,6 +89,7 @@ export function PlaceHero({
   breadcrumbItems,
   onShareClick,
   ownerEditPlaceId,
+  claimHref,
   media,
 }: PlaceHeroProps) {
   const [shareOpen, setShareOpen] = useState(false);
@@ -380,6 +383,13 @@ export function PlaceHero({
                 </div>
               </SidebarCardTopSection>
             )}
+
+            {claimHref ? (
+              <p className="mt-5 text-[15px] text-[#6F675F]">
+                Вы представляете это место?{" "}
+                <a href={claimHref} rel="nofollow" className="inline-flex min-h-11 items-center text-[#141210] underline underline-offset-4">Это моё место</a>
+              </p>
+            ) : null}
           </div>
         </aside>
       </div>
