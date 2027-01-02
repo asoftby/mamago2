@@ -11,12 +11,14 @@ type View = "choose" | "scenario" | "request";
 const OPTION = "w-full rounded-[20px] bg-[#F6F1E9] p-[18px] text-left outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]";
 
 /** «Заказать» праздничное предложение: в сценарий ДР или отдельной заявкой исполнителю. */
-export function PartyOrderSheet({ open, onOpenChange, offerId, title, ticket, direct }: {
+export function PartyOrderSheet({ open, onOpenChange, offerId, title, ticket, direct, scenario }: {
   open: boolean; onOpenChange: (open: boolean) => void; offerId: string; title: string;
-  ticket: ActivityTicketSource; direct: boolean;
+  ticket: ActivityTicketSource; direct: boolean; scenario: boolean;
 }) {
-  const [view, setView] = React.useState<View>("choose");
-  const close = () => { onOpenChange(false); setView("choose"); };
+  // Without the builder there is nothing to choose: the request form opens at once.
+  const first: View = scenario ? "choose" : "request";
+  const [view, setView] = React.useState<View>(first);
+  const close = () => { onOpenChange(false); setView(first); };
   const change = (next: boolean) => { if (next) onOpenChange(true); else close(); };
 
   if (view === "request") {

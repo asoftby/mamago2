@@ -28,7 +28,7 @@ assert.equal(isNewRequestSectionPaused("camps", { ...campsLive, PAUSE_NEW_CLASS_
 assert.equal(isNewRequestSectionPaused("classes", classesLive), false);
 assert.equal(isNewRequestSectionPaused("birthday", classesLive), true, "sections are released independently");
 const catalogueOnly = { APP_ENV: "production", ENABLE_PUBLIC_BIRTHDAY: "true" };
-assert.equal(isNewRequestSectionPaused("birthday", catalogueOnly), true, "the catalogue may launch before the builder");
+assert.equal(isNewRequestSectionPaused("birthday", catalogueOnly), false, "separate party requests work without the builder");
 assert.equal(isNewRequestSectionPaused("birthday", { ...catalogueOnly, ENABLE_PUBLIC_BIRTHDAY_BUILDER: "true" }), false);
 assert.equal(isNewRequestSectionPaused("classes", { ...classesLive, PAUSE_NEW_CLASS_REQUESTS: "true" }), true);
 
@@ -72,5 +72,7 @@ const replayAt = party.indexOf('throw new PartyApiError(409, "Праздник �
 const pauseAt = party.indexOf('isNewRequestSectionPaused("birthday")');
 assert.ok(replayAt > 0 && pauseAt > replayAt, "replays of already submitted parties are answered before the switch");
 assert.ok(pauseAt < party.indexOf("prisma.$transaction"), "the switch runs before any write");
+assert.match(party, /!isDeferredPublicFeatureEnabled\("birthdayBuilder"\) \|\| isNewRequestSectionPaused/,
+  "a scenario is submitted only while the builder is released");
 
 console.log("newRequestPause.test.ts: OK");

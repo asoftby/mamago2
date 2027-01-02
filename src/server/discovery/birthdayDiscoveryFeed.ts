@@ -1,5 +1,4 @@
 import { PARTY_OFFER_PRIMARY_LABEL } from "@/lib/birthday/partyOfferCta";
-import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import { loadBookableOfferIds } from "@/server/offers/bookableOffers.service";
 import { resolveTerritoryScope } from "@/server/territory/territoryScope";
 import { ActivityFormat, PartyCategory, type AgePolicy, type PublicationPriceMode } from "@prisma/client";
@@ -145,7 +144,6 @@ export async function getBirthdayDiscoveryPage(
 /** The card button says what the offer page does: «Заказать», or nothing to press. */
 function withPartyCta(card: ActivityMock, bookable: boolean): ActivityMock {
   if (!bookable) return { ...card, cta: null };
-  if (!isDeferredPublicFeatureEnabled("birthdayBuilder")) return card;
   return { ...card, cta: { kind: "page", label: PARTY_OFFER_PRIMARY_LABEL, url: card.href + "?book=1" } };
 }
 

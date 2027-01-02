@@ -5,6 +5,7 @@ import { partyDurationMinutes } from "@/features/birthday/builder/lib/partyDate"
 import { PartyOrderStatus, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { isNewRequestSectionPaused, NEW_REQUESTS_PAUSED_MESSAGE } from "@/lib/release/newRequestPause";
+import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import { PartyApiError, partyStartAt, validateSubmissionWindow } from "./partyDraft.validation";
 import { assertPartyOrderWindow } from "./partyOrderWindow.service";
 import { verifyPartyOffers } from "./partyDraft.service";
@@ -42,7 +43,7 @@ export async function submitPartyAnchor(
   }
   // A paused section refuses new submissions; already submitted parties
   // (the replay above and every later step) keep working.
-  if (isNewRequestSectionPaused("birthday")) {
+  if (!isDeferredPublicFeatureEnabled("birthdayBuilder") || isNewRequestSectionPaused("birthday")) {
     throw new PartyApiError(503, NEW_REQUESTS_PAUSED_MESSAGE);
   }
   if (party.version !== expectedVersion) {

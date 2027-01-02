@@ -2,8 +2,9 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { offerOwnerBusinessId } from "@/lib/offers/offerOwner";
-import { isPartyProductType } from "@/lib/birthday/partyOfferCta";
+import { isPartyProductType, partyTakesDirectRequest } from "@/lib/birthday/partyOfferCta";
 import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
+import { isNewRequestSectionPaused } from "@/lib/release/newRequestPause";
 
 /**
  * Единственное правило кнопки «Записаться» на карточке предложения в списках: кнопка есть,
@@ -28,9 +29,11 @@ export async function loadBookableOfferIds(offerIds: readonly string[], now = ne
     },
   });
   const builder = isDeferredPublicFeatureEnabled("birthdayBuilder");
+  const partyRequests = !isNewRequestSectionPaused("birthday");
   return new Set(offers.filter((offer) => {
-    // То же правило, что на странице предложения: праздник всегда можно хотя бы добавить в сценарий.
-    if (builder && isPartyProductType(offer.productType) && offerOwnerBusinessId(offer)) return true;
+    // То же правило, что на странице предложения: праздник можно добавить в сценарий или заказать отдельно.
+    if (isPartyProductType(offer.productType) && offerOwnerBusinessId(offer) &&
+      (builder || (partyRequests && partyTakesDirectRequest(offer.bookingMode)))) return true;
     if (offer.bookingMode === "NONE") return false;
     if (offer.bookingMode === "EXTERNAL") return Boolean(offer.offerBooking?.externalUrl?.trim());
     if (!offerOwnerBusinessId(offer)) return false;

@@ -115,7 +115,7 @@ export interface OfferPageData {
   /** Бизнес включил запись по заявке. */
   /** Set for PARTY_* offers while the builder is public: the primary CTA opens it with this offer as the base. */
   /** «Заказать» on a party offer; `direct` — the performer also takes a separate request. */
-  partyOrder?: { direct: boolean } | null;
+  partyOrder?: { direct: boolean; scenario: boolean } | null;
   /**
    * PARTY_PACKAGE only: the active component rows and legacy included categories
    * the party order is built from, so the published composition equals the order.

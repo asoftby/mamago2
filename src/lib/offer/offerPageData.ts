@@ -381,11 +381,13 @@ async function buildOfferPageDataFromOffer(
 
   // Map meta grid
   const partyProductType = isPartyProductType(offer.productType) ? offer.productType : null;
-  // Without the builder a party offer keeps its own booking settings.
-  const partyOrder = partyProductType && isDeferredPublicFeatureEnabled("birthdayBuilder")
+  // Without the builder only a separate request is left; with neither, the offer's own settings apply.
+  const partyRequest = partyProductType && isDeferredPublicFeatureEnabled("birthday")
     ? { direct: partyTakesDirectRequest(offer.bookingMode) && Boolean(offer.place?.ownerBusinessId) &&
-        !isNewRequestPausedForProductType(partyProductType) }
+          !isNewRequestPausedForProductType(partyProductType),
+        scenario: isDeferredPublicFeatureEnabled("birthdayBuilder") }
     : null;
+  const partyOrder = partyRequest && (partyRequest.direct || partyRequest.scenario) ? partyRequest : null;
   const metaGrid = [
     { id: "age", label: "Возраст", value: formatAgeRange(offer.ageMinMonths, offer.ageMaxMonths) },
     { id: "format", label: "Формат", value: partyProductType ? partyOfferFormatLabel(partyProductType)
@@ -467,10 +469,8 @@ async function buildOfferPageDataFromOffer(
     ctaType = "записаться";
     primaryLabel = "Записаться";
   }
-  if (partyOrder) {
-    ctaType = "отправить_заявку";
-    primaryLabel = PARTY_OFFER_PRIMARY_LABEL;
-  }
+  if (partyOrder) ctaType = "отправить_заявку";
+  if (partyProductType) primaryLabel = PARTY_OFFER_PRIMARY_LABEL;
 
   const cta = (() => {
     const phones = offer.bookingPhone

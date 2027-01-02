@@ -150,7 +150,7 @@ export function OfferPageView({
   const [classFormOpen, setClassFormOpen] = useState(false);
   const takesClassRequests = classCard?.action === "REQUEST";
   // A party offer is ordered in its own window, never as a class or a Direct
-  // message. With the builder off its own booking settings apply.
+  // message. With nothing to order there its own booking settings apply.
   const isPartyOffer = isPartyProductType(data.productType);
   const partyOrder = isPartyOffer ? data.partyOrder ?? null : null;
   const [partyOrderOpen, setPartyOrderOpen] = useState(false);
@@ -667,6 +667,7 @@ export function OfferPageView({
           title={data.title}
           ticket={saveScenario.kind === "quickdate" && saveScenario.ticket ? saveScenario.ticket : { title: data.title }}
           direct={partyOrder.direct}
+          scenario={partyOrder.scenario}
         />
       ) : null}
 
