@@ -1813,6 +1813,7 @@ model Business {
   directThreads           DirectThread[]
   supportThreads          SupportThread[]
   workItems               WorkItem[]           @relation("BusinessWorkItems")
+  crmContacts             CrmContact[]         @relation("BusinessCrmContacts")
   convertedCrmLeads       CrmLead[]            @relation("CrmLeadConvertedBusiness")
   directRiskSignals       DirectRiskSignal[]
   boosts                  Boost[]
@@ -2098,6 +2099,7 @@ model Place {
   parentPlace     Place?              @relation("PlaceHierarchy", fields: [parentPlaceId], references: [id], onDelete: Restrict)
   children        Place[]             @relation("PlaceHierarchy")
   placeGroup      PlaceGroup?         @relation(fields: [placeGroupId], references: [id])
+  crmLead         CrmLead?            @relation("CrmLeadPlace")
   claimRequests   PlaceClaimRequest[]
   images          PlaceImage[]
   revisions       PlaceRevision[]
@@ -8047,6 +8049,34 @@ enum WorkActivityType {
   LEAD_CONVERSION
 }
 
+enum WorkActivityChannel {
+  TELEGRAM
+  VIBER
+  EMAIL
+  INSTAGRAM
+  SMS
+}
+
+enum WorkActivityDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum WorkActivityOutcome {
+  AGREED
+  THINKING
+  NO_ANSWER
+  REFUSED
+}
+
+enum WorkLostReason {
+  EXPENSIVE
+  NOT_NEEDED
+  OFF_SEASON
+  OTHER_PLATFORM
+  OTHER
+}
+
 /// Potential client not yet registered as a canonical Business.
 model CrmLead {
   id           String    @id @default(cuid())
@@ -8056,20 +8086,46 @@ model CrmLead {
   email        String?   @db.VarChar(254)
   source       String?   @db.VarChar(64)
   sourceUrl    String?   @db.VarChar(2048)
+  /// Instagram or Telegram account, as typed.
+  handle       String?   @db.VarChar(200)
+  unp          String?   @db.VarChar(9)
+  /// Catalogue place without an owner this lead was taken from: one lead per place.
+  placeId      String?   @unique
   businessId   String?
   createRequestKey String? @unique
   convertedAt  DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   business     Business? @relation("CrmLeadConvertedBusiness", fields: [businessId], references: [id], onDelete: SetNull)
+  place        Place?    @relation("CrmLeadPlace", fields: [placeId], references: [id], onDelete: SetNull)
   workItems    WorkItem[]
+  contacts     CrmContact[]
 
   @@index([businessId])
   @@index([createdAt])
   @@index([name])
 }
 
+/// Extra contact person of a client; the main one lives on the lead or the business itself.
+model CrmContact {
+  id         String    @id @default(cuid())
+  leadId     String?
+  businessId String?
+  name       String    @db.VarChar(200)
+  role       String?   @db.VarChar(100)
+  phoneE164  String?   @db.VarChar(20)
+  email      String?   @db.VarChar(254)
+  handle     String?   @db.VarChar(200)
+  createdAt  DateTime  @default(now())
+  lead       CrmLead?  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  business   Business? @relation("BusinessCrmContacts", fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([businessId])
+}
+
 /// One next action: task, sales follow-up or service follow-up.
+/// A client has one SALES item: salesService finds or creates it under the client row lock.
 model WorkItem {
   id                 String           @id @default(cuid())
   title              String           @db.VarChar(240)
@@ -8077,6 +8133,8 @@ model WorkItem {
   status             WorkItemStatus   @default(NEW)
   salesStage         WorkSalesStage?
   potentialAmountBYN Decimal?         @db.Decimal(12, 2)
+  lostReason         WorkLostReason?
+  doNotContact       Boolean          @default(false)
   nextAction         String?          @db.VarChar(1000)
   dueAt              DateTime?
   assigneeId         String
@@ -8110,12 +8168,20 @@ model WorkActivity {
   actorId     String
   type        WorkActivityType
   body        String?          @db.VarChar(4000)
+  channel     WorkActivityChannel?
+  direction   WorkActivityDirection?
+  contactName String?          @db.VarChar(200)
+  outcome     WorkActivityOutcome?
+  /// When the conversation took place; createdAt is when it was written down.
+  occurredAt  DateTime         @default(now())
   requestKey  String?          @unique
   createdAt   DateTime         @default(now())
   workItem    WorkItem         @relation(fields: [workItemId], references: [id], onDelete: Cascade)
   actor       User             @relation("WorkActivityActor", fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([workItemId, createdAt, id])
+  @@index([workItemId, occurredAt])
+  @@index([occurredAt])
   @@index([actorId, createdAt])
 }
 

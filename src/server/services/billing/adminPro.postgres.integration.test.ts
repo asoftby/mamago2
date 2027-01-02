@@ -63,6 +63,19 @@ test("administrators confirm bank payments and grant PRO outside the advertising
       assert.deepEqual((await proOffers()).map(offer => offer.code), ["business_pro_yearly", "business_pro_quarter"]);
     });
 
+    await t.test("a confirmed payment closes the sales deal as paid, once", async () => {
+      const businessId = await newBusiness();
+      const deal = await prisma.workItem.create({
+        data: { title: "Synthetic deal", kind: "SALES", salesStage: "PAYMENT_PENDING", businessId, createdById: admin.id, assigneeId: admin.id },
+      });
+      const payment = { businessId, planId: quarter.id, amount: "190.00", documentNumber: "501", documentDate: "2026-12-01" };
+      await confirmProPayment(payment, admin.id);
+      await confirmProPayment(payment, admin.id);
+      const paid = await prisma.workItem.findUniqueOrThrow({ where: { id: deal.id }, include: { activities: true } });
+      assert.deepEqual([paid.salesStage, paid.status, paid.activities.length], ["WON", "DONE", 1]);
+      await prisma.workItem.delete({ where: { id: deal.id } });
+    });
+
     await t.test("routes reject anonymous, non-admin, cross-site and malformed requests", async () => {
       const businessId = await newBusiness();
       const payment = { businessId, planId: quarter.id, amount: "190.00", documentNumber: "17", documentDate: "2026-12-01" };

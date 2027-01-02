@@ -14,6 +14,8 @@ export function queryParams(request: Request): Record<string, string> {
 export async function handleWorkRequest(
   request: Request,
   handler: (actor: AdminActor) => Promise<Response>,
+  /** A POST that only reads (search text must stay out of URLs) has its own, wider budget. */
+  { readOnly = false }: { readOnly?: boolean } = {},
 ): Promise<Response> {
   const user = await getCurrentUser();
   if (!isWorkAdmin(user) || !user) {
@@ -37,7 +39,9 @@ export async function handleWorkRequest(
       return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
     }
 
-    const rate = await checkRateLimit(`work:admin-write:${user.id}`, 120, 60 * 60 * 1000);
+    const rate = readOnly
+      ? await checkRateLimit(`work:admin-read:${user.id}`, 1200, 60 * 60 * 1000)
+      : await checkRateLimit(`work:admin-write:${user.id}`, 400, 60 * 60 * 1000);
     if (!rate.allowed) {
       return NextResponse.json({ error: "RATE_LIMITED" }, { status: 429 });
     }
