@@ -250,15 +250,17 @@ test("guest sees a notice after the author removes the gift; others and old noti
 });
 
 test("public view reports only the contact kind", async () => {
+  // Long enough never to be the end of a random id by chance.
+  const chatId = "-1000000000042";
   const s = await setup({ quantity: 3 });
   const email = await reserveItem(s.token, s.itemId, guest("A", { contactEmail: "a@example.test", consent: true }), {}, deps);
   const tg = await reserveItem(s.token, s.itemId, guest("B"), {}, deps);
-  await db.wishlistReservation.update({ where: { id: tg.reservationId }, data: { telegramChatId: "42" } });
+  await db.wishlistReservation.update({ where: { id: tg.reservationId }, data: { telegramChatId: chatId } });
   const view = await getPublicWishlist(s.token, { rawClaims: [email.rawClaimToken, tg.rawClaimToken] }, deps);
   const kinds = view.items[0].mine.map((m) => m.contact).sort();
   assert.deepEqual(kinds, ["email", "telegram"]);
   assert.ok(!JSON.stringify(view).includes("a@example.test"));
-  assert.ok(!JSON.stringify(view).includes("42\""));
+  assert.ok(!JSON.stringify(view).includes(chatId));
 });
 
 test("guest photo route: stored image only through a valid public token", async () => {
