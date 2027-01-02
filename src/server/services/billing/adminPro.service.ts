@@ -9,6 +9,8 @@ import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { logAdminAudit } from "@/server/services/adminAuditLog.service";
 import { PRO_PRICING_CODES } from "./adminProPricing.service";
 import { markClientPaid } from "@/server/services/sales/salesService";
+import { readInvoice } from "@/lib/billing/invoice";
+import { loadInvoice } from "@/server/billing/loadInvoice";
 import { proTerm } from "@/lib/billing/proTerms";
 import { ensureBillingAccountForBusiness } from "./billingAccount.service";
 import { findActiveProTerm, lockBusinessForAdmin, settleProPayment } from "./proPeriod";
@@ -16,14 +18,14 @@ import { findActiveProTerm, lockBusinessForAdmin, settleProPayment } from "./pro
 const DAY_MS = 86_400_000;
 const id = z.string().min(1).max(128);
 
-export const proPaymentSchema = z.object({
-  businessId: id,
-  planId: id,
+const bankPayment = {
   amount: z.string().regex(/^\d{1,7}(?:\.\d{1,2})?$/),
   /** Number and date of the bank payment document, exactly as in the statement. */
   documentNumber: z.string().trim().min(1).max(40).regex(/^[\p{L}\p{N}][\p{L}\p{N}\s./_-]*$/u),
   documentDate: z.iso.date(),
-}).strict();
+};
+export const proPaymentSchema = z.object({ businessId: id, planId: id, ...bankPayment }).strict();
+export const invoicePaymentSchema = z.object({ invoiceId: id, ...bankPayment }).strict();
 
 export const proGrantSchema = z.object({
   businessId: id,
@@ -33,7 +35,8 @@ export const proGrantSchema = z.object({
 }).strict();
 
 export type AdminProErrorCode =
-  | "NOT_FOUND" | "INVALID_REQUEST" | "PLAN_UNAVAILABLE" | "AMOUNT_MISMATCH" | "FUTURE_DOCUMENT" | "ACCOUNT_UNAVAILABLE" | "CONFLICT";
+  | "NOT_FOUND" | "INVALID_REQUEST" | "PLAN_UNAVAILABLE" | "AMOUNT_MISMATCH" | "FUTURE_DOCUMENT" | "ACCOUNT_UNAVAILABLE" | "CONFLICT"
+  | "INVOICE_PAID" | "INVOICE_CLOSED";
 
 export class AdminProError extends Error {
   constructor(public readonly code: AdminProErrorCode) {
@@ -54,11 +57,32 @@ async function openAccount(tx: Prisma.TransactionClient, businessId: string) {
   return account;
 }
 
-/** A bank transfer checked by an administrator starts or extends PRO. */
+/** A bank transfer checked by an administrator, without an invoice: the plan is paid at its current price. */
 export async function confirmProPayment(raw: z.input<typeof proPaymentSchema>, actorId: string, now = new Date()) {
   const parsed = proPaymentSchema.safeParse(raw);
   if (!parsed.success) throw new AdminProError("INVALID_REQUEST");
-  const input = parsed.data;
+  const { businessId, planId, ...payment } = parsed.data;
+  return settleBankPayment(businessId, { planId }, payment, actorId, now);
+}
+
+/** A bank transfer for an issued invoice: the plan and the price are the ones written in it. */
+export async function confirmInvoicePayment(raw: z.input<typeof invoicePaymentSchema>, actorId: string, now = new Date()) {
+  const parsed = invoicePaymentSchema.safeParse(raw);
+  if (!parsed.success) throw new AdminProError("INVALID_REQUEST");
+  const { invoiceId, ...payment } = parsed.data;
+  const request = await loadInvoice(invoiceId);
+  const invoice = request && readInvoice(request.body);
+  if (!invoice) throw new AdminProError("NOT_FOUND");
+  if (!proTerm(invoice.code)) throw new AdminProError("PLAN_UNAVAILABLE");
+  return settleBankPayment(request.businessId, { invoiceId, planCode: invoice.code, price: invoice.amount }, payment, actorId, now);
+}
+
+type Purchase = { planId: string } | { invoiceId: string; planCode: string; price: string };
+type BankPayment = { amount: string; documentNumber: string; documentDate: string };
+
+async function settleBankPayment(businessId: string, purchase: Purchase, payment: BankPayment, actorId: string, now: Date) {
+  const input = { businessId, ...payment };
+  const invoice = "invoiceId" in purchase ? purchase : null;
   const amount = normalizeFinancialAmount(input.amount);
   const documentNumber = input.documentNumber.replace(/\s+/g, " ").toUpperCase();
   if (input.documentDate > getLocalDateKey(now)) throw new AdminProError("FUTURE_DOCUMENT");
@@ -73,24 +97,41 @@ export async function confirmProPayment(raw: z.input<typeof proPaymentSchema>, a
     });
     if (previous) {
       const paid = asObject(previous.metadata);
-      if (!previous.amount.equals(amount.negated()) || paid.planId !== input.planId ||
+      const samePurchase = "planId" in purchase
+        ? paid.planId === purchase.planId && paid.invoiceId === undefined
+        : paid.invoiceId === purchase.invoiceId;
+      if (!previous.amount.equals(amount.negated()) || !samePurchase ||
         !previous.subscriptionId || typeof paid.paidUntil !== "string") throw new AdminProError("CONFLICT");
       return { transactionId, subscriptionId: previous.subscriptionId, paidUntil: paid.paidUntil, replay: true };
     }
 
+    if (invoice) {
+      // Runs under the business lock: one invoice is paid once, and closes together with the payment.
+      const paid = await tx.billingTransaction.findFirst({
+        where: { billingAccount: { businessId }, metadata: { path: ["invoiceId"], equals: invoice.invoiceId } }, select: { id: true },
+      });
+      if (paid) throw new AdminProError("INVOICE_PAID");
+      const closed = await tx.supportThread.updateMany({
+        where: { id: invoice.invoiceId, businessId, status: { not: "CLOSED" } }, data: { status: "CLOSED" },
+      });
+      if (!closed.count) throw new AdminProError("INVOICE_CLOSED");
+    }
     const plan = await tx.plan.findFirst({
-      where: { id: input.planId, code: { in: [...PRO_PRICING_CODES] }, isActive: true, currency: BILLING_CURRENCY },
+      // An issued invoice stays payable after its plan is taken off sale.
+      where: "planId" in purchase
+        ? { id: purchase.planId, code: { in: [...PRO_PRICING_CODES] }, isActive: true, currency: BILLING_CURRENCY }
+        : { code: purchase.planCode, currency: BILLING_CURRENCY },
       select: { id: true, code: true, interval: true, price: true },
     });
     if (!plan) throw new AdminProError("PLAN_UNAVAILABLE");
-    if (!plan.price.equals(amount)) throw new AdminProError("AMOUNT_MISMATCH");
+    if (!amount.equals(invoice?.price ?? plan.price)) throw new AdminProError("AMOUNT_MISMATCH");
 
     const account = await openAccount(tx, input.businessId);
     const active = await findActiveProTerm(tx, account.id, now);
     const { subscriptionId, paidFrom, paidUntil } = await settleProPayment(tx, {
       transactionId, billingAccountId: account.id, plan, amount, active, now,
       description: `Оплата mamaGo PRO, платёж № ${documentNumber} от ${input.documentDate.split("-").reverse().join(".")}`,
-      metadata: { source: "BANK_TRANSFER", documentNumber, documentDate: input.documentDate, confirmedById: actorId },
+      metadata: { source: "BANK_TRANSFER", documentNumber, documentDate: input.documentDate, confirmedById: actorId, ...(invoice ? { invoiceId: invoice.invoiceId } : {}) },
     });
     await logAdminAudit({
       actorId, actorRole: "ADMIN", action: "PRO_PAYMENT_CONFIRMED", entityType: "BILLING_TRANSACTION", entityId: transactionId,
@@ -98,7 +139,7 @@ export async function confirmProPayment(raw: z.input<typeof proPaymentSchema>, a
       after: { paidFrom: paidFrom.toISOString(), paidUntil: paidUntil.toISOString(), status: "ACTIVE" },
       metadata: {
         businessId: input.businessId, subscriptionId, planCode: plan.code, amount: amount.toFixed(2),
-        documentNumber, documentDate: input.documentDate,
+        documentNumber, documentDate: input.documentDate, ...(invoice ? { invoiceId: invoice.invoiceId } : {}),
       },
     }, tx);
     await markClientPaid(tx, actorId, input.businessId);

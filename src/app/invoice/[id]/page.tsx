@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { InvoiceSheet } from "@/components/business/billing/InvoiceSheet";
 import { readInvoice } from "@/lib/billing/invoice";
 import { isInvoiceKey } from "@/server/billing/invoiceLink";
-import { getSeller } from "@/server/billing/seller";
 import { loadInvoice } from "@/server/billing/loadInvoice";
 
 export const dynamic = "force-dynamic";
@@ -16,14 +15,14 @@ export default async function SharedInvoicePage({ params, searchParams }: {
 }) {
   const [{ id }, { k }] = await Promise.all([params, searchParams]);
   if (!isInvoiceKey(id, k)) notFound();
-  const [request, seller] = await Promise.all([loadInvoice(id), getSeller()]);
+  const request = await loadInvoice(id);
   const invoice = request && readInvoice(request.body);
-  if (!request || !invoice || !seller) notFound();
+  if (!request || !invoice) notFound();
 
   return (
     <main className="min-h-dvh bg-[#FBF8F4] px-4 py-6">
       <div className="mx-auto max-w-2xl space-y-4">
-        <InvoiceSheet id={id} createdAt={request.createdAt} invoice={invoice} seller={seller} />
+        <InvoiceSheet id={id} createdAt={request.createdAt} invoice={invoice} />
       </div>
     </main>
   );

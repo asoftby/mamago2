@@ -3,6 +3,7 @@ import { FOOTER_LEGAL_LINKS_TAG } from "@/lib/pages/footerLegalLinks";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminOrModerator } from "@/lib/article/requireAdminOrModerator";
 import { getPageById, updatePage, archivePage } from "@/lib/pages/service";
+import { OfferEditionLockedError } from "@/lib/pages/offerEdition";
 import { UpdatePageSchema } from "@/lib/pages/validation";
 
 type RouteContext = {
@@ -63,6 +64,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     revalidateTag(FOOTER_LEGAL_LINKS_TAG, { expire: 0 });
     return NextResponse.json(page);
   } catch (error) {
+    if (error instanceof OfferEditionLockedError) return NextResponse.json({ error: error.message }, { status: 409 });
     console.error("[admin/pages/[id] PATCH]", error);
     return NextResponse.json(
       { error: "Failed to update page" },
@@ -87,6 +89,7 @@ export async function DELETE(req: NextRequest, context: RouteContext) {
     revalidateTag(FOOTER_LEGAL_LINKS_TAG, { expire: 0 });
     return NextResponse.json(page);
   } catch (error) {
+    if (error instanceof OfferEditionLockedError) return NextResponse.json({ error: error.message }, { status: 409 });
     console.error("[admin/pages/[id] DELETE]", error);
     return NextResponse.json(
       { error: "Failed to archive page" },

@@ -11,10 +11,11 @@ import { adminPath } from "@/lib/routing/surface";
 type Props = {
   id: string;
   businessId: string;
-  amount: string;
+  /** Null for an invoice issued before it kept its own details: it can only be closed. */
+  amount: string | null;
   closed: boolean;
   /** Set for a PRO invoice; otherwise the invoice tops up the advertising balance. */
-  pro: { term: AdminProTerm; plans: AdminProPlan[]; planId?: string } | null;
+  pro: { term: AdminProTerm; plan: AdminProPlan } | null;
 };
 
 /** Records the money of one invoice through the existing billing operations, then closes it. */
@@ -33,6 +34,10 @@ export function InvoicePayment({ id, businessId, amount, closed, pro }: Props) {
       toast.error("Счёт не закрылся. Нажмите «Закрыть счёт» ещё раз.");
       return;
     }
+    leave();
+  }
+
+  function leave() {
     router.push(adminPath("/billing/invoices"));
     router.refresh();
   }
@@ -70,8 +75,12 @@ export function InvoicePayment({ id, businessId, amount, closed, pro }: Props) {
 
   return (
     <div className="space-y-3">
-      {pro ? (
-        <AdminProControl businessId={businessId} term={pro.term} plans={pro.plans} defaultPlanId={pro.planId} onPaid={close} />
+      {amount === null ? (
+        <p className="rounded-2xl bg-[#F6F1E9] p-4 text-sm text-[#141210]">
+          В этом счёте не сохранились реквизиты получателя и тариф. Закройте его и попросите бизнес получить новый.
+        </p>
+      ) : pro ? (
+        <AdminProControl businessId={businessId} term={pro.term} plans={[pro.plan]} invoiceId={id} onPaid={leave} />
       ) : (
         <form onSubmit={submit} className="space-y-3 rounded-2xl border border-[#ECE6DD] bg-white p-4">
           <h2 className="t-section t-card text-[#141210]">Зачислить {amount} BYN на баланс</h2>

@@ -2,7 +2,6 @@ import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { formatPrice } from "@/lib/formatters/format-price";
 import { getPagePublicUrl } from "@/lib/pagePublicUrl";
 import { invoiceStamp, type Invoice } from "@/lib/billing/invoice";
-import type { Seller } from "@/lib/billing/seller";
 import { InvoiceActions } from "./InvoiceActions";
 
 /** Only the invoice goes on paper, without the page around it. */
@@ -19,7 +18,8 @@ function Party({ title, name, lines }: { title: string; name: string; lines: (st
 }
 
 /** The document and its download button, the same in the cabinet and by the shared link. */
-export function InvoiceSheet({ id, createdAt, invoice, seller }: { id: string; createdAt: Date; invoice: Invoice; seller: Seller }) {
+export function InvoiceSheet({ id, createdAt, invoice }: { id: string; createdAt: Date; invoice: Invoice }) {
+  const { seller } = invoice;
   const { number, date } = invoiceStamp(id, createdAt);
   const total = renderCurrencyText(formatPrice(invoice.amount, { hideZero: true }), { iconSize: "digit" });
   const offerUrl = invoice.offer && getPagePublicUrl({ type: "LEGAL", slug: invoice.offer });
