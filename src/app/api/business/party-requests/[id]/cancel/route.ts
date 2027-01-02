@@ -11,12 +11,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
-    const business = await getMyBusiness(user.id);
+    const { id } = await params;
+    const business = await getMyBusiness(user.id, id);
     if (!business || business.operationalStatus !== "ACTIVE") {
       return NextResponse.json({ error: "Бизнес недоступен" }, { status: 403 });
     }
     const body = schema.parse(await request.json());
-    const { id } = await params;
     const result = await cancelConfirmedPartyRequest({
       businessId: business.id, actorUserId: user.id, requestId: id, reason: body.reason,
     });

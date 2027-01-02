@@ -6,6 +6,7 @@ import { BusinessMenuBadgesProvider } from "./BusinessMenuBadges";
 import { BusinessCabinetNav } from "./BusinessCabinetNav";
 import { BusinessHeader } from "./BusinessHeader";
 import { BusinessSidebar } from "./BusinessSidebar";
+import type { CabinetCompanies } from "./CompanySwitcher";
 import type { BuildInfo } from "@/lib/system/buildInfo";
 
 interface BusinessShellProps {
@@ -13,14 +14,16 @@ interface BusinessShellProps {
   children: React.ReactNode;
   user: AccountMenuUser;
   buildInfo: BuildInfo;
+  /** Только когда компаний несколько. */
+  companies?: CabinetCompanies;
 }
 
-export function BusinessShell({ canBill, children, user, buildInfo }: BusinessShellProps) {
+export function BusinessShell({ canBill, children, user, buildInfo, companies }: BusinessShellProps) {
   return (
     <div className="biz-cabinet min-h-dvh bg-white max-lg:has-[[data-biz-bottom-bar]]:[--biz-bar:calc(65px+max(0.5rem,env(safe-area-inset-bottom)))]">
       <NotificationSurfaceBootstrap surface="business" />
-      <BusinessMenuBadgesProvider>
-      <BusinessHeader user={user} />
+      <BusinessMenuBadgesProvider hasOtherCompanies={Boolean(companies)}>
+      <BusinessHeader user={user} companies={companies} />
 
       {/* Two-column layout: Sidebar + Content */}
       <div className="flex min-h-[calc(100dvh-4rem)]">

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/server";
-import { getMyBusiness } from "@/server/business/getMyBusiness";
+import { canAccessBusiness } from "@/server/permissions/business-permissions";
 import prisma from "@/lib/prisma";
 import { completeThread } from "@/server/services/direct/directThread.service";
 
@@ -25,16 +25,11 @@ export async function POST(
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
 
-  const business = await getMyBusiness(user.id);
-  if (!business) {
-    return NextResponse.json({ error: "Business not found" }, { status: 404 });
-  }
-
   const thread = await prisma.directThread.findUnique({
     where: { id },
     select: { id: true, businessId: true, status: true },
   });
-  if (!thread || thread.businessId !== business.id) {
+  if (!thread || !(await canAccessBusiness(user.id, thread.businessId))) {
     return NextResponse.json({ error: "Not found" }, { status: 403 });
   }
   if (thread.status === "BLOCKED" || thread.status === "ARCHIVED") {

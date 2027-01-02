@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
+import { listCabinetBusinesses } from "@/server/permissions/business-permissions";
 import { getEffectiveVerificationStatus } from "@/server/services/businessStatusMap";
 import { getBusinessAdvertisingBalance } from "@/server/services/billing/billingBusiness.service";
 import { BusinessShell } from "@/components/business/layout/BusinessShell";
@@ -76,9 +77,10 @@ export default async function ProtectedBusinessLayout({
   }
 
   const canBill = business.ownerUserId === user.id && business.verificationStatus === "APPROVED";
-  const [businessBalanceBYN, currentReleaseVersion] = await Promise.all([
+  const [businessBalanceBYN, currentReleaseVersion, companies] = await Promise.all([
     canBill ? getBusinessAdvertisingBalance(business.id) : null,
     getCurrentAppVersion(),
+    listCabinetBusinesses(user.id),
   ]);
   const buildInfo = { ...getBuildInfo(), currentReleaseVersion };
 
@@ -87,6 +89,7 @@ export default async function ProtectedBusinessLayout({
       <BusinessShell
         canBill={canBill}
         buildInfo={buildInfo}
+        companies={companies.length > 1 ? { currentId: business.id, items: companies } : undefined}
         user={{
           id: user.id,
           email: user.email,

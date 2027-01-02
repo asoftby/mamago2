@@ -10,6 +10,7 @@ import { ProfileDropdown } from "@/components/site/header/ProfileDropdown";
 import type { AccountMenuUser } from "@/lib/account/types";
 import { BUSINESS_CHROME_AVATAR_FALLBACK_INNER } from "@/components/account/accountDropdownTokens";
 import { HEADER_CHROME_ICON_BUTTON_CLASS } from "@/components/site/header/headerIconButtonClass";
+import { CompanySwitcher, type CabinetCompanies } from "./CompanySwitcher";
 import { useAccountMode } from "@/contexts/AccountModeContext";
 import { cn } from "@/lib/utils";
 import { resolveHasBusinessProfile } from "@/lib/account/isBusinessAccountRole";
@@ -19,9 +20,10 @@ import { accountProfileTriggerLetter } from "@/lib/account/userInitials";
 
 interface BusinessHeaderProps {
   user: AccountMenuUser;
+  companies?: CabinetCompanies;
 }
 
-export function BusinessHeader({ user }: BusinessHeaderProps) {
+export function BusinessHeader({ user, companies }: BusinessHeaderProps) {
   const narrow = useNarrowViewport();
   const { mode, hydrated } = useAccountMode();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -62,9 +64,11 @@ export function BusinessHeader({ user }: BusinessHeaderProps) {
       <header className="sticky top-0 z-50 w-full border-b border-[#ECE6DD]/80 bg-white/90 backdrop-blur">
         <div className="flex h-16 items-center gap-3 px-4 lg:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="truncate text-base lg:text-lg font-semibold tracking-tight text-[#141210]">
-              mamaGo Business
-            </span>
+            {companies ? <CompanySwitcher companies={companies} /> : (
+              <span className="truncate text-base lg:text-lg font-semibold tracking-tight text-[#141210]">
+                mamaGo Business
+              </span>
+            )}
           </div>
 
           <div className="ml-auto flex shrink-0 items-center gap-2">

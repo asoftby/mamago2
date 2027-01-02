@@ -20,10 +20,10 @@ export async function POST(
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const business = await getMyBusiness(user.id);
+    const { id } = await params;
+    const business = await getMyBusiness(user.id, id);
     if (!business) return NextResponse.json({ error: "Business not found" }, { status: 403 });
     const outcome = outcomeSchema.parse(await request.json());
-    const { id } = await params;
     return NextResponse.json(await closePastStandardBooking({
       businessId: business.id, bookingId: id,
       actorId: user.id, actorRole: user.role, outcome,

@@ -18,7 +18,8 @@ export async function POST(
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
-    const business = await getMyBusiness(user.id);
+    const { id } = await params;
+    const business = await getMyBusiness(user.id, id);
     if (!business || business.operationalStatus !== "ACTIVE") {
       return NextResponse.json({ error: "Бизнес недоступен" }, { status: 403 });
     }
@@ -28,7 +29,6 @@ export async function POST(
     }
     const limit = await checkRateLimit("party_confirm:" + business.id, 60, 60 * 60_000);
     if (!limit.allowed) return NextResponse.json({ error: "Слишком много запросов" }, { status: 429 });
-    const { id } = await params;
     const body = confirmSchema.parse(await request.json());
     const result = await confirmPartyRequest({
       businessId: business.id,
