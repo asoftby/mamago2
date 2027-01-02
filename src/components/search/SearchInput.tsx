@@ -8,10 +8,12 @@ export function SearchInput({
   value,
   onChange,
   loading,
+  inputRef,
 }: {
   value: string;
   onChange: (v: string) => void;
   loading: boolean;
+  inputRef?: React.Ref<HTMLInputElement>;
 }) {
   return (
     <div
@@ -22,8 +24,7 @@ export function SearchInput({
     >
       <SearchIcon className="h-5 w-5 shrink-0 text-neutral-400" aria-hidden />
       <input
-        // Поле монтируется вместе с окном, поэтому курсор стоит сразу при открытии.
-        autoFocus
+        ref={inputRef}
         type="text"
         inputMode="search"
         enterKeyHint="search"
