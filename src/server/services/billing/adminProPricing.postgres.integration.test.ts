@@ -38,8 +38,8 @@ test("PRO price editor authorizes, serializes and audits both tariff periods wit
   assert.ok(["localhost", "127.0.0.1"].includes(url.hostname));
   assert.equal(url.pathname, "/billing_test");
   const fixtures = [
-    { code: "business_pro_quarter", interval: "MONTH", price: "190.00", competing: ["200.00", "205.00"], next: "210.00", until: "2027-04-15T10:00:00.000Z", renewedUntil: "2027-07-15T10:00:00.000Z", paidBalance: "17.50", renewedBalance: "17.50" },
-    { code: "business_pro_yearly", interval: "YEAR", price: "590.00", competing: ["640.00", "650.00"], next: "660.00", until: "2028-01-15T10:00:00.000Z", renewedUntil: "2029-01-15T10:00:00.000Z", paidBalance: "67.50", renewedBalance: "117.50" },
+    { code: "business_pro_quarter", interval: "MONTH", price: "190.00", competing: ["200.00", "205.00"], next: "210.00", until: "2027-04-15T10:00:00.000Z", renewedUntil: "2027-07-15T10:00:00.000Z" },
+    { code: "business_pro_yearly", interval: "YEAR", price: "590.00", competing: ["640.00", "650.00"], next: "660.00", until: "2028-01-15T10:00:00.000Z", renewedUntil: "2029-01-15T10:00:00.000Z" },
   ] as const;
   try {
     for (const fixture of fixtures) {
@@ -121,7 +121,7 @@ test("PRO price editor authorizes, serializes and audits both tariff periods wit
           assert.deepEqual(secondAudit.before, { price: committed.price });
           assert.deepEqual(secondAudit.after, { price: fixture.next });
           assert.equal((await prisma.subscription.findUniqueOrThrow({ where: { id: paid.subscriptionId } })).currentPeriodEnd.toISOString(), paid.paidUntil);
-          assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: account.id } })).depositBalance.toFixed(2), fixture.paidBalance);
+          assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: account.id } })).depositBalance.toFixed(2), "17.50");
           assert.equal((await confirmTestProPayment(payment, actor.id, now)).paidUntil, paid.paidUntil);
           await assert.rejects(confirmTestProPayment({ ...payment, paymentReference: reference() }, actor.id, now), /INVALID_PAYMENT/);
           const renewal = await confirmTestProPayment({ ...payment, amount: fixture.next, paymentReference: reference() }, actor.id, now);
@@ -130,7 +130,7 @@ test("PRO price editor authorizes, serializes and audits both tariff periods wit
           const renewalEntry = await prisma.billingTransaction.findUniqueOrThrow({ where: { id: renewal.transactionId } });
           assert.equal(renewalEntry.amount.toFixed(2), "-" + fixture.next);
           assert.equal(renewalEntry.affectsAdvertisingDeposit, false);
-          assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: account.id } })).depositBalance.toFixed(2), fixture.renewedBalance);
+          assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: account.id } })).depositBalance.toFixed(2), "17.50");
         } finally {
           await prisma.adminAuditLog.deleteMany({ where: { actorId: actor.id } });
           await prisma.business.delete({ where: { id: business.id } });

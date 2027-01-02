@@ -4,7 +4,7 @@ import { Prisma, type PlanInterval } from "@prisma/client";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { BILLING_CURRENCY } from "@/lib/billing/money";
 import { formatHHMM } from "@/lib/formatters/date";
-import { planMonths, PRO_PLAN_CODES, proTerm } from "@/lib/billing/proTerms";
+import { planMonths, PRO_PLAN_CODES } from "@/lib/billing/proTerms";
 
 type Tx = Prisma.TransactionClient;
 
@@ -87,25 +87,5 @@ export async function settleProPayment(tx: Tx, input: SettledPayment) {
     },
     select: { id: true },
   });
-  const adBonus = proTerm(plan.code)?.adBonus;
-  if (adBonus) {
-    // A gift to spend on promotion: added to the advertising balance with its own ledger entry.
-    await tx.billingTransaction.create({
-      data: {
-        id: "bonus_" + input.transactionId, billingAccountId: input.billingAccountId,
-        parentTransactionId: input.transactionId, subscriptionId: subscription.id,
-        type: "BONUS_CREDIT", status: "SUCCEEDED", amount: new Prisma.Decimal(adBonus),
-        currency: BILLING_CURRENCY, affectsAdvertisingDeposit: true, occurredAt: now,
-        referenceType: "SUBSCRIPTION", referenceId: subscription.id,
-        description: "Бонус на продвижение за год mamaGo PRO",
-        metadata: { ...input.metadata, source: "ANNUAL_PRO_AD_BONUS" },
-      },
-      select: { id: true },
-    });
-    await tx.billingAccount.update({
-      where: { id: input.billingAccountId }, data: { depositBalance: { increment: new Prisma.Decimal(adBonus) } },
-      select: { id: true },
-    });
-  }
   return { subscriptionId: subscription.id, paidFrom, paidUntil };
 }

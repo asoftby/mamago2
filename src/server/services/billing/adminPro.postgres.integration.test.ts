@@ -136,15 +136,15 @@ test("administrators confirm bank payments and grant PRO outside the advertising
       assert.equal((await prisma.subscription.findUniqueOrThrow({ where: { id: subscription.id } })).planId, yearly.id);
 
       const entries = await prisma.billingTransaction.findMany({
-        where: { billingAccountId: account.id, type: { notIn: ["DEPOSIT_TOPUP", "BONUS_CREDIT"] } }, orderBy: { createdAt: "asc" },
+        where: { billingAccountId: account.id, type: { not: "DEPOSIT_TOPUP" } }, orderBy: { createdAt: "asc" },
       });
       assert.deepEqual(entries.map(entry => entry.type),
         ["SUBSCRIPTION_CHARGE", "SUBSCRIPTION_RENEWAL", "SUBSCRIPTION_RENEWAL", "SUBSCRIPTION_RENEWAL"]);
       assert.ok(entries.every(entry => !entry.affectsAdvertisingDeposit));
       assert.equal(entries[0].description, "Оплата mamaGo PRO, платёж № AB 12 от 14.01.2027");
-      assert.equal(await recalculateDepositBalance(account.id), 67.5);
+      assert.equal(await recalculateDepositBalance(account.id), 17.5);
       const summary = await getBillingTransactionsSummary({ businessId });
-      assert.deepEqual([summary.totalTopups, summary.totalCharges, summary.netChange, summary.transactionsCount], [17.5, 0, 67.5, 6]);
+      assert.deepEqual([summary.totalTopups, summary.totalCharges, summary.netChange, summary.transactionsCount], [17.5, 0, 17.5, 5]);
       assert.equal(await prisma.adminAuditLog.count({
         where: { action: "PRO_PAYMENT_CONFIRMED", entityId: { in: entries.map(entry => entry.id) } },
       }), 4);

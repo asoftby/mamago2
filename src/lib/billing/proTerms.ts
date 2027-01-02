@@ -1,7 +1,7 @@
-/** The one list of PRO terms on sale: how long each lasts and what it gives on top. */
+/** The one list of PRO terms on sale: how long each lasts. A payment gives PRO time only, no advertising bonus. */
 export const PRO_TERMS = {
-  business_pro_yearly: { months: 12, period: "Год", adBonus: "50.00" },
-  business_pro_quarter: { months: 3, period: "3 месяца", adBonus: null },
+  business_pro_yearly: { months: 12, period: "Год" },
+  business_pro_quarter: { months: 3, period: "3 месяца" },
 } as const;
 
 export type ProSaleCode = keyof typeof PRO_TERMS;
