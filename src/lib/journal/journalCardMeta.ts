@@ -27,6 +27,12 @@ export const JOURNAL_TYPE_FILTER_TITLE: Record<JournalTypeFilter, string> = {
   BREAKING_NEWS: "Новости",
 };
 
+/** The one visible heading of a journal page: the section you are in. */
+export function journalHeading(type: JournalTypeFilter | null, archive: boolean, sectionName: string): string {
+  if (type === "BREAKING_NEWS") return archive ? "Архив Breaking News" : "Breaking News";
+  return type ? JOURNAL_TYPE_FILTER_TITLE[type] : sectionName;
+}
+
 const MINSK_DAY = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Minsk",
   year: "numeric",
