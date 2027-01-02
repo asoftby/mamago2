@@ -1,4 +1,5 @@
 import { isReviewTargetType } from "@/lib/feedback/reviewTarget";
+import { reviewAuthors } from "@/server/services/feedback/reviewAuthors";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest) {
         skip: (page - 1) * PAGE_SIZE,
         select: {
           id: true, text: true, status: true, createdAt: true, updatedAt: true, moderatedAt: true, phoneVerifiedAt: true, rating: true, rejectionReason: true,
-          reaction: { select: { targetId: true, value: true, visitStatus: true } },
+          reaction: { select: { targetId: true, value: true, visitStatus: true, userId: true } },
         },
       }),
       prisma.feedbackReview.count({ where }),
@@ -48,6 +49,7 @@ export async function GET(request: NextRequest) {
     const query = { where: { id: { in: ids } }, select: { id: true, title: true } } as const;
     const events = targetType === "EVENT" ? await prisma.activity.findMany(query) : targetType === "PLACE" ? await prisma.place.findMany(query) : await prisma.offer.findMany(query);
     const titles = new Map(events.map((event) => [event.id, event.title]));
+    const authors = await reviewAuthors(reviews.map((review) => review.reaction.userId));
     return NextResponse.json({
       reviews: reviews.map((review) => ({
         id: review.id,
@@ -61,6 +63,7 @@ export async function GET(request: NextRequest) {
         rating: review.rating,
         rejectionReason: review.rejectionReason,
         visitStatus: review.reaction.visitStatus,
+        author: (review.reaction.userId && authors.get(review.reaction.userId)) || null,
       })),
       page, pageSize: PAGE_SIZE, total, pendingCount: separatePendingCount ?? total,
     }, { headers: { "Cache-Control": "private, no-store" } });
