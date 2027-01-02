@@ -7,7 +7,7 @@ import { Archive, ArrowLeft } from "@/components/icons/solar";
 import { orderBreakingNewsBySeen } from "@/features/stories/lib/seen";
 import type { CityHomeJournalArticle } from "@/server/article/listCityHomeArticles";
 import {
-  JOURNAL_TYPE_FILTER_TITLE,
+  journalHeading,
   journalTypeFilterHref,
   type JournalTypeFilter,
 } from "@/lib/journal/journalCardMeta";
@@ -51,16 +51,18 @@ export function JournalPageView({
   const articles = main ? [main, ...feed.filter((article) => article.id !== main.id)] : feed;
   const seenNewsIds = useSeenBreakingNews();
   const displayedNews = typeFilter === "BREAKING_NEWS" && !newsArchive ? orderBreakingNewsBySeen(feed, seenNewsIds) : feed;
-  // На телефоне в городе заголовок «Журнал» и чипы стоят в layout.
-  const compact = Boolean(citySlug) && !typeFilter;
+  // На телефоне в городе заголовок раздела и чипы стоят в layout.
+  const titleInLayout = Boolean(citySlug);
+  // Под заголовком нечего показывать: ни тем, ни ссылки назад.
+  const emptyHeader = titleInLayout && !intro && (!typeFilter || (typeFilter === "BREAKING_NEWS" && !newsArchive));
   const empty = !main && news.length === 0 && feed.length === 0;
 
   return (
     <div className="site-wrap space-y-10 px-4 pb-16 pt-6 max-md:space-y-4 max-md:px-6 max-md:pt-3 md:space-y-14 md:px-7 md:pt-10">
-      <header className={`space-y-3 ${compact && !intro ? "max-md:sr-only" : ""}`}>
-        <div className={`flex flex-wrap items-center justify-between gap-3 ${compact ? "max-md:sr-only" : ""}`}>
-          <h1 className={cn(SECTION_TITLE_CLASS, newsArchive && "text-muted-foreground")}>
-            {typeFilter === "BREAKING_NEWS" ? (newsArchive ? "Архив Breaking News" : "Breaking News") : typeFilter ? JOURNAL_TYPE_FILTER_TITLE[typeFilter] : title}
+      <header className={`space-y-3 ${emptyHeader ? "max-md:sr-only" : ""}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className={cn(SECTION_TITLE_CLASS, newsArchive && "text-muted-foreground", titleInLayout && "max-md:sr-only")}>
+            {journalHeading(typeFilter, newsArchive, title)}
           </h1>
           {typeFilter === "BREAKING_NEWS" && newsArchive && (
             <Link href={typeHref("BREAKING_NEWS")} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground">
@@ -70,7 +72,7 @@ export function JournalPageView({
           )}
         </div>
         {typeFilter !== "BREAKING_NEWS" && (
-          <p className={`max-w-3xl text-[16px] leading-relaxed text-muted-foreground sm:text-[17px] ${compact ? "max-md:sr-only" : ""}`}>
+          <p className={`max-w-3xl text-[16px] leading-relaxed text-muted-foreground sm:text-[17px] ${titleInLayout && !typeFilter ? "max-md:sr-only" : ""}`}>
             {typeFilter ? (
               <Link href={resetHref} className="inline-flex min-h-11 items-center font-semibold text-brand-ink hover:underline">
                 ← Все материалы
@@ -90,7 +92,7 @@ export function JournalPageView({
             <JournalArticleList lead={false} articles={displayedNews} citySlug={citySlug} section={newsArchive ? "journal-news-archive" : "journal-news"} />
           ) : (
             <p className="py-8 text-sm text-muted-foreground">
-              {newsArchive ? "В архиве пока нет материалов." : "Сейчас нет актуальных Breaking News."}
+              {newsArchive ? "В архиве пока нет материалов." : "Свежих новостей пока нет."}
             </p>
           )}
           {!newsArchive && (
