@@ -14,7 +14,7 @@ import { ChipChoice, FormError, TextField } from "../_components/fields";
 import { LogContactDialog } from "../_components/LogContactDialog";
 import { NextStepDialog } from "../_components/NextStepDialog";
 import { SalesDialog } from "../_components/SalesDialog";
-import { Tag } from "../_components/StageTag";
+import { Tag, stageChipClass } from "../_components/StageTag";
 import { salesRequest, useSalesAction } from "../_components/useSalesAction";
 import { LinkBusiness } from "./LinkBusiness";
 import { Timeline } from "./Timeline";
@@ -59,7 +59,7 @@ export function ClientCard({ client }: { client: SalesClient }) {
         <h2 id="sales-stage" className="mb-2 text-sm text-[#6F675F]">Этап сделки</h2>
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
           {SALES_STAGES.map((stage: SalesStage) => (
-            <Chip key={stage} type="button" className="shrink-0" disabled={pending} active={client.stage === stage} aria-pressed={client.stage === stage}
+            <Chip key={stage} type="button" className={`shrink-0 ${stageChipClass(stage, client.stage === stage)}`} disabled={pending} active={client.stage === stage} aria-pressed={client.stage === stage}
               onClick={() => {
                 if (stage === client.stage) return;
                 if (stage === "LOST") setOpen({ kind: "lost" });

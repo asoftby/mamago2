@@ -8,7 +8,7 @@ import { formatAdminNumber } from "@/lib/admin/formatRu";
 import { cn } from "@/lib/utils";
 import type { SalesFunnel } from "@/server/services/sales/salesQueries";
 import { FormError } from "../_components/fields";
-import { StageTag } from "../_components/StageTag";
+import { StageTag, stageChipClass } from "../_components/StageTag";
 import { salesRequest, useSalesAction } from "../_components/useSalesAction";
 
 /** Five columns on a desktop, one at a time on a phone. Dragging is a shortcut: the card changes the stage too. */
@@ -31,7 +31,7 @@ export function FunnelBoard({ columns }: { columns: SalesFunnel["columns"] }) {
       <FormError>{error}</FormError>
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] lg:hidden">
         {columns.map(({ stage, total }) => (
-          <Chip key={stage} type="button" className="shrink-0" active={shown === stage} aria-pressed={shown === stage} onClick={() => setShown(stage)}>
+          <Chip key={stage} type="button" className={`shrink-0 ${stageChipClass(stage, shown === stage)}`} active={shown === stage} aria-pressed={shown === stage} onClick={() => setShown(stage)}>
             {SALES_STAGE_LABELS[stage]} {total}
           </Chip>
         ))}
@@ -43,7 +43,9 @@ export function FunnelBoard({ columns }: { columns: SalesFunnel["columns"] }) {
             onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null); }}
             onDrop={(event) => { event.preventDefault(); drop(stage); }}
             className={cn("min-w-0 rounded-2xl border border-[#ECE6DD] bg-white p-3 lg:block lg:min-h-64", shown !== stage && "hidden", over === stage && "ring-2 ring-ring")}>
-            <h2 className="t-card flex items-center justify-between gap-2"><StageTag stage={stage} /><span className="text-[#6F675F]">{total}</span></h2>
+            {/* Headings force one text colour on their spans, so the coloured chip stands beside the heading. */}
+            <h2 className="sr-only">{SALES_STAGE_LABELS[stage]}: {total}</h2>
+            <div aria-hidden className="t-card flex items-center justify-between gap-2"><StageTag stage={stage} /><span className="text-[#6F675F]">{total}</span></div>
             <p className="mt-1 min-h-5 text-xs text-[#6F675F]">{amount > 0 ? `${formatAdminNumber(amount)} BYN` : null}</p>
             <ul className="mt-2 space-y-2">
               {cards.map((card) => (
