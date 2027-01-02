@@ -5,6 +5,7 @@ import type { CaptureDraft, CaptureEntry } from "./captureDraft.schema";
 import { canRenderSchedule, renderScheduleHtml } from "./captureScheduleCard";
 import { usesExactScheduleDedupe } from "./scheduleExactDuplicates";
 import { CAPTURE_TARGET_ALL_RULE, CAPTURE_TARGET_CHILD_RULE, CAPTURE_TARGET_ME_RULE } from "./captureReplies";
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 
 export type CaptureCard = {
   text: string;
@@ -150,14 +151,14 @@ export function renderCaptureCard(
   const header = duplicate ? "Похоже, это уже в плане" : "Вот что получилось:";
 
   const target = ruleCodes.includes(CAPTURE_TARGET_ME_RULE)
-    ? "Я"
+    ? SELF_LABEL
     : ruleCodes.includes(CAPTURE_TARGET_ALL_RULE)
       ? "Для всех"
       : ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE)
         ? childNames.get(draft.entries[0]?.child.childId ?? "") ?? "Ребёнок"
         : null;
   const choices = [
-    { text: `${target === "Я" ? "✓ " : ""}Я`, callback_data: encode({ kind: "inbox_target", target: "me", inboxItemId }) },
+    { text: `${target === SELF_LABEL ? "✓ " : ""}${SELF_LABEL}`, callback_data: encode({ kind: "inbox_target", target: "me", inboxItemId }) },
     ...[...childNames.entries()].map(([childId, name]) => ({
       text: `${target === name ? "✓ " : ""}${name}`,
       callback_data: encode({ kind: "inbox_child", inboxItemId, childId }),

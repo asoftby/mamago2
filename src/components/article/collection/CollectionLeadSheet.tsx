@@ -1,5 +1,6 @@
 "use client";
 
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Check, Plus } from "@/components/icons/solar";
@@ -43,7 +44,9 @@ export function CollectionLeadSheet({ card, open, onOpenChange, packageAddons }:
   const limits = useMemo(() => ({ minChildren: party?.minChildren ?? null, maxChildren: party?.maxChildren ?? null }), [party]);
   const { isAuthenticated, isLoading } = useAuthMe();
   const persona = useFamilyPersona();
-  const adultName = persona?.personas.find((p) => p.kind === "adult")?.displayName ?? "";
+  const adultDisplayName = persona?.personas.find((p) => p.kind === "adult")?.displayName ?? "";
+  // «Вы» — подпись, а не имя: в поле имени её не подставляем.
+  const adultName = adultDisplayName === SELF_LABEL ? "" : adultDisplayName;
 
   const [form, setForm] = useState<CollectionLeadForm>(() => initialLeadForm(limits));
   const [errors, setErrors] = useState<CollectionLeadErrors>({});

@@ -7,6 +7,7 @@ import {
   type PlanNewTaskPerson,
 } from "@/features/my-plan/components/v3/PlanNewTaskScreen";
 import { todayKey } from "@/lib/date/dateKey";
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 
 /**
  * Full-page "My Plan" uses the exact same new-task form as the widget.
@@ -28,7 +29,7 @@ export function PlanNewTaskDialog({
   const family = useFamilyPersona();
   const people: PlanNewTaskPerson[] = (family?.personas ?? []).map((person) => ({
     id: person.id,
-    name: person.displayName?.trim() || (person.kind === "adult" ? "Я" : ""),
+    name: person.kind === "adult" ? SELF_LABEL : person.displayName?.trim() || "",
     kind: person.kind,
   }));
   // During profile loading, known children remain selectable.

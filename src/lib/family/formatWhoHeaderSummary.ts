@@ -1,5 +1,6 @@
 import type { FamilyPersona } from "@/lib/family/familyPersonaTypes";
 import { AGE_GROUPS } from "@/features/filters/age/ageGroups";
+import { SELF_LABEL } from "./selfLabel";
 
 export function formatAgeLabels(fallbackAgeValues: string[]): string {
   const ageLabels = fallbackAgeValues.map((ageValue) => {
@@ -49,7 +50,7 @@ export function formatWhoHeaderSummary(params: {
 
   const names = selectedPersonas
     .map((p) =>
-      p.kind === "adult" ? "Я" : (p.displayName.trim() || "…"),
+      p.kind === "adult" ? SELF_LABEL : (p.displayName.trim() || "…"),
     )
     .filter(Boolean);
 

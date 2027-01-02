@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 import type { PlanOwner } from "@/server/services/planOwner";
 import { childScopeFor } from "@/server/family/familyAccess";
 import {
@@ -183,7 +184,7 @@ export function createCaptureCallbackService(deps: {
             error instanceof PlanEntryError && error.code === "TARGET_NOT_SELECTED";
           await answer(
             parsed.callbackQueryId,
-            needsTarget ? "Сначала выберите: Я, ребёнок или Для всех" : duplicate ? "Похоже, это уже в плане" : "Не удалось добавить",
+            needsTarget ? `Сначала выберите: ${SELF_LABEL}, ребёнок или Для всех` : duplicate ? "Похоже, это уже в плане" : "Не удалось добавить",
             true,
           );
         }

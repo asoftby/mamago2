@@ -12,6 +12,7 @@ import { DateField } from "@/components/ui/date-field";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { detectPlanItemCategory } from "../../lib/planItemCategory";
 import type { PlanItemWithActivity } from "../../types/event";
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 
 export type PlanNewTaskPerson = { id: string; name: string; kind: "adult" | "child" };
 
@@ -159,7 +160,7 @@ export function PlanNewTaskScreen({
   }
 
   function displayName(p: PlanNewTaskPerson): string {
-    return p.id !== "" && p.id === firstAdultId ? "Я" : p.name;
+    return p.id !== "" && p.id === firstAdultId ? SELF_LABEL : p.name;
   }
 
   async function submit() {
