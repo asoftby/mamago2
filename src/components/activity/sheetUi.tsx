@@ -5,7 +5,7 @@ import * as React from "react";
 import { fmtDateChip } from "@/components/save-flow/dateFormat";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { addDaysLocal, getLocalDateKey } from "@/lib/date/localDateKey";
+import { addDaysLocal, getLocalDateKey, calendarDateKey } from "@/lib/date/localDateKey";
 import { cn } from "@/lib/utils";
 
 /** Мест в сетке дней. Если дат больше, последнее занимает «Другая дата». */
@@ -37,7 +37,7 @@ export function DayTiles({ options, value, onPick }: { options: string[]; value:
     return (
       <div className="mt-4">
         <DatePicker value={value ? new Date(`${value}T00:00:00`) : null} disablePast allowedDateKeys={options}
-          onDateChange={(date) => { if (!date) return; onPick(getLocalDateKey(date)); setCalendar(false); }} />
+          onDateChange={(date) => { if (!date) return; onPick(calendarDateKey(date)); setCalendar(false); }} />
         <button type="button" onClick={() => setCalendar(false)} className={QUIET}>Назад</button>
       </div>
     );

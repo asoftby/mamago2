@@ -7,7 +7,7 @@ import { BookingWindow, CommentField, ContactFields, FIELD, FIELD_ERROR, NOTE, P
 import { RequestSent } from "@/components/request/RequestSent";
 import { DatePicker } from "@/components/ui/date-picker";
 import { useAuthMe } from "@/lib/auth/useAuthMe";
-import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { calendarDateKey } from "@/lib/date/localDateKey";
 import { cn } from "@/lib/utils";
 
 const formatDate = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("ru-RU", {
@@ -78,7 +78,7 @@ export function PartyRequestWindow({ open, onOpenChange, offerId, ticket }: {
         <form onSubmit={submit} noValidate className="space-y-2 pt-[22px]">
           {calendar ? (
             <DatePicker value={date ? new Date(date + "T00:00:00") : null} disablePast
-              onDateChange={(next) => { if (next) { setDate(getLocalDateKey(next)); setCalendar(false); } }} />
+              onDateChange={(next) => { if (next) { setDate(calendarDateKey(next)); setCalendar(false); } }} />
           ) : (
             <button type="button" onClick={() => setCalendar(true)} className={cn(FIELD, "text-left", !date && "text-[#6F675F]")}>
               {date ? formatDate(date) : "Дата праздника"}

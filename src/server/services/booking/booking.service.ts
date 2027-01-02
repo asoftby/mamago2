@@ -1310,7 +1310,7 @@ async function createPublicationBooking(
     if (!offer.place?.ownerBusinessId) {
       throw new BookingValidationError("publicationId", "Бизнес-аккаунт не найден для этого предложения");
     }
-    if (offer.bookingMode === BookingMode.USE_PUBLICATION_SLOTS && !input.selectedSessionId) {
+    if (offer.bookingMode === BookingMode.USE_PUBLICATION_SLOTS && !partyRequest && !input.selectedSessionId) {
       throw new BookingValidationError("selectedSessionId", "Нужно выбрать слот");
     }
     if (offer.bookingMode === BookingMode.USE_PUBLICATION_DATES && !requestedDate) {
