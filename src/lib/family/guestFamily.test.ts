@@ -22,7 +22,7 @@ test("birth year follows full years and the birth month", () => {
 
 test("guest personas: adult first, children carry the birth month", () => {
   const personas = guestPersonas({ kids: [kid], me: { name: "", preferenceSignalIds: [] } });
-  assert.deepEqual(personas.map((p) => [p.kind, p.displayName, p.birthDate ?? null]), [["adult", "Я", null], ["child", "Соня", "2019-05-01"]]);
+  assert.deepEqual(personas.map((p) => [p.kind, p.displayName, p.birthDate ?? null]), [["adult", "Вы", null], ["child", "Соня", "2019-05-01"]]);
 });
 
 test("same child is recognised by name and birth month", () => {

@@ -61,6 +61,7 @@ import {
   profileChildLabel,
   type ProfileChildPayload,
 } from "../lib/profileChildSelection";
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 
 type BuilderHook = BirthdayBuilderWithGate;
 
@@ -767,7 +768,7 @@ function PartyForChildSectionInner({
       profileChildId: null,
       profileAdultId: adult.userId,
       recipientType: "adult",
-      name: adult.isMe ? "Я" : (adult.displayName?.trim() || "Взрослый"),
+      name: adult.isMe ? SELF_LABEL : (adult.displayName?.trim() || "Взрослый"),
       ageLabel: "Взрослый",
       birthDateIso: "",
       interestSlugs: [],
@@ -824,7 +825,7 @@ function PartyForChildSectionInner({
                   aria-pressed={selected}
                   className={cn("rounded-2xl border px-4 py-3 text-left text-sm transition-colors",
                     selected ? "border-[#EF8759] bg-[#FFF7F3]" : "border-zinc-200 hover:bg-zinc-50")}>
-                  <span className="font-semibold">{adult.isMe ? "Я" : (adult.displayName || "Взрослый")}</span>
+                  <span className="font-semibold">{adult.isMe ? SELF_LABEL : (adult.displayName || "Взрослый")}</span>
                   <span className="block text-xs text-muted-foreground">Взрослый</span>
                 </button>
               );

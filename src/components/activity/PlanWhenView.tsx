@@ -9,6 +9,7 @@ import { personaName } from "@/features/city-home/lib/homeFamily";
 import { getPlanReminderLabel, parsePlanDateTimeInTz } from "@/lib/plan/getPlanReminderLabel";
 import { BODY, DayTiles, HEADING, LABEL, PILL, PRIMARY, QUIET, choice, dayName } from "@/components/activity/sheetUi";
 import { cn } from "@/lib/utils";
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 
 export type PlanSession = { id: string; time: string; title?: string };
 
@@ -137,7 +138,7 @@ export function PlanWhenView({
                   return (
                     <button key={p.id} type="button" aria-pressed={on} className={cn(choice(on), PILL)}
                       onClick={() => setAttendees(on ? going.filter((id) => id !== p.id) : [...going, p.id])}>
-                      {personaName(p)}
+                      {p.kind === "adult" ? SELF_LABEL : personaName(p)}
                     </button>
                   );
                 })}

@@ -1,6 +1,7 @@
 import type { AccountMenuUser } from "@/lib/account/types";
 import type { FamilyPersona } from "./familyPersonaTypes";
 import { buildChildPersonas, type FamilyChildRow } from "./buildChildPersonas";
+import { SELF_LABEL } from "./selfLabel";
 
 export type PersonaUser = Pick<AccountMenuUser, "id" | "email" | "displayName" | "avatarUrl" | "familyRole" |
   "ageBandLabel" | "preferenceSummary" | "leisureFormatSummary" | "preferenceSignalIds" | "leisureFormatSignalId">;
@@ -10,7 +11,7 @@ export function buildPersonas(me: PersonaUser, children: FamilyChildRow[]): Fami
   const adult: FamilyPersona = {
     id: me.id,
     kind: "adult",
-    displayName: me.displayName?.trim() || me.email?.split("@")[0] || "Я",
+    displayName: me.displayName?.trim() || me.email?.split("@")[0] || SELF_LABEL,
     avatarUrl: me.avatarUrl ?? null,
     familyRole: me.familyRole ?? null,
     ageBandLabel: me.ageBandLabel ?? null,

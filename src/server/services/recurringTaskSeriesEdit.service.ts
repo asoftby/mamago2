@@ -5,6 +5,7 @@ import { expandRecurrence, type RecurrenceRule } from "@/lib/plan/recurrence";
 import { activePlanScopeFor, activeFamilyUserIds, childScopeFor } from "@/server/family/familyAccess";
 import type { PlanOwner } from "@/server/services/planOwner";
 import { RecurrenceMutationError, validateRecurringTask } from "./recurringTask.service";
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 
 export type FollowingSeriesEdit = {
   expectedUpdatedAt: string;
@@ -96,7 +97,7 @@ export async function getRecurringTaskSeriesForEdit(owner: PlanOwner, itemId: st
   const users = await prisma.user.findMany({ where: { id: { in: members } },
     select: { id: true, displayName: true } });
   const people = users.map(user => ({
-    id: user.id, name: user.id === owner.userId ? "Я" : user.displayName?.trim() || "Взрослый",
+    id: user.id, name: user.id === owner.userId ? SELF_LABEL : user.displayName?.trim() || "Взрослый",
   }));
   const template = series.template && typeof series.template === "object" && !Array.isArray(series.template)
     ? series.template as Record<string, unknown> : {};

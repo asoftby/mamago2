@@ -1,5 +1,4 @@
-/** «Я» в подписи аудитории читается как «меня» («Для меня»). */
-export const PLAN_SELF_LABEL = "Я";
+import { SELF_GENITIVE, SELF_LABEL } from "../../../lib/family/selfLabel";
 
 export function toGenitiveName(name: string): string {
   const n = name.trim();
@@ -17,14 +16,14 @@ export function toGenitiveName(name: string): string {
 }
 
 /**
- * Подпись справа от заголовка дня: «Для всех» без фильтра, «Для меня» / «Для Степана»,
+ * Подпись справа от заголовка дня: «Для всех» без фильтра, «Для вас» / «Для Степана»,
  * если выбран один человек, иначе «Для выбранных». Так же, как в виджете «Мой план».
  */
 export function planAudienceLabel(includedNames: readonly string[], hasExclusions: boolean): string {
   if (includedNames.length === 0 && !hasExclusions) return "Для всех";
   if (includedNames.length === 1 && !hasExclusions) {
     const [name] = includedNames;
-    return `Для ${name === PLAN_SELF_LABEL ? "меня" : toGenitiveName(name!)}`;
+    return `Для ${name === SELF_LABEL ? SELF_GENITIVE : toGenitiveName(name!)}`;
   }
   return "Для выбранных";
 }

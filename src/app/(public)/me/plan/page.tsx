@@ -12,6 +12,7 @@ import { loadFamilyCalendarRange } from "@/server/services/familyCalendar.servic
 import { resolvePlanOwner } from "@/server/services/planOwner";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { calendarWeekRange, resolveCalendarDateParam } from "@/features/my-plan/lib/familyCalendarNavigation";
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 
 export default async function PlanPage({
   searchParams,
@@ -53,7 +54,7 @@ export default async function PlanPage({
       familyChildren={children.map((child) => ({ id: child.id, name: child.name?.trim() || "Ребёнок" }))}
       accountDisplayName={user.displayName?.trim() || null}
       familyView={familyView}
-      familyAdults={familyAdultUsers.map((adult) => ({ id: adult.id, name: adult.id === user.id ? "Я" : adult.displayName?.trim() || "Взрослый", avatarUrl: adult.avatarUrl }))}
+      familyAdults={familyAdultUsers.map((adult) => ({ id: adult.id, name: adult.id === user.id ? SELF_LABEL : adult.displayName?.trim() || "Взрослый", avatarUrl: adult.avatarUrl }))}
       scenarioStatusByDate={calendar.scenarioStatusByDate}
       experienceCandidates={experienceCandidates.map((candidate) => ({
         ...candidate,

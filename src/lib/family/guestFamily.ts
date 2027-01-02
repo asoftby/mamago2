@@ -1,5 +1,6 @@
 import type { FamilyPersona } from "./familyPersonaTypes";
 import { buildChildPersonas } from "./buildChildPersonas";
+import { SELF_LABEL } from "./selfLabel";
 
 /**
  * Семья гостя: живёт только в этом браузере и после входа переносится в аккаунт.
@@ -46,7 +47,7 @@ function kidBirthDate(kid: GuestKid): string {
 
 export function guestPersonas({ kids, me }: GuestFamily): FamilyPersona[] {
   const adult: FamilyPersona[] = me
-    ? [{ id: GUEST_ADULT_ID, kind: "adult", displayName: me.name || "Я", preferenceSignalIds: me.preferenceSignalIds }]
+    ? [{ id: GUEST_ADULT_ID, kind: "adult", displayName: me.name || SELF_LABEL, preferenceSignalIds: me.preferenceSignalIds }]
     : [];
   return [...adult, ...buildChildPersonas(kids.map((kid) => ({ id: kid.id, name: kid.name, birthDate: kidBirthDate(kid) })))];
 }

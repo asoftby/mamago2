@@ -1,5 +1,6 @@
 "use client";
 
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 import { useMemo } from "react";
 import { ChipsRow, type ChipItem } from "@/components/ui/chips-row";
 import { AGE_GROUPS } from "@/features/filters/age/ageGroups";
@@ -163,7 +164,7 @@ export function AgePanel({
                     : "",
                 ].join(" ")}
               >
-                Я
+                {SELF_LABEL}
               </button>
             );
           }

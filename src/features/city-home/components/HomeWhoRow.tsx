@@ -8,6 +8,7 @@ import type { FamilyMemberKind } from "@/components/family/FamilyMemberSheet";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { PersonCircle, personItemClass } from "@/components/family/PersonCircle";
 import { personaName } from "../lib/homeFamily";
+import { SELF_LABEL } from "@/lib/family/selfLabel";
 
 /* Both dialogs are rarely opened, so their code loads on the first click. */
 const DefaultAuthModal = lazy(() => import("@/components/auth/DefaultAuthModal").then((m) => ({ default: m.DefaultAuthModal })));
@@ -73,7 +74,9 @@ export function HomeWhoRow({ citySlug, onSelect, customAge = false, initial }: {
           </button>
         )}
         {personas.map((persona, index) => {
-          const name = personaName(persona);
+          const realName = personaName(persona);
+          // Себя не называем по нику: подпись «Вы», буква в кружке — от имени.
+          const name = persona.kind === "adult" ? SELF_LABEL : realName;
           const on = !editMode && selected.includes(persona.id);
           // Взрослый из аккаунта правится в профиле: тот же карандаш ведёт сразу в его форму.
           const inProfile = editMode && !guest && persona.kind === "adult";
@@ -82,7 +85,7 @@ export function HomeWhoRow({ citySlug, onSelect, customAge = false, initial }: {
             <>
               <span className="relative">
               <PersonCircle tint={index} selected={on} avatarUrl={persona.avatarUrl}>
-                {name.charAt(0).toUpperCase()}
+                {realName.charAt(0).toUpperCase()}
               </PersonCircle>
               {editMode && (
                 <span className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-[#CFC8BF] bg-white text-[#141210]">
@@ -113,7 +116,7 @@ export function HomeWhoRow({ citySlug, onSelect, customAge = false, initial }: {
           );
         })}
         <AddButton label={hasChild ? "Ещё" : "Ребёнок"} onClick={() => setDialog({ kind: "kid" })} />
-        {guest && !hasAdult && <AddButton label="Я" onClick={() => setDialog({ kind: "me" })} />}
+        {guest && !hasAdult && <AddButton label="Себя" onClick={() => setDialog({ kind: "me" })} />}
         {canEdit && (
           <button type="button" onClick={() => setEditing(!editMode)} className={ITEM}>
             <PersonCircle className="bg-[#F6F1E9] text-[#141210]">
