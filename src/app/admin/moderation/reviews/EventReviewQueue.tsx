@@ -1,8 +1,32 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { EventFeedbackReviewCard, formatPublicReviewDate } from "@/components/event-page/EventFeedbackReviewCard";
 import { Button } from "@/components/ui/button";
+import type { ReviewAuthor } from "@/server/services/feedback/reviewAuthors";
+
+const AUTHOR_STATUS: Record<string, string> = { LIMITED: "ограничен", SUSPENDED: "приостановлен", BANNED: "заблокирован" };
+
+function AuthorLine({ author }: { author: ReviewAuthor | null }) {
+  if (!author) return <p className="text-sm text-muted-foreground">Автор: аккаунт удалён</p>;
+  const facts = [
+    author.phone,
+    `отзывов: ${author.reviews}`,
+    author.rejected ? `отклонено: ${author.rejected}` : null,
+    author.warnings ? `предупреждений: ${author.warnings}` : null,
+    AUTHOR_STATUS[author.status],
+  ].filter(Boolean);
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 text-sm">
+      <span className="font-medium">Автор: {author.name}</span>
+      <span className="text-muted-foreground">· {facts.join(" · ")}</span>
+      <Link href={`/admin/users/${author.id}`} className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">
+        Профиль →
+      </Link>
+    </p>
+  );
+}
 
 const STATUS_LABELS = {
   PENDING: "На модерации",
@@ -22,6 +46,7 @@ type Review = {
   rejectionReason: string | null;
   phoneVerified: boolean;
   eventTitle: string;
+  author: ReviewAuthor | null;
   visitStatus: "NONE" | "SELF_REPORTED" | "VERIFIED";
 };
 type Result = { reviews: Review[]; page: number; pageSize: number; total: number; pendingCount: number };
@@ -101,6 +126,7 @@ export function EventReviewQueue({ targetType = "EVENT" }: { targetType?: "EVENT
               <p className="text-sm text-muted-foreground">
                 {STATUS_LABELS[review.status]} · {review.phoneVerified ? "Телефон подтверждён" : "Телефон не подтверждён"} · {review.visitStatus === "VERIFIED" ? "Визит подтверждён" : review.visitStatus === "SELF_REPORTED" ? "Посещение отмечено пользователем" : "Посещение не подтверждено"}
               </p>
+              <AuthorLine author={review.author} />
               <p className="text-xs font-medium text-muted-foreground">Предпросмотр карточки отзыва</p>
               <EventFeedbackReviewCard text={review.text} date={formatPublicReviewDate(review.displayDate)} rating={review.rating} />
               {review.rejectionReason ? <p className="text-sm">Причина: {review.rejectionReason}</p> : null}

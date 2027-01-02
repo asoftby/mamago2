@@ -8,6 +8,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import { logAudit } from "./auditLog.service";
+import { createNotification } from "./notification.service";
 import { isSessionEligibleStatus } from "@/lib/auth/accountEligibility";
 
 // Types
@@ -542,6 +543,14 @@ export async function warnUser(params: WarnUserParams) {
     action: "USER_WARNED",
     metadata: { reason, note },
   });
+
+  // Без уведомления человек о предупреждении не узнает. Заметка остаётся модераторам.
+  // SYSTEM, а не SYSTEM_INFO: второй тип с настройками по умолчанию никому не доходит.
+  try {
+    await createNotification({ userId, type: "SYSTEM", title: "Предупреждение от mamaGo", body: reason });
+  } catch (error) {
+    console.error("[user-moderation] warning notification failed", error instanceof Error ? error.name : typeof error);
+  }
 
   return action;
 }

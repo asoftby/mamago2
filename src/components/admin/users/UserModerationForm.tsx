@@ -108,7 +108,7 @@ export function UserModerationForm({ userId, currentStatus, onSuccess }: UserMod
 
   const getActionDescription = (actionType: UserModerationActionType) => {
     const descriptions: Record<UserModerationActionType, string> = {
-      WARN: "Предупреждение не меняет статус пользователя, но записывается в историю",
+      WARN: "Статус не меняется. Пользователь получит уведомление с причиной, заметку он не увидит",
       LIMIT: "Пользователь получит статус LIMITED (частичные ограничения)",
       SUSPEND: "Временная блокировка с указанием срока",
       BAN: "Постоянная блокировка доступа к платформе",
